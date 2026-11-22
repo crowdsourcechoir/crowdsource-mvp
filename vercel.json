@@ -50,6 +50,14 @@
       "schedule": "25 2 * * *"
     },
     {
+      "path": "/api/sales/cron/seed-suno-partnership",
+      "schedule": "28 1 * * *"
+    },
+    {
+      "path": "/api/sales/cron/seed-suno-partnership",
+      "schedule": "28 2 * * *"
+    },
+    {
       "path": "/api/sales/cron/seed-wfea-members",
       "schedule": "30 1 * * *"
     },

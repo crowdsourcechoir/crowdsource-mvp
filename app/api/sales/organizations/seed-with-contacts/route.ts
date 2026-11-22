@@ -30,6 +30,7 @@ import { seedElxAnnualCongress } from "@/lib/sales/seed/seed-elx-annual-congress
 import { seedArtsWaWfea } from "@/lib/sales/seed/artswa-wfea";
 import { seedEeFundraisingPartnership } from "@/lib/sales/seed/seed-ee-fundraising-partnership";
 import { seedFigmaConfig2027 } from "@/lib/sales/seed/figma-config-2027";
+import { seedSunoPartnership } from "@/lib/sales/seed/suno-partnership";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -42,7 +43,7 @@ export const maxDuration = 300;
  * `{ preset: "ballard-fc" }`, `{ preset: "resend-forward" }`, `{ preset: "wfea-members" }`,
  * `{ preset: "booking-agents" }`, `{ preset: "entertainment-booking-agencies" }`,
  * `{ preset: "experiential-agencies" }`, `{ preset: "world-health-expo" }`,
- * or `{ preset: "seattle-sports-partners" }`.
+ * `{ preset: "seattle-sports-partners" }`, or `{ preset: "suno-partnership" }`.
  */
 export async function POST(request: Request) {
   try {
@@ -199,6 +200,15 @@ export async function POST(request: Request) {
       });
     }
 
+    if (body?.preset === "suno-partnership") {
+      const result = await seedSunoPartnership({ force: Boolean(body.force) });
+      return NextResponse.json({
+        preset: "suno-partnership",
+        seedCount: 1,
+        ...result,
+      });
+    }
+
     const input: SeedOrgWithContactsInput =
       body?.preset === "seahawks"
         ? {
@@ -221,7 +231,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Provide { preset: 'seahawks' }, { preset: 'amplify-2027' }, { preset: 'elevate-vibe-create' }, { preset: 'seattle-fundraisers-2027' }, { preset: 'ballard-fc' }, { preset: 'resend-forward' }, { preset: 'wfea-members' }, { preset: 'booking-agents' }, { preset: 'entertainment-booking-agencies' }, { preset: 'experiential-agencies' }, { preset: 'world-health-expo' }, { preset: 'seattle-sports-partners' }, or { name, websiteUrl, contacts[] }",
+            "Provide { preset: 'seahawks' }, { preset: 'amplify-2027' }, { preset: 'elevate-vibe-create' }, { preset: 'seattle-fundraisers-2027' }, { preset: 'ballard-fc' }, { preset: 'resend-forward' }, { preset: 'wfea-members' }, { preset: 'booking-agents' }, { preset: 'entertainment-booking-agencies' }, { preset: 'experiential-agencies' }, { preset: 'world-health-expo' }, { preset: 'seattle-sports-partners' }, { preset: 'suno-partnership' }, or { name, websiteUrl, contacts[] }",
         },
         { status: 400 }
       );

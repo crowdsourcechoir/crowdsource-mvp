@@ -14,6 +14,7 @@ import { seedBallardFcConversation } from "@/lib/sales/seed/ballard-fc-conversat
 import { seedResendForward } from "@/lib/sales/seed/resend-forward";
 import { seedSeattleFundraisers2027 } from "@/lib/sales/seed/seed-seattle-fundraisers-2027";
 import { seedKey2027Prospects } from "@/lib/sales/seed/seed-key-2027-prospects";
+import { seedSunoPartnership } from "@/lib/sales/seed/suno-partnership";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 290;
@@ -64,6 +65,7 @@ export async function GET(request: Request) {
     let ballardFcSeed = null;
     let seattleFundraisersSeed = null;
     let resendForwardSeed = null;
+    let sunoPartnershipSeed = null;
     if (chainDepth === 0) {
       try {
         amplifySeed = await seedAmplifyConferences2027();
@@ -89,6 +91,13 @@ export async function GET(request: Request) {
         resendForwardSeed = await seedResendForward();
       } catch (err) {
         resendForwardSeed = { error: err instanceof Error ? err.message : "Resend Forward seed failed" };
+      }
+      try {
+        sunoPartnershipSeed = await seedSunoPartnership();
+      } catch (err) {
+        sunoPartnershipSeed = {
+          error: err instanceof Error ? err.message : "Suno partnership seed failed",
+        };
       }
     }
 
@@ -171,6 +180,7 @@ export async function GET(request: Request) {
       ballardFcSeed,
       seattleFundraisersSeed,
       resendForwardSeed,
+      sunoPartnershipSeed,
       summary,
       awaitingFill,
       pricing,
