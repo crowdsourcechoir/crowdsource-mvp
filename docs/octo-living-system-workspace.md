@@ -13,9 +13,10 @@ R&D work organized as one living system.
 | Live | Runtime tools used during a Bloom: prompts, signal play, cueing, and live participation moments. | `/admin/live` |
 | Composer | Where living inputs become musical compositions — songs, chants, anthems, and show material shaped from Garden/Bloom contributions. | `/admin/composer` |
 | Sales | Commercial pipeline for teams, sponsors, events, partners, and proposals. | `/admin/sales` |
+| Websites | Public marketing surfaces for Crowdsource Choir and related properties. Previews live under `/sites/<id>`. | `/admin/websites` |
 
 Together these form the living system: Gardens persist, Blooms activate, Roots
-nourish, Live performs, Composer forms, and Sales distributes.
+nourish, Live performs, Composer forms, Sales distributes, and Websites publish.
 
 Company coherence lives in [`octo-coherence.md`](./octo-coherence.md).
 Crowdsource Choir is the company. OCTO is its sales, marketing, and operational
@@ -142,6 +143,21 @@ Every media contribution should eventually carry consent and usage metadata:
 - Garden and Bloom association
 - emotional/theme tags
 
+## Websites
+
+Websites is where public marketing surfaces are stewarded. It is separate from
+Marketing (audience + email campaigns) and from Sales pitches.
+
+Current sites:
+
+| Site | Domain | Preview | Primary audience |
+| --- | --- | --- | --- |
+| Crowdsource Choir | crowdsourcechoir.com | `/sites/crowdsourcechoir` | Large-scale Anthem buyers |
+
+The company site redesign leads with the Signature Anthem Experience for
+institutional and premium event partners. Owned entertainment and secondary
+offers can appear later without displacing Anthem as the commercial lead.
+
 ## Agent organization
 
 Use one persistent thread or agent per major living-system domain:
@@ -153,6 +169,7 @@ Use one persistent thread or agent per major living-system domain:
 - Live Tools Agent: runtime/operator software
 - Composer Agent: musical formation — inputs into compositions, songs, and show material
 - Sales Agent: offers, partnerships, sponsors, pitches
+- Websites Agent: public marketing surfaces and domain launches
 
 Implementation agents can be short-lived and task-specific, but this document
 should remain the source of truth for workspace language.

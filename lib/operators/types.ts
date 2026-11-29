@@ -43,6 +43,7 @@ export type NavAccess = {
   composer: boolean;
   sales: boolean;
   marketing: boolean;
+  websites: boolean;
   live: boolean;
   settings: boolean;
 };

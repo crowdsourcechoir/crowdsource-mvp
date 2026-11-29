@@ -110,6 +110,18 @@ function IconMarketing({ className }: { className?: string }) {
   );
 }
 
+function IconWebsites({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
+      <rect x="3.5" y="5" width="17" height="14" rx="2" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M3.5 9h17" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="6.5" cy="7" r="0.7" fill="currentColor" />
+      <circle cx="8.7" cy="7" r="0.7" fill="currentColor" />
+      <circle cx="10.9" cy="7" r="0.7" fill="currentColor" />
+    </svg>
+  );
+}
+
 function IconSettings({ className }: { className?: string }) {
   // OCTO — matches the octopus mark reference (mask so active tint inherits currentColor)
   return (
@@ -147,6 +159,7 @@ type NavFlags = {
   composer: boolean;
   sales: boolean;
   marketing: boolean;
+  websites: boolean;
   settings: boolean;
 };
 
@@ -157,6 +170,7 @@ const OPEN_NAV: NavFlags = {
   composer: true,
   sales: true,
   marketing: true,
+  websites: true,
   settings: true,
 };
 
@@ -215,6 +229,14 @@ const navItems: Array<AdminNavItem & { key: keyof NavFlags }> = [
     href: "/admin/marketing",
     isActive: (pathname) => pathname.startsWith("/admin/marketing"),
     icon: <IconMarketing className="h-5 w-5" />,
+  },
+  {
+    label: "Websites",
+    key: "websites",
+    eyebrow: "Public Surfaces",
+    href: "/admin/websites",
+    isActive: (pathname) => pathname.startsWith("/admin/websites"),
+    icon: <IconWebsites className="h-5 w-5" />,
   },
 ];
 

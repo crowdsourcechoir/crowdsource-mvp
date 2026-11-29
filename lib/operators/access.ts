@@ -50,6 +50,7 @@ export function navAccess(actor: Actor | null): NavAccess {
     composer: hasComposerRoom(actor),
     sales: canSales(actor),
     marketing: Boolean(owner),
+    websites: Boolean(owner),
     live: Boolean(owner),
     settings: Boolean(owner),
   };
@@ -121,6 +122,7 @@ export function grantAssignmentError(grants: OperatorGrant[]): string | null {
 const OWNER_PREFIXES = [
   "/admin/settings",
   "/admin/marketing",
+  "/admin/websites",
   "/admin/live",
   "/admin/shows",
   "/api/shows",

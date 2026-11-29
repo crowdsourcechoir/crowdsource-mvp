@@ -9,7 +9,16 @@ export async function GET() {
       ok: true,
       role: "owner",
       home: "/admin/gardens",
-      nav: { gardens: true, blooms: true, composer: true, sales: true, marketing: true, live: true, settings: true },
+      nav: {
+        gardens: true,
+        blooms: true,
+        composer: true,
+        sales: true,
+        marketing: true,
+        websites: true,
+        live: true,
+        settings: true,
+      },
     });
   }
   const actor = await readActorFromCookies();
@@ -21,7 +30,16 @@ export async function GET() {
     email: actor.email,
     home: homePath(actor),
     nav: actor.legacy
-      ? { gardens: true, blooms: true, composer: true, sales: true, marketing: true, live: true, settings: true }
+      ? {
+          gardens: true,
+          blooms: true,
+          composer: true,
+          sales: true,
+          marketing: true,
+          websites: true,
+          live: true,
+          settings: true,
+        }
       : navAccess(actor),
     legacy: actor.legacy,
   });

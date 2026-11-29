@@ -22,6 +22,8 @@ function titleFromPath(pathname: string): string {
   if (pathname.startsWith("/admin/songgarden/")) return "";
   if (pathname.startsWith("/admin/gardens")) return "";
   if (pathname.startsWith("/admin/sales")) return "";
+  if (pathname.startsWith("/admin/websites")) return "";
+  if (pathname.startsWith("/admin/marketing")) return "";
   if (pathname.includes("/edit")) return "";
   if (/^\/admin\/events\/[^/]+$/.test(pathname)) return "";
   return "Admin";
