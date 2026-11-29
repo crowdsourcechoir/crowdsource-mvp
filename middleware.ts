@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { decideAccess } from "@/lib/operators/access";
 import { checkSessionVersion } from "@/lib/operators/session-check";
 import { OPERATOR_COOKIE, readActorToken, sessionSecret } from "@/lib/operators/session";
+import { getWebsiteByHost, isWebsiteHostPassthrough } from "@/lib/websites/catalog";
 
 async function actorStillValid(token: string) {
   const actor = await readActorToken(token);
@@ -13,7 +14,28 @@ async function actorStillValid(token: string) {
   return actor;
 }
 
+function requestHost(request: NextRequest): string {
+  return request.headers.get("x-forwarded-host") || request.headers.get("host") || "";
+}
+
+/** Marketing hosts from the Websites catalog rewrite `/` onto their preview path. */
+function rewriteWebsiteHost(request: NextRequest): NextResponse | null {
+  const { pathname } = request.nextUrl;
+  if (isWebsiteHostPassthrough(pathname)) return null;
+  const site = getWebsiteByHost(requestHost(request));
+  if (!site) return null;
+  if (pathname === "/" || pathname === "") {
+    const url = request.nextUrl.clone();
+    url.pathname = site.previewPath;
+    return NextResponse.rewrite(url);
+  }
+  return null;
+}
+
 export async function middleware(request: NextRequest) {
+  const hostRewrite = rewriteWebsiteHost(request);
+  if (hostRewrite) return hostRewrite;
+
   const { pathname, searchParams } = request.nextUrl;
   if (!sessionSecret() && !(process.env.ROOT_PAGE_PASSWORD?.trim())) {
     return NextResponse.next();

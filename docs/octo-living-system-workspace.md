@@ -148,15 +148,22 @@ Every media contribution should eventually carry consent and usage metadata:
 Websites is where public marketing surfaces are stewarded. It is separate from
 Marketing (audience + email campaigns) and from Sales pitches.
 
+One workspace manages many domains. Each listing can answer on several URLs
+(apex, www, aliases). Catalog source: `lib/websites/catalog.ts`. When a listed
+host hits production, middleware rewrites `/` to that site’s `/sites/<id>`
+preview.
+
 Current sites:
 
-| Site | Domain | Preview | Primary audience |
-| --- | --- | --- | --- |
-| Crowdsource Choir | crowdsourcechoir.com | `/sites/crowdsourcechoir` | Large-scale Anthem buyers |
+| Site | Canonical domain | Preview | Status | Primary audience |
+| --- | --- | --- | --- | --- |
+| Crowdsource Choir | crowdsourcechoir.com | `/sites/crowdsourcechoir` | Preview | Large-scale Anthem buyers |
+| Rave Choir | ravechoir.com | `/sites/ravechoir` | Draft | Fans, presenters, sponsors |
+| Song Garden | songgarden.art | `/sites/songgarden` | Draft | Commissioning clients |
 
 The company site redesign leads with the Signature Anthem Experience for
-institutional and premium event partners. Owned entertainment and secondary
-offers can appear later without displacing Anthem as the commercial lead.
+institutional and premium event partners. Rave Choir and Song Garden hold draft
+placeholders until their creative direction is ready to publish.
 
 ## Agent organization
 

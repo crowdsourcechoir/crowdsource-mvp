@@ -1,10 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getWebsite, websiteStatusLabel } from "@/lib/websites/catalog";
+import {
+  getWebsite,
+  websiteCategoryLabel,
+  websiteStatusLabel,
+  websiteUrls,
+} from "@/lib/websites/catalog";
 
 export default function WebsiteDetailPage({ params }: { params: { id: string } }) {
   const site = getWebsite(params.id);
   if (!site) notFound();
+  const urls = websiteUrls(site);
 
   return (
     <div className="w-full text-white">
@@ -20,14 +26,39 @@ export default function WebsiteDetailPage({ params }: { params: { id: string } }
       <div className="csc-list">
         <div className="csc-list-row">
           <span>
-            <span className="block text-xs text-gray-500">Domain</span>
+            <span className="block text-xs text-gray-500">Canonical domain</span>
             <span className="mt-1 block text-sm text-white">{site.domain}</span>
+          </span>
+        </div>
+        <div className="csc-list-row !items-start">
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs text-gray-500">URLs this site answers on</span>
+            <ul className="mt-2 space-y-1">
+              {urls.map((url) => (
+                <li key={url} className="text-sm text-white">
+                  {url}
+                  {url === site.domain ? (
+                    <span className="ml-2 text-xs text-gray-500">canonical</span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-xs text-gray-500">
+              Point any of these hosts at this app and the public homepage rewrites to the preview
+              path below.
+            </p>
           </span>
         </div>
         <div className="csc-list-row">
           <span>
             <span className="block text-xs text-gray-500">Status</span>
             <span className="mt-1 block text-sm text-white">{websiteStatusLabel(site.status)}</span>
+          </span>
+        </div>
+        <div className="csc-list-row">
+          <span>
+            <span className="block text-xs text-gray-500">Category</span>
+            <span className="mt-1 block text-sm text-white">{websiteCategoryLabel(site.category)}</span>
           </span>
         </div>
         <div className="csc-list-row">
