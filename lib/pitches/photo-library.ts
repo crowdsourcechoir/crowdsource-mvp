@@ -3,7 +3,7 @@ export type LibraryPhoto = {
   src: string;
   alt: string;
   /** Where the original frame came from. */
-  source: "site" | "book";
+  source: "site" | "book" | "event";
 };
 
 /**
@@ -94,6 +94,84 @@ export const PHOTO_LIBRARY: readonly LibraryPhoto[] = [
     src: "/pitch/library/piano.jpg",
     alt: "A painted piano and two guitars on a lit stage",
     source: "book",
+  },
+  {
+    id: "faces-mural-leaders",
+    src: "/pitch/library/faces-mural-leaders.jpg",
+    alt: "Two leaders on stage with a ukulele and djembe in front of a multicolored faces mural",
+    source: "event",
+  },
+  {
+    id: "conference-table-drum",
+    src: "/pitch/library/conference-table-drum.jpg",
+    alt: "A drummer at a conference table as attendees gather and sing along",
+    source: "event",
+  },
+  {
+    id: "conference-singers",
+    src: "/pitch/library/conference-singers.jpg",
+    alt: "Conference attendees singing with open arms around a djembe player",
+    source: "event",
+  },
+  {
+    id: "conference-circle-joy",
+    src: "/pitch/library/conference-circle-joy.jpg",
+    alt: "A joyful circle of professionals singing around a drummer in a convention hall",
+    source: "event",
+  },
+  {
+    id: "conference-arms-open",
+    src: "/pitch/library/conference-arms-open.jpg",
+    alt: "Attendees with arms open singing together at a conference break",
+    source: "event",
+  },
+  {
+    id: "logo-stage",
+    src: "/pitch/library/logo-stage.jpg",
+    alt: "A speaker on stage in front of the Crowdsource Choir rainbow logo",
+    source: "event",
+  },
+  {
+    id: "lead-we-gather",
+    src: "/pitch/library/lead-we-gather.jpg",
+    alt: "A facilitator leading the room with a microphone while a drummer plays beside him",
+    source: "event",
+  },
+  {
+    id: "lead-profile",
+    src: "/pitch/library/lead-profile.jpg",
+    alt: "A facilitator in profile singing into a microphone on a lit stage",
+    source: "event",
+  },
+  {
+    id: "stage-djembe-choir",
+    src: "/pitch/library/stage-djembe-choir.jpg",
+    alt: "A djembe player surrounded by a diverse choir on a blue-lit stage",
+    source: "event",
+  },
+  {
+    id: "faces-mural-djembe",
+    src: "/pitch/library/faces-mural-djembe.jpg",
+    alt: "A djembe player with hands raised as participants cheer in front of a faces mural",
+    source: "event",
+  },
+  {
+    id: "stage-wide-company",
+    src: "/pitch/library/stage-wide-company.jpg",
+    alt: "A wide stage filled with conference participants during a Crowdsource Choir moment",
+    source: "event",
+  },
+  {
+    id: "logo-keynote",
+    src: "/pitch/library/logo-keynote.jpg",
+    alt: "A keynote moment with the Crowdsource Choir logo glowing behind the speaker",
+    source: "event",
+  },
+  {
+    id: "djembe-close",
+    src: "/pitch/library/djembe-close.jpg",
+    alt: "A close view of a djembe player on stage against a colorful faces mural",
+    source: "event",
   },
 ] as const;
 

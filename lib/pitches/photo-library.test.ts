@@ -26,4 +26,7 @@ const bookOnDeck = initialMeetingSlides.filter((slide) =>
 );
 assert.equal(bookOnDeck.length >= 4, true);
 
+const eventPhotos = PHOTO_LIBRARY.filter((photo) => photo.source === "event");
+assert.equal(eventPhotos.length >= 13, true, "event photos from recent shoots");
+
 console.log("photo library ok", PHOTO_LIBRARY.length, "photos", deckImages.length, "slides");
