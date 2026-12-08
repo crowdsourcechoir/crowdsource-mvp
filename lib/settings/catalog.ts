@@ -336,6 +336,21 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         ],
       },
       {
+        id: "fan-chant",
+        domain: "Song Garden",
+        title: "Fan Chant",
+        description: "Postcard pitch, and the password for the playable Chant Garden",
+        href: "/admin/settings/fan-chant",
+        statusLabel: "Password",
+        status: "live",
+        controls: [
+          "Public pitch at /fan-chant",
+          "Playable demo at /fan-chant/play",
+          "Password for the demo",
+          "Starter password until a custom one is saved",
+        ],
+      },
+      {
         id: "pitches",
         domain: "Content",
         title: "Pitches",

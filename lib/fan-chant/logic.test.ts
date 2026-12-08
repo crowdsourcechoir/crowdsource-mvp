@@ -1,0 +1,43 @@
+import { orderedChants, publicChants, toggleHeart, type FanChant } from "./logic";
+
+function chant(id: string, createdAt: string, hearts: string[] = []): FanChant {
+  return {
+    id,
+    createdAt,
+    deviceId: "maker",
+    label: id,
+    mimeType: "video/webm",
+    hearts,
+    consentText: "ok",
+    consentAt: createdAt,
+  };
+}
+
+const loved = toggleHeart(chant("a", "2026-01-01T00:00:00.000Z"), "phone-1");
+if (!loved.hearts.includes("phone-1")) throw new Error("a heart should stick to the phone");
+const cleared = toggleHeart(loved, "phone-1");
+if (cleared.hearts.length !== 0) throw new Error("the same phone should be able to take the heart back");
+
+const again = toggleHeart(toggleHeart(chant("a", "2026-01-01T00:00:00.000Z", ["phone-1"]), "phone-2"), "phone-1");
+if (again.hearts.length !== 1 || again.hearts[0] !== "phone-2") {
+  throw new Error("one phone, one heart");
+}
+
+const order = orderedChants([
+  chant("new", "2026-02-02T00:00:00.000Z", ["p"]),
+  chant("old", "2026-01-01T00:00:00.000Z", ["p"]),
+  chant("loud", "2026-01-15T00:00:00.000Z", ["p", "q"]),
+]);
+if (order.map((item) => item.id).join(",") !== "loud,new,old") {
+  throw new Error(`loved videos should lead, newer ties first, got ${order.map((item) => item.id).join(",")}`);
+}
+
+const shown = publicChants(order, "q");
+if (!shown[0].leading || shown[0].id !== "loud") throw new Error("the most hearts should read as leading");
+if (shown.filter((item) => item.leading).length !== 1) throw new Error("a tie for zero hearts is not a lead");
+if (!shown[0].mine) throw new Error("the phone that hearted it should see its own heart");
+if (shown.some((item) => "hearts" in item && Array.isArray((item as { hearts: unknown }).hearts) && typeof shown[0].hearts !== "number")) {
+  throw new Error("the public list should show a count");
+}
+
+console.log("fan-chant logic tests: ok");
