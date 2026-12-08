@@ -173,6 +173,24 @@ export const PHOTO_LIBRARY: readonly LibraryPhoto[] = [
     alt: "A close view of a djembe player on stage against a colorful faces mural",
     source: "event",
   },
+  {
+    id: "gather-boston-hall",
+    src: "/pitch/library/gather-boston-hall.jpg",
+    alt: "A high view of the Gather Boston exhibit hall filled with attendees facing a brightly lit Crowdsource Choir stage",
+    source: "event",
+  },
+  {
+    id: "gather-joel-ken-audience",
+    src: "/pitch/library/gather-joel-ken-audience.jpg",
+    alt: "Joel and Ken leading on stage with a colorful faces mural while the audience watches from the floor",
+    source: "event",
+  },
+  {
+    id: "gather-stage-screens",
+    src: "/pitch/library/gather-stage-screens.jpg",
+    alt: "Gather Boston stage screens showing a live feed, the Gather logo, and the Crowdsource Choir logo",
+    source: "event",
+  },
 ] as const;
 
 export function libraryPhoto(id: string): LibraryPhoto {
