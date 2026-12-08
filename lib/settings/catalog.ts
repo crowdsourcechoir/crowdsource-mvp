@@ -357,7 +357,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
           "Add and delete text, Heading 2 points, indented Heading 3 bullets, lists, and table rows",
           "Indent every paragraph under a Heading 2 or Heading 3 until the next header, and turn that indent off with the arrow",
           "Edit words, photos, and copy color",
-          "Master Logos category with Crowdsource Choir and Fan Chant brand marks (plus custom logo upload), placing a chosen product mark large in the upper-left and Crowdsource Choir beside Play",
+          "Master Logos category with Crowdsource Choir and Fan Chant brand marks (plus custom logo upload), placing a chosen product mark large in the upper-left and aligning Crowdsource Choir on the right beneath Play and the slide counter",
           "Pick a slide photo from the shared Crowdsource Choir library, including conference and stage event shots",
           "Upload a looping background video for a slide",
           "Use an uploaded video from the library, titled with its filename",

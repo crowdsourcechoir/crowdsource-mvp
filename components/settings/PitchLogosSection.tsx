@@ -91,9 +91,9 @@ export default function PitchLogosSection({
           <p className="mt-1 text-xs text-white/60">
             {selected
               ? selected.coBrandCrowdsourceChoir && selected.id !== CROWDSOURCE_CHOIR_LOGO.id
-                ? `Upper-left: ${selected.label} (large) · Upper-right beside Play: Crowdsource Choir`
+                ? `Upper-left: ${selected.label} (large) · Right (under Play): Crowdsource Choir`
                 : "Upper-left: Crowdsource Choir"
-              : "Master brand and product marks shared across pitches. Choosing a product mark places it large in the upper-left and moves Crowdsource Choir beside Play."}
+              : "Master brand and product marks shared across pitches. Choosing a product mark places it large in the upper-left and aligns Crowdsource Choir on the right beneath Play."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

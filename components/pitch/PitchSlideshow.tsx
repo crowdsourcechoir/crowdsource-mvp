@@ -719,7 +719,11 @@ export default function PitchSlideshow({
       <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/25" />
       <div className="slide-rule absolute left-0 top-0 h-1 w-full bg-[#CFFF81]" />
 
-      <div className={`relative z-10 flex h-full min-w-0 flex-col px-4 pt-6 sm:px-24 sm:pt-10 ${footers > 1 ? "pb-56 sm:pb-64" : footers === 1 ? "pb-40 sm:pb-48" : "pb-24 sm:pb-28"}`}>
+      <div
+        className={`relative z-10 flex h-full min-w-0 flex-col px-4 ${
+          coBranded ? "pt-9 sm:pt-10" : "pt-6 sm:pt-10"
+        } sm:px-24 ${footers > 1 ? "pb-56 sm:pb-64" : footers === 1 ? "pb-40 sm:pb-48" : "pb-24 sm:pb-28"}`}
+      >
         <div className="mb-6 flex items-center justify-between gap-4">
           <img
             src={activeLogo.src}
@@ -732,96 +736,111 @@ export default function PitchSlideshow({
                 : "slide-line h-9 w-auto sm:h-11"
             }
           />
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-            {coBranded ? (
-              <img
-                src={CROWDSOURCE_CHOIR_LOGO.src}
-                alt={CROWDSOURCE_CHOIR_LOGO.alt}
-                className="slide-line mr-1 h-7 w-auto drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)] sm:mr-2 sm:h-9"
-              />
-            ) : null}
-            {presenting ? (
+          {(() => {
+            const buttonBox = coBranded ? "h-5 w-5" : "h-10 w-10";
+            const iconBox = coBranded ? "h-4 w-4" : "h-5 w-5";
+            const controls = (
               <>
-                <button
-                  type="button"
-                  className="flex h-10 w-10 items-center justify-center text-[#CFFF81] drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] transition-opacity hover:opacity-90"
-                  aria-label={presentMode === "fullscreen" ? "Stay in this window" : "Fill the whole screen"}
-                  title={
-                    presentMode === "fullscreen"
-                      ? "Back to this browser window"
-                      : "Fill the whole screen (hides the address bar and tabs)"
-                  }
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void toggleMonitorFullscreen();
-                  }}
-                >
-                  {presentMode === "fullscreen" ? (
-                    <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
-                      <path
-                        d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.75"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
+                {presenting ? (
+                  <>
+                    <button
+                      type="button"
+                      className={`flex ${buttonBox} items-center justify-center text-[#CFFF81] drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] transition-opacity hover:opacity-90`}
+                      aria-label={presentMode === "fullscreen" ? "Stay in this window" : "Fill the whole screen"}
+                      title={
+                        presentMode === "fullscreen"
+                          ? "Back to this browser window"
+                          : "Fill the whole screen (hides the address bar and tabs)"
+                      }
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void toggleMonitorFullscreen();
+                      }}
+                    >
+                      {presentMode === "fullscreen" ? (
+                        <svg viewBox="0 0 24 24" className={iconBox} aria-hidden="true">
+                          <path
+                            d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.75"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      ) : (
+                        <svg viewBox="0 0 24 24" className={iconBox} aria-hidden="true">
+                          <path
+                            d="M3 9V5a2 2 0 0 1 2-2h4M21 9V5a2 2 0 0 0-2-2h-4M3 15v4a2 2 0 0 0 2 2h4M21 15v4a2 2 0 0 1-2 2h-4"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.75"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className={`flex ${buttonBox} items-center justify-center text-white/80 drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] transition-colors hover:text-white`}
+                      aria-label="Exit presentation"
+                      title="Leave presentation"
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void stopPresenting();
+                      }}
+                    >
+                      <svg viewBox="0 0 24 24" className={iconBox} aria-hidden="true">
+                        <path
+                          d="M6 6l12 12M18 6L6 18"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.75"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className={`flex ${buttonBox} items-center justify-center text-[#CFFF81] drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] transition-opacity hover:opacity-90`}
+                    aria-label="Play presentation in this window"
+                    title="Present in this window. Expand later for the whole screen."
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      play();
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" className={iconBox} aria-hidden="true">
+                      <path d="M8 5.2v13.6l12-6.8L8 5.2z" fill="currentColor" />
                     </svg>
-                  ) : (
-                    <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
-                      <path
-                        d="M3 9V5a2 2 0 0 1 2-2h4M21 9V5a2 2 0 0 0-2-2h-4M3 15v4a2 2 0 0 0 2 2h4M21 15v4a2 2 0 0 1-2 2h-4"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.75"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className="flex h-10 w-10 items-center justify-center text-white/80 drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] transition-colors hover:text-white"
-                  aria-label="Exit presentation"
-                  title="Leave presentation"
-                  onPointerDown={(event) => event.stopPropagation()}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void stopPresenting();
-                  }}
-                >
-                  <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
-                    <path
-                      d="M6 6l12 12M18 6L6 18"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.75"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                </button>
+                  </button>
+                )}
+                <p className={`${coBranded ? "" : "ml-1 sm:ml-2"} text-[11px] uppercase tracking-[0.28em] text-white/80`}>
+                  {label}
+                </p>
               </>
+            );
+            return coBranded ? (
+              <div className="relative flex shrink-0 items-center">
+                <div className="absolute bottom-full right-0 mb-1.5 flex items-center gap-1.5 whitespace-nowrap sm:mb-2">
+                  {controls}
+                </div>
+                <img
+                  src={CROWDSOURCE_CHOIR_LOGO.src}
+                  alt={CROWDSOURCE_CHOIR_LOGO.alt}
+                  className="slide-line h-8 w-auto drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)] sm:h-11"
+                />
+              </div>
             ) : (
-              <button
-                type="button"
-                className="flex h-10 w-10 items-center justify-center text-[#CFFF81] drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] transition-opacity hover:opacity-90"
-                aria-label="Play presentation in this window"
-                title="Present in this window. Expand later for the whole screen."
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  play();
-                }}
-              >
-                <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
-                  <path d="M8 5.2v13.6l12-6.8L8 5.2z" fill="currentColor" />
-                </svg>
-              </button>
-            )}
-            <p className="ml-1 text-[11px] uppercase tracking-[0.28em] text-white/80 sm:ml-2">{label}</p>
-          </div>
+              <div className="flex shrink-0 items-center gap-1 sm:gap-2">{controls}</div>
+            );
+          })()}
         </div>
         <FitCopy
           slide={slide}
