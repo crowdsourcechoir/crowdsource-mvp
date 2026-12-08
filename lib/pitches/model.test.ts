@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { slides as sobecaSlides } from "@/app/sobeca-song-garden/content";
 import { conferenceBellevueSlides } from "./conference-bellevue";
+import { gatherSlides } from "./gather";
 import { initialMeetingSlides } from "./initial-meeting";
 import { nafsaLaSlides } from "./nafsa-la";
 import { nafsaSlides } from "./nafsa";
@@ -13,6 +14,7 @@ import {
   createCustomPitch,
   duplicatePitch,
   findLoadedPitch,
+  GATHER_PITCH_ID,
   INITIAL_MEETING_ID,
   NAFSA_ID,
   NAFSA_LA_ID,
@@ -86,6 +88,7 @@ assert.equal(reserved.pitch.passwordHash, "salt:hash");
 
 const listed = listLoadedPitches(empty, sobeca);
 assert.deepEqual(listed.map((pitch) => pitch.id), [
+  GATHER_PITCH_ID,
   NAFSA_LA_ID,
   NAFSA_ID,
   CONFERENCE_BELLEVUE_ID,
@@ -196,7 +199,7 @@ assert.equal("passwordHash" in toAdmin(meetingRow!), false);
 assert.equal(findLoadedPitch(assigned.state, INITIAL_MEETING_ID, sobeca)?.updatedAt, "2026-11-05T03:00:00.000Z");
 const afterAssign = listLoadedPitches(assigned.state, sobeca).map((pitch) => pitch.id);
 assert.ok(afterAssign.indexOf(INITIAL_MEETING_ID) < afterAssign.indexOf("strategy"));
-assert.equal(afterAssign[0], NAFSA_LA_ID);
+assert.equal(afterAssign[0], GATHER_PITCH_ID);
 
 const filed = applyPitchPatch(
   empty,
@@ -662,9 +665,37 @@ assert.deepEqual(parsePitchUrl("anthem", INITIAL_MEETING_ID), { slug: "anthem" }
 assert.deepEqual(parsePitchUrl("/pitch/anthem-experience/", "pitch_abcd"), { slug: "anthem-experience" });
 assert.deepEqual(parsePitchUrl("/sobeca-song-garden", SOBECA_PITCH_ID), { slug: SOBECA_PITCH_ID });
 assert.equal("error" in parsePitchUrl("/sobeca-song-garden", INITIAL_MEETING_ID), true);
+assert.deepEqual(parsePitchUrl("/gather", GATHER_PITCH_ID), { slug: GATHER_PITCH_ID });
+assert.equal("error" in parsePitchUrl("/gather", INITIAL_MEETING_ID), true);
 assert.equal("error" in parsePitchUrl("/pitch/../admin", INITIAL_MEETING_ID), true);
 assert.equal(hrefForPitch(SOBECA_PITCH_ID, SOBECA_PITCH_ID), "/sobeca-song-garden");
+assert.equal(hrefForPitch(GATHER_PITCH_ID, GATHER_PITCH_ID), "/gather");
+assert.equal(hrefForPitch(GATHER_PITCH_ID, "gather-boston"), "/pitch/gather-boston");
 assert.equal(hrefForPitch(INITIAL_MEETING_ID, "anthem"), "/pitch/anthem");
+
+const gatherPitch = findLoadedPitch(empty, GATHER_PITCH_ID, sobeca);
+assert.ok(gatherPitch);
+assert.equal(gatherPitch?.name, "Gather Case Study");
+assert.equal(gatherPitch?.href, "/gather");
+assert.equal(gatherPitch?.live, true);
+assert.equal(gatherPitch?.category, "conferences");
+assert.equal(gatherPitch?.workstream, "premium");
+assert.equal(gatherPitch?.slides.length, gatherSlides.length);
+assert.equal(acceptSlides(gatherSlides)?.length, gatherSlides.length);
+const gatherEdited = applyPitchPatch(
+  empty,
+  gatherPitch!,
+  { slides: gatherPitch!.slides.slice(0, 2), prompt: "Shorter Gather case study." },
+  "2026-12-08T22:30:00.000Z"
+);
+assert.ok(!("error" in gatherEdited));
+if ("error" in gatherEdited) throw new Error("gather edit failed");
+assert.equal(findLoadedPitch(gatherEdited.state, GATHER_PITCH_ID, sobeca)?.slides.length, 2);
+const gatherReset = applyPitchPatch(gatherEdited.state, gatherEdited.pitch, { reset: true }, "2026-12-08T22:35:00.000Z");
+assert.ok(!("error" in gatherReset));
+if ("error" in gatherReset) throw new Error("gather reset failed");
+assert.equal(gatherReset.state.overrides[GATHER_PITCH_ID]?.slides, null);
+assert.equal(findLoadedPitch(gatherReset.state, GATHER_PITCH_ID, sobeca)?.slides.length, gatherSlides.length);
 
 const renamed = applyPitchPatch(copy.state, findLoadedPitch(copy.state, copy.pitch.id, sobeca)!, { slug: "/pitch/anthem" }, "2026-11-05T04:00:00.000Z");
 assert.ok(!("error" in renamed));

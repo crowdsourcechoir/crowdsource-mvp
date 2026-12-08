@@ -14,4 +14,21 @@ assert.equal(toggleBoldMarkup(wrapped.value, wrapped.start, wrapped.end).value, 
 assert.equal(toggleBoldMarkup("Stories. **Hopes**.", 11, 16).value, "Stories. Hopes.");
 assert.equal(toggleBoldMarkup("Open", 0, 0).value, "Open");
 
+assert.deepEqual(
+  pitchTextParts("Crowdsource Choir · [Watch Gather ↗](https://youtube.com/shorts/xihYC2S7Fp0?feature=share) · [joel@crowdsourcechoir.com](mailto:joel@crowdsourcechoir.com)"),
+  [
+    { bold: false, text: "Crowdsource Choir · " },
+    { bold: false, text: "Watch Gather ↗", href: "https://youtube.com/shorts/xihYC2S7Fp0?feature=share" },
+    { bold: false, text: " · " },
+    { bold: false, text: "joel@crowdsourcechoir.com", href: "mailto:joel@crowdsourcechoir.com" },
+  ]
+);
+assert.equal(
+  plainPitchText("[Watch **Gather** ↗](https://youtube.com/shorts/xihYC2S7Fp0?feature=share)"),
+  "Watch Gather ↗"
+);
+assert.deepEqual(pitchTextParts("[Unsafe](javascript:alert(1))"), [
+  { bold: false, text: "[Unsafe](javascript:alert(1))" },
+]);
+
 console.log("pitch rich text ok");
