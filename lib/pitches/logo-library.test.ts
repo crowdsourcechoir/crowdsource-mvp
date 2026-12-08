@@ -36,6 +36,7 @@ for (const logo of LOGO_LIBRARY.filter((item) => item.id !== DEFAULT_PITCH_LOGO_
 }
 
 assert.equal(defaultPitchLogoId({ id: FENWAY_PITCH_ID, slug: "custom" }), FAN_CHANT_RETRO_WHITE_ID);
+assert.equal(defaultPitchLogoId({ id: "fan-chant", slug: "fan-chant" }), FAN_CHANT_RETRO_WHITE_ID);
 assert.equal(defaultPitchLogoId({ id: "pitch_other", slug: FENWAY_PITCH_SLUG }), FAN_CHANT_RETRO_WHITE_ID);
 assert.equal(defaultPitchLogoId({ id: "pitch_other", slug: "fenway-2027", name: "Red Sox" }), FAN_CHANT_RETRO_WHITE_ID);
 assert.equal(defaultPitchLogoId({ id: "nafsa-la-2027", slug: "nafsa-la-2027", name: "NAFSA LA 2027" }), DEFAULT_PITCH_LOGO_ID);

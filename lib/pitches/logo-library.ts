@@ -197,7 +197,7 @@ export function defaultPitchLogoId(pitch: {
 }): string {
   const id = pitch.id?.trim().toLowerCase() ?? "";
   const slug = pitch.slug?.trim().toLowerCase() ?? "";
-  if (id === FENWAY_PITCH_ID || slug === FENWAY_PITCH_SLUG) {
+  if (id === FENWAY_PITCH_ID || slug === FENWAY_PITCH_SLUG || id === "fan-chant" || slug === "fan-chant") {
     return FAN_CHANT_RETRO_WHITE_ID;
   }
   const combined = `${slug} ${(pitch.name ?? "").trim().toLowerCase()}`;

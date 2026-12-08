@@ -65,7 +65,7 @@ export default function FanChantSettings() {
     <SettingsPanel
       eyebrow="Demo"
       title="Password"
-      description="The pitch at /fan-chant is open. The playable Chant Garden at /fan-chant/play asks for this password."
+      description="The presentation at /fan-chant is open. The playable Chant Garden at /fan-chant/play asks for this password."
     >
       <p className="text-sm text-white/70">
         {custom ? "A custom password is set." : `Starter password: ${starter ?? "fan-chant"}`}

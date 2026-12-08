@@ -4,6 +4,7 @@ import { GATHER_PITCH_NAME, GATHER_PITCH_PROMPT, gatherSlides } from "@/lib/pitc
 import { INITIAL_MEETING_NAME, INITIAL_MEETING_PROMPT, initialMeetingSlides } from "@/lib/pitches/initial-meeting";
 import { NAFSA_LA_NAME, NAFSA_LA_PROMPT, nafsaLaSlides } from "@/lib/pitches/nafsa-la";
 import { NAFSA_NAME, NAFSA_PROMPT, nafsaSlides } from "@/lib/pitches/nafsa";
+import { FAN_CHANT_NAME, FAN_CHANT_PROMPT, fanChantSlides } from "@/lib/pitches/fan-chant";
 import { STRATEGY_NAME, STRATEGY_PROMPT, strategySlides } from "@/lib/pitches/strategy";
 import { VISIT_BELLEVUE_NAME, VISIT_BELLEVUE_PROMPT, visitBellevueSlides } from "@/lib/pitches/visit-bellevue";
 import { pitchCategoryFrom, pitchWorkFrom } from "@/lib/pitches/library";
@@ -36,6 +37,7 @@ export const CONFERENCE_BELLEVUE_ID = "conference-pitch-bellevue";
 export const NAFSA_ID = "nafsa-anthem";
 export const NAFSA_LA_ID = "nafsa-la-2027";
 export const GATHER_PITCH_ID = "gather";
+export const FAN_CHANT_ID = "fan-chant";
 
 export const SOBECA_PITCH_PROMPT =
   "Public pitch for the SoBECA Song Garden: a living participatory arts initiative for the arts district, and an invitation to create it together.";
@@ -48,6 +50,7 @@ const MAX_NAME = 80;
 
 /** Untouched built-in decks stay in the order they were added. A save moves that deck to the top. */
 const BUILTIN_UPDATED_AT: Record<string, string> = {
+  [FAN_CHANT_ID]: "2026-12-08T21:00:00.000Z",
   [GATHER_PITCH_ID]: "2026-11-13T01:55:00.000Z",
   [NAFSA_LA_ID]: "2026-11-13T01:45:00.000Z",
   [NAFSA_ID]: "2026-11-13T01:30:00.000Z",
@@ -150,6 +153,7 @@ const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export function hrefForPitch(id: string, slug: string): string {
   if (id === SOBECA_PITCH_ID && slug === SOBECA_PITCH_ID) return "/sobeca-song-garden";
   if (id === GATHER_PITCH_ID && slug === GATHER_PITCH_ID) return "/gather";
+  if (id === FAN_CHANT_ID && slug === FAN_CHANT_ID) return "/fan-chant";
   return `/pitch/${slug}`;
 }
 
@@ -650,7 +654,8 @@ export function normalizeWebPitches(raw: unknown): WebPitchesState {
         id !== CONFERENCE_BELLEVUE_ID &&
         id !== NAFSA_ID &&
         id !== NAFSA_LA_ID &&
-        id !== GATHER_PITCH_ID
+        id !== GATHER_PITCH_ID &&
+        id !== FAN_CHANT_ID
       ) {
         continue;
       }
@@ -713,6 +718,10 @@ function takenSlugs(state: WebPitchesState, exceptId?: string): Set<string> {
     taken.add(GATHER_PITCH_ID);
     taken.add(storedSlug(state, GATHER_PITCH_ID, GATHER_PITCH_ID));
   }
+  if (exceptId !== FAN_CHANT_ID) {
+    taken.add(FAN_CHANT_ID);
+    taken.add(storedSlug(state, FAN_CHANT_ID, FAN_CHANT_ID));
+  }
   for (const pitch of state.custom) {
     if (pitch.id !== exceptId) taken.add(pitch.slug);
   }
@@ -756,6 +765,7 @@ export function listLoadedPitches(
   const nafsaOverride = state.overrides[NAFSA_ID];
   const nafsaLaOverride = state.overrides[NAFSA_LA_ID];
   const gatherOverride = state.overrides[GATHER_PITCH_ID];
+  const fanChantOverride = state.overrides[FAN_CHANT_ID];
   const meetingSlides =
     meetingOverride?.slides && meetingOverride.slides.length > 0
       ? cloneSlides(meetingOverride.slides)
@@ -772,6 +782,7 @@ export function listLoadedPitches(
   const nafsaSlug = storedSlug(state, NAFSA_ID, NAFSA_ID);
   const nafsaLaSlug = storedSlug(state, NAFSA_LA_ID, NAFSA_LA_ID);
   const gatherSlug = storedSlug(state, GATHER_PITCH_ID, GATHER_PITCH_ID);
+  const fanChantSlug = storedSlug(state, FAN_CHANT_ID, FAN_CHANT_ID);
   const bellevueDeck =
     bellevueOverride?.slides && bellevueOverride.slides.length > 0
       ? cloneSlides(bellevueOverride.slides)
@@ -790,6 +801,10 @@ export function listLoadedPitches(
     gatherOverride?.slides && gatherOverride.slides.length > 0
       ? cloneSlides(gatherOverride.slides)
       : cloneSlides(gatherSlides);
+  const fanChantDeck =
+    fanChantOverride?.slides && fanChantOverride.slides.length > 0
+      ? cloneSlides(fanChantOverride.slides)
+      : cloneSlides(fanChantSlides);
   const previousNafsa = state.custom.find((pitch) => pitch.slug === NAFSA_ID);
   const sobecaName = sobecaOverride?.name || "SoBECA Song Garden";
   const sobecaPitch: LoadedPitch = {
@@ -930,11 +945,35 @@ export function listLoadedPitches(
     workstream: gatherKeeps("workstream") ? gatherFiled.workstream : "premium",
     slides: gatherDeck,
   };
+  const fanChantName = fanChantOverride?.name || FAN_CHANT_NAME;
+  const fanChantFiled = libraryFields(FAN_CHANT_ID, fanChantSlug, fanChantName, fanChantOverride, logos);
+  const fanChant: LoadedPitch = {
+    id: FAN_CHANT_ID,
+    slug: fanChantSlug,
+    name: fanChantName,
+    title: pitchTitle(fanChantDeck, FAN_CHANT_NAME),
+    prompt: fanChantOverride?.prompt || FAN_CHANT_PROMPT,
+    live: fanChantOverride?.live !== false,
+    passwordHash: hashOrNull(fanChantOverride?.passwordHash),
+    href: hrefForPitch(FAN_CHANT_ID, fanChantSlug),
+    builtin: true,
+    organizationId: organizationIdFrom(fanChantOverride?.organizationId) ?? null,
+    ...fanChantFiled,
+    category:
+      fanChantOverride && Object.prototype.hasOwnProperty.call(fanChantOverride, "category")
+        ? fanChantFiled.category
+        : "sports",
+    workstream:
+      fanChantOverride && Object.prototype.hasOwnProperty.call(fanChantOverride, "workstream")
+        ? fanChantFiled.workstream
+        : "partnership",
+    slides: fanChantDeck,
+  };
   const retiredNafsa = new Set([NAFSA_ID, nafsaSlug]);
   const custom = state.custom
     .filter((pitch) => !retiredNafsa.has(pitch.slug))
     .map((pitch) => presentCustom(pitch, logos));
-  return [sobecaPitch, meeting, strategy, bellevue, conference, nafsa, nafsaLa, gather, ...custom].sort((a, b) => {
+  return [sobecaPitch, meeting, strategy, bellevue, conference, nafsa, nafsaLa, gather, fanChant, ...custom].sort((a, b) => {
     if (a.updatedAt !== b.updatedAt) return a.updatedAt < b.updatedAt ? 1 : -1;
     return a.name.localeCompare(b.name);
   });
@@ -1110,9 +1149,11 @@ export function applyPitchPatch(
                   ? cloneSlides(nafsaLaSlides)
                   : current.id === GATHER_PITCH_ID
                     ? cloneSlides(gatherSlides)
-                    : current.builtin
-                  ? current.slides
-                  : seedSlides(name, prompt);
+                    : current.id === FAN_CHANT_ID
+                      ? cloneSlides(fanChantSlides)
+                      : current.builtin
+                        ? current.slides
+                        : seedSlides(name, prompt);
     if (current.id === SOBECA_PITCH_ID) slides = current.slides;
   } else if (patch.slides !== undefined) {
     if (current.id === SOBECA_PITCH_ID) {
@@ -1189,7 +1230,8 @@ export function applyPitchPatch(
     current.id === CONFERENCE_BELLEVUE_ID ||
     current.id === NAFSA_ID ||
     current.id === NAFSA_LA_ID ||
-    current.id === GATHER_PITCH_ID
+    current.id === GATHER_PITCH_ID ||
+    current.id === FAN_CHANT_ID
   ) {
     if (patch.reset) override.slides = null;
     else if (patch.slides !== undefined) override.slides = slides;

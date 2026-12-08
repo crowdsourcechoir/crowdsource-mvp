@@ -18,6 +18,7 @@ import {
   INITIAL_MEETING_ID,
   NAFSA_ID,
   NAFSA_LA_ID,
+  FAN_CHANT_ID,
   listLoadedPitches,
   listMasterPitchLogos,
   mergeSlides,
@@ -88,6 +89,7 @@ assert.equal(reserved.pitch.passwordHash, "salt:hash");
 
 const listed = listLoadedPitches(empty, sobeca);
 assert.deepEqual(listed.map((pitch) => pitch.id), [
+  FAN_CHANT_ID,
   GATHER_PITCH_ID,
   NAFSA_LA_ID,
   NAFSA_ID,
@@ -97,6 +99,13 @@ assert.deepEqual(listed.map((pitch) => pitch.id), [
   INITIAL_MEETING_ID,
   SOBECA_PITCH_ID,
 ]);
+const fanChantPitch = listed.find((pitch) => pitch.id === FAN_CHANT_ID);
+assert.equal(fanChantPitch?.href, "/fan-chant");
+assert.equal(fanChantPitch?.category, "sports");
+assert.equal(fanChantPitch?.workstream, "partnership");
+assert.equal(fanChantPitch?.logo, FAN_CHANT_RETRO_WHITE_ID);
+assert.equal(fanChantPitch?.slides[0] && "text" in fanChantPitch.slides[0].blocks[1] ? fanChantPitch.slides[0].blocks[1].text : "", "Fan Chant");
+assert.equal(fanChantPitch?.slides.at(-1)?.id, "close");
 const visit = listed.find((pitch) => pitch.id === "visit-bellevue");
 const conferencePitch = listed.find((pitch) => pitch.id === CONFERENCE_BELLEVUE_ID);
 const strategyPitch = listed.find((pitch) => pitch.id === "strategy");
@@ -199,7 +208,7 @@ assert.equal("passwordHash" in toAdmin(meetingRow!), false);
 assert.equal(findLoadedPitch(assigned.state, INITIAL_MEETING_ID, sobeca)?.updatedAt, "2026-11-05T03:00:00.000Z");
 const afterAssign = listLoadedPitches(assigned.state, sobeca).map((pitch) => pitch.id);
 assert.ok(afterAssign.indexOf(INITIAL_MEETING_ID) < afterAssign.indexOf("strategy"));
-assert.equal(afterAssign[0], GATHER_PITCH_ID);
+assert.equal(afterAssign[0], FAN_CHANT_ID);
 
 const filed = applyPitchPatch(
   empty,
@@ -228,7 +237,8 @@ assert.ok(!("error" in copiedCategory));
 if ("error" in copiedCategory) throw new Error("category copy failed");
 assert.equal(copiedCategory.pitch.category, "conferences");
 assert.equal(copiedCategory.pitch.workstream, "premium");
-assert.equal(listLoadedPitches(copiedCategory.state, sobeca)[0]?.id, "pitch_cat1");
+const copiedOrder = listLoadedPitches(copiedCategory.state, sobeca).map((pitch) => pitch.id);
+assert.ok(copiedOrder.indexOf("pitch_cat1") < copiedOrder.indexOf(CONFERENCE_BELLEVUE_ID));
 
 const hidden = listLoadedPitches(
   { overrides: { [INITIAL_MEETING_ID]: { live: false, passwordHash: "salt:hash", prompt: "Keep this private." } }, custom: [] },
