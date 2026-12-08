@@ -25,11 +25,26 @@ function PhotoBlock({
   slot,
   className = "",
   priority = false,
+  inset = false,
 }: {
   slot: (typeof GATHER_PHOTOS)[keyof typeof GATHER_PHOTOS];
   className?: string;
   priority?: boolean;
+  /** Framed inset — better for softer/lower-res frames that should not stretch full-bleed. */
+  inset?: boolean;
 }) {
+  if (inset) {
+    return (
+      <figure className={`gather-photo-inset ${className}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={slot.photo.src}
+          alt={slot.photo.alt}
+          className="gather-photo-inset-img"
+        />
+      </figure>
+    );
+  }
   return (
     <figure className={`gather-photo ${className}`}>
       <Image
@@ -72,13 +87,13 @@ export default function GatherCaseStudy({ displayClassName, bodyClassName }: Gat
         <section className="gather-hero" aria-label="Hero">
           <div className="gather-hero-media" aria-hidden>
             <Image
-              src={GATHER_PHOTOS.hero.photo.src}
+              src={GATHER_PHOTOS.heroBackdrop.photo.src}
               alt=""
               fill
               priority
               sizes="100vw"
               className="object-cover"
-              style={{ objectPosition: GATHER_PHOTOS.hero.objectPosition }}
+              style={{ objectPosition: GATHER_PHOTOS.heroBackdrop.objectPosition }}
             />
             <div className="gather-hero-veil" />
           </div>
@@ -116,6 +131,10 @@ export default function GatherCaseStudy({ displayClassName, bodyClassName }: Gat
               </a>
             </motion.div>
           </motion.div>
+        </section>
+
+        <section className="gather-section gather-room" aria-label="The room at Gather">
+          <PhotoBlock slot={GATHER_PHOTOS.room} inset priority />
         </section>
 
         <section className="gather-section gather-split" aria-labelledby="community-heading">
@@ -178,12 +197,12 @@ export default function GatherCaseStudy({ displayClassName, bodyClassName }: Gat
         <section className="gather-close" aria-labelledby="close-heading">
           <div className="gather-close-media" aria-hidden>
             <Image
-              src={GATHER_PHOTOS.hero.photo.src}
+              src={GATHER_PHOTOS.close.photo.src}
               alt=""
               fill
               sizes="100vw"
               className="object-cover"
-              style={{ objectPosition: GATHER_PHOTOS.hero.objectPosition }}
+              style={{ objectPosition: GATHER_PHOTOS.close.objectPosition }}
             />
             <div className="gather-close-veil" />
           </div>
@@ -442,6 +461,23 @@ export default function GatherCaseStudy({ displayClassName, bodyClassName }: Gat
           .gather-photo-wide {
             min-height: 480px;
           }
+        }
+
+        .gather-room {
+          padding-top: 0;
+        }
+        .gather-photo-inset {
+          margin: 0 auto;
+          max-width: 920px;
+          padding: 0.65rem;
+          background: rgba(246, 244, 239, 0.04);
+          border: 1px solid rgba(246, 244, 239, 0.12);
+        }
+        .gather-photo-inset-img {
+          display: block;
+          width: 100%;
+          height: auto;
+          vertical-align: middle;
         }
 
         .gather-close {

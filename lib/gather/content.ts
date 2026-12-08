@@ -3,6 +3,9 @@ import { libraryPhoto, type LibraryPhoto } from "@/lib/pitches/photo-library";
 /**
  * Gather Boston case study — copy, links, and photo slots in one place.
  * Swap a photo by changing the library id below (or replace the file under public/pitch/library/).
+ *
+ * The wide room shot (`gather-boston-hall`) is softer; keep it inset, not as a full-bleed background.
+ * Ralph’s sharper stage frames power the hero backdrop and section photos.
  */
 
 export const GATHER_VIDEO_URL = "https://youtube.com/shorts/xihYC2S7Fp0?feature=share";
@@ -16,31 +19,43 @@ export type GatherPhotoSlot = {
   objectPosition?: string;
 };
 
-/** Four placements for the case study. Update ids here to change photos site-wide. */
+/** Photo placements for the case study. Update ids here to change photos site-wide. */
 export const GATHER_PHOTOS = {
-  /** 1. Hero: wide view of the room, stage, and audience */
-  hero: {
+  /** Sharp stage frame behind the hero headline (not the soft room overview). */
+  heroBackdrop: {
+    id: "lead-we-gather",
+    photo: libraryPhoto("lead-we-gather"),
+    objectPosition: "center 30%",
+  },
+  /** Soft wide room overview — shown inset so resolution holds up. */
+  room: {
     id: "gather-boston-hall",
     photo: libraryPhoto("gather-boston-hall"),
     objectPosition: "center 42%",
   },
-  /** 2. Joel and Ken leading the audience */
+  /** Joel and Ken leading */
   leaders: {
-    id: "gather-joel-ken-audience",
-    photo: libraryPhoto("gather-joel-ken-audience"),
-    objectPosition: "center 35%",
+    id: "faces-mural-leaders",
+    photo: libraryPhoto("faces-mural-leaders"),
+    objectPosition: "center 40%",
   },
-  /** 3. The Gather Anthem visuals on the big screen */
+  /** Gather Anthem / stage screens */
   screens: {
     id: "gather-stage-screens",
     photo: libraryPhoto("gather-stage-screens"),
     objectPosition: "center 28%",
   },
-  /** 4. Participants on stage and the crowd singing */
+  /** Participants on stage */
   finale: {
     id: "stage-wide-company",
     photo: libraryPhoto("stage-wide-company"),
     objectPosition: "center 38%",
+  },
+  /** Closing CTA backdrop */
+  close: {
+    id: "faces-mural-djembe",
+    photo: libraryPhoto("faces-mural-djembe"),
+    objectPosition: "center 35%",
   },
 } as const satisfies Record<string, GatherPhotoSlot>;
 
@@ -48,7 +63,7 @@ export const GATHER_META = {
   title: "2,000+ voices. One original anthem. — Crowdsource Choir at Gather Boston",
   description:
     "Case study: Crowdsource Choir’s Anthem Experience at Gather in Boston — more than 2,000 educators, a Song Garden, and the world premiere of the Gather Anthem.",
-  ogImage: GATHER_PHOTOS.hero.photo.src,
+  ogImage: GATHER_PHOTOS.leaders.photo.src,
 } as const;
 
 export const GATHER_COPY = {
