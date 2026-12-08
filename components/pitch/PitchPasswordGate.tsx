@@ -1,20 +1,25 @@
 "use client";
 
 import { useState } from "react";
+import { CROWDSOURCE_CHOIR_LOGO, type PitchLogo } from "@/lib/pitches/logo-library";
 
 export default function PitchPasswordGate({
   title,
   pitchId,
   accessPath,
+  logo,
 }: {
   title: string;
   pitchId?: string;
   accessPath?: string;
+  logo?: PitchLogo;
 }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const endpoint = accessPath || (pitchId ? `/api/pitches/${pitchId}/access` : "");
+  const activeLogo = logo ?? CROWDSOURCE_CHOIR_LOGO;
+  const coBranded = activeLogo.coBrandCrowdsourceChoir && activeLogo.id !== CROWDSOURCE_CHOIR_LOGO.id;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -41,7 +46,16 @@ export default function PitchPasswordGate({
   return (
     <main className="flex min-h-[100dvh] items-center justify-center bg-black px-6 text-white">
       <form onSubmit={submit} className="w-full max-w-sm text-center">
-        <img src="/sobeca-song-garden/logo.png" alt="Crowdsource Choir" className="mx-auto mb-8 h-10 w-auto" />
+        {coBranded ? (
+          <div className="mb-8 flex flex-col items-center gap-3">
+            <span className={activeLogo.tone === "dark" ? "inline-block bg-white px-4 py-2" : "inline-block"}>
+              <img src={activeLogo.src} alt={activeLogo.alt} className="mx-auto h-16 w-auto sm:h-20" />
+            </span>
+            <img src={CROWDSOURCE_CHOIR_LOGO.src} alt={CROWDSOURCE_CHOIR_LOGO.alt} className="mx-auto h-6 w-auto opacity-85" />
+          </div>
+        ) : (
+          <img src={CROWDSOURCE_CHOIR_LOGO.src} alt={CROWDSOURCE_CHOIR_LOGO.alt} className="mx-auto mb-8 h-10 w-auto" />
+        )}
         <h1 className="text-2xl font-bold">{title}</h1>
         <p className="mt-2 text-sm text-white/70">Enter the password to view this page.</p>
         <input

@@ -26,7 +26,13 @@ import {
   type SlideEdit,
 } from "@/lib/pitches/structure";
 import { GradedPhoto } from "@/components/pitch/GradedPhoto";
+import {
+  DEFAULT_PITCH_LOGO_ID,
+  LOGO_LIBRARY,
+  type PitchLogo,
+} from "@/lib/pitches/logo-library";
 import { SALMON_OVERLAY_COLOR } from "@/lib/pitches/photo-overlay";
+import PitchLogosSection from "@/components/settings/PitchLogosSection";
 import PitchOrgField from "@/components/settings/PitchOrgField";
 import { PITCH_CATEGORY_OPTIONS, PITCH_WORK_OPTIONS } from "@/lib/pitches/library";
 import { SettingsButton } from "@/components/settings/ui";
@@ -43,6 +49,7 @@ type PitchPayload = {
   organizationName: string | null;
   category: string | null;
   workstream: string | null;
+  logo?: string;
   slides: PitchSlide[];
 };
 
@@ -305,10 +312,13 @@ export default function PitchEditor({ id }: { id: string }) {
   const [organizationName, setOrganizationName] = useState<string | null>(null);
   const [category, setCategory] = useState("");
   const [workstream, setWorkstream] = useState("");
+  const [logo, setLogo] = useState(DEFAULT_PITCH_LOGO_ID);
+  const [logos, setLogos] = useState<PitchLogo[]>([...LOGO_LIBRARY]);
   const [href, setHref] = useState("");
   const [otherVideos, setOtherVideos] = useState<LibraryVideo[]>([]);
   const savedCategory = useRef("");
   const savedWorkstream = useRef("");
+  const savedLogo = useRef(DEFAULT_PITCH_LOGO_ID);
   const savedHref = useRef("");
   const slidesRef = useRef<PitchSlide[] | null>(null);
   const nameRef = useRef("");
@@ -408,9 +418,12 @@ export default function PitchEditor({ id }: { id: string }) {
         setOrganizationName(next.organizationName ?? null);
         savedCategory.current = next.category ?? "";
         savedWorkstream.current = next.workstream ?? "";
+        savedLogo.current = next.logo ?? DEFAULT_PITCH_LOGO_ID;
         savedHref.current = next.href;
         setCategory(savedCategory.current);
         setWorkstream(savedWorkstream.current);
+        setLogo(savedLogo.current);
+        if (Array.isArray(data.logos)) setLogos(data.logos as PitchLogo[]);
         setHref(savedHref.current);
         setActiveId(next.slides?.[0]?.id ?? null);
       })
@@ -672,6 +685,34 @@ export default function PitchEditor({ id }: { id: string }) {
           setOrganizationName(next.organizationName);
         }}
       />
+
+      {structureOpen ? (
+        <PitchLogosSection
+          logos={logos}
+          selectedId={logo}
+          disabled={saving}
+          onLogosChange={setLogos}
+          onSelect={(nextLogo) => {
+            setLogo(nextLogo);
+            if (nextLogo === savedLogo.current) return;
+            void fetch(`/api/pitches/${id}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ logo: nextLogo }),
+            }).then(async (res) => {
+              const data = await res.json();
+              if (!res.ok) {
+                setStatus(data.error ?? "Could not save the logo");
+                setLogo(savedLogo.current);
+                return;
+              }
+              savedLogo.current = data.pitch?.logo ?? nextLogo;
+              setLogo(savedLogo.current);
+              setStatus("Logo saved.");
+            });
+          }}
+        />
+      ) : null}
 
       <details className="border-b border-[var(--csc-row-divider)]">
         <summary className="cursor-pointer py-3 text-sm text-white">Brief</summary>

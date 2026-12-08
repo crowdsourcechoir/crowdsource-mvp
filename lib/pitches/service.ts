@@ -5,12 +5,14 @@ import { hashPitchPassword, passwordHashFrom, writePitchPassword } from "@/lib/s
 import { listOrganizationsByIds } from "@/lib/sales/db/organizations";
 import { readWorkspaceSettings, writeWorkspaceSettings } from "@/lib/settings/store";
 import {
+  addCustomPitchLogo,
   applyPassword,
   applyPitchPatch,
   createCustomPitch,
   duplicatePitch,
   findLoadedPitch,
   listLoadedPitches,
+  listMasterPitchLogos,
   normalizeWebPitches,
   SOBECA_PITCH_ID,
   toAdmin,
@@ -18,6 +20,7 @@ import {
   type PitchAdmin,
   type WebPitchesState,
 } from "@/lib/pitches/model";
+import type { PitchLogo, PitchLogoTone } from "@/lib/pitches/logo-library";
 
 type PitchContext = {
   state: WebPitchesState;
@@ -39,6 +42,10 @@ async function readContext(): Promise<PitchContext> {
 
 function newId(): string {
   return `pitch_${randomBytes(4).toString("hex")}`;
+}
+
+function newLogoId(): string {
+  return `logo_${randomBytes(4).toString("hex")}`;
 }
 
 function now(): string {
@@ -65,7 +72,9 @@ async function withOrganizationNames(pitches: PitchAdmin[]): Promise<PitchAdmin[
   }
 }
 
-export async function listPitchAdmin(organizationId?: string | null): Promise<{ pitches: PitchAdmin[]; error: string | null }> {
+export async function listPitchAdmin(
+  organizationId?: string | null
+): Promise<{ pitches: PitchAdmin[]; logos: PitchLogo[]; error: string | null }> {
   const context = await readContext();
   const wanted = organizationId?.trim().toLowerCase() || null;
   const pitches = listLoadedPitches(context.state, context.sobeca)
@@ -73,7 +82,35 @@ export async function listPitchAdmin(organizationId?: string | null): Promise<{ 
     .filter((pitch) => (wanted ? pitch.organizationId === wanted : true));
   return {
     pitches: await withOrganizationNames(pitches),
+    logos: listMasterPitchLogos(context.state),
     error: context.error,
+  };
+}
+
+export async function listPitchLogos(): Promise<{ logos: PitchLogo[]; error: string | null }> {
+  const context = await readContext();
+  return {
+    logos: listMasterPitchLogos(context.state),
+    error: context.error,
+  };
+}
+
+export async function registerMasterPitchLogo(input: {
+  label?: string;
+  filename?: string;
+  src: string;
+  tone?: PitchLogoTone;
+}): Promise<{ logo?: PitchLogo; logos?: PitchLogo[]; error?: string; status: number }> {
+  const context = await readContext();
+  if (context.error) return { error: context.error, status: 503 };
+  const added = addCustomPitchLogo(context.state, input, { id: newLogoId(), now: now() });
+  if ("error" in added) return { error: added.error, status: 400 };
+  const error = await writeState(added.state);
+  if (error) return { error, status: 503 };
+  return {
+    logo: added.logo,
+    logos: listMasterPitchLogos(added.state),
+    status: 200,
   };
 }
 
@@ -112,6 +149,7 @@ export async function createPitch(input: {
   organizationId?: string | null;
   category?: string | null;
   workstream?: string | null;
+  logo?: string | null;
 }): Promise<{ pitch?: PitchAdmin; error?: string; status: number }> {
   const context = await readContext();
   if (context.error) return { error: context.error, status: 503 };
@@ -126,6 +164,7 @@ export async function createPitch(input: {
       organizationId: input.organizationId ?? null,
       category: input.category ?? null,
       workstream: input.workstream ?? null,
+      logo: input.logo ?? null,
     },
     { id: newId(), now: now() }
   );
@@ -163,6 +202,7 @@ export async function updatePitch(
     organizationId?: string | null;
     category?: string | null;
     workstream?: string | null;
+    logo?: string | null;
   }
 ): Promise<{ pitch?: PitchAdmin; error?: string; status: number }> {
   const context = await readContext();

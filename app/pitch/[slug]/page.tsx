@@ -40,18 +40,18 @@ export default async function PitchPage({ params }: PageProps) {
   if (placed) redirect(placed);
 
   const owner = await signedInOwner();
-  if (!pitch.live && !owner) return <PitchUnavailable title={pitch.title} />;
+  if (!pitch.live && !owner) return <PitchUnavailable title={pitch.title} logo={pitch.logoAsset} />;
 
   if (pitch.passwordHash) {
     const cookie = pitchGateCookie({ id: pitch.id, href: pitch.href, passwordHash: pitch.passwordHash });
     const token = (await cookies()).get(cookie.name)?.value;
     if (token !== cookie.value) {
-      return <PitchPasswordGate title={pitch.title} pitchId={pitch.id} />;
+      return <PitchPasswordGate title={pitch.title} pitchId={pitch.id} logo={pitch.logoAsset} />;
     }
   }
 
   if (pitch.id === SOBECA_PITCH_ID) {
     return <PitchDeck slides={pitch.slides} displayClass={display.className} monoClass={mono.className} />;
   }
-  return <PitchSlideshow slides={pitch.slides} displayClass={display.className} monoClass={mono.className} />;
+  return <PitchSlideshow slides={pitch.slides} displayClass={display.className} monoClass={mono.className} logo={pitch.logoAsset} />;
 }

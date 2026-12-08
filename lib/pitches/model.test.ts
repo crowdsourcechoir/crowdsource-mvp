@@ -6,6 +6,7 @@ import { nafsaLaSlides } from "./nafsa-la";
 import { nafsaSlides } from "./nafsa";
 import {
   acceptSlides,
+  addCustomPitchLogo,
   applyPassword,
   applyPitchPatch,
   CONFERENCE_BELLEVUE_ID,
@@ -16,6 +17,7 @@ import {
   NAFSA_ID,
   NAFSA_LA_ID,
   listLoadedPitches,
+  listMasterPitchLogos,
   mergeSlides,
   normalizeWebPitches,
   pitchTitle,
@@ -28,6 +30,12 @@ import {
   uniqueSlug,
   type WebPitchesState,
 } from "./model";
+import {
+  DEFAULT_PITCH_LOGO_ID,
+  FAN_CHANT_RETRO_WHITE_ID,
+  FENWAY_PITCH_ID,
+  FENWAY_PITCH_SLUG,
+} from "./logo-library";
 
 const sobeca = { slides: sobecaSlides, passwordHash: null as string | null };
 const empty: WebPitchesState = { overrides: {}, custom: [] };
@@ -671,5 +679,75 @@ if ("error" in meetingUrl) throw new Error("meeting rename failed");
 assert.equal(meetingUrl.pitch.href, "/pitch/first-meeting");
 assert.equal(findLoadedPitch(meetingUrl.state, INITIAL_MEETING_ID, sobeca)?.href, "/pitch/first-meeting");
 assert.equal(findLoadedPitch(meetingUrl.state, "first-meeting", sobeca)?.id, INITIAL_MEETING_ID);
+
+// Fenway Red Sox pitch defaults to Fan Chant Retro White when logo is unset in storage, and honors explicit overrides.
+const fenwayRaw = normalizeWebPitches({
+  overrides: {},
+  custom: [
+    {
+      id: FENWAY_PITCH_ID,
+      slug: FENWAY_PITCH_SLUG,
+      name: "Fan Chant at Fenway",
+      prompt: "Boston Red Sox season-long Fan Chant partnership.",
+      live: true,
+      passwordHash: "salt:hash",
+      organizationId: null,
+      category: "sports",
+      workstream: "premium",
+      slides: seedSlides("Fan Chant at Fenway", "Boston Red Sox Fan Chant."),
+      createdAt: "2026-12-04T00:00:00.000Z",
+      updatedAt: "2026-12-04T01:00:00.000Z",
+    },
+  ],
+});
+const fenwayLoaded = findLoadedPitch(fenwayRaw, FENWAY_PITCH_SLUG, sobeca);
+assert.ok(fenwayLoaded);
+assert.equal(fenwayLoaded?.logo, FAN_CHANT_RETRO_WHITE_ID);
+assert.equal(fenwayLoaded?.logoAsset.src, "/brand/fan-chant/retro-white.png");
+assert.equal(fenwayLoaded?.logoAsset.coBrandCrowdsourceChoir, true);
+
+// Explicit override on Fenway (e.g. switching to block-red or back to Crowdsource Choir) is preserved.
+const fenwayRed = applyPitchPatch(fenwayRaw, fenwayLoaded!, { logo: "fan-chant-block-red" }, "2026-12-08T01:00:00.000Z");
+assert.ok(!("error" in fenwayRed));
+if ("error" in fenwayRed) throw new Error("fenway logo update failed");
+assert.equal(findLoadedPitch(fenwayRed.state, FENWAY_PITCH_ID, sobeca)?.logo, "fan-chant-block-red");
+
+const fenwayCsc = applyPitchPatch(
+  fenwayRed.state,
+  fenwayRed.pitch,
+  { logo: DEFAULT_PITCH_LOGO_ID },
+  "2026-12-08T01:05:00.000Z"
+);
+assert.ok(!("error" in fenwayCsc));
+if ("error" in fenwayCsc) throw new Error("fenway csc logo update failed");
+assert.equal(findLoadedPitch(fenwayCsc.state, FENWAY_PITCH_ID, sobeca)?.logo, DEFAULT_PITCH_LOGO_ID);
+assert.equal(findLoadedPitch(fenwayCsc.state, FENWAY_PITCH_ID, sobeca)?.logoAsset.coBrandCrowdsourceChoir, false);
+
+// Duplicating a branded pitch keeps its logo, and custom uploaded master logos work across decks.
+const duplicatedFenway = duplicatePitch(fenwayRed.state, fenwayRed.pitch, {
+  id: "pitch_fen2",
+  now: "2026-12-08T01:10:00.000Z",
+});
+assert.ok(!("error" in duplicatedFenway));
+if ("error" in duplicatedFenway) throw new Error("fenway duplicate failed");
+assert.equal(findLoadedPitch(duplicatedFenway.state, "pitch_fen2", sobeca)?.logo, "fan-chant-block-red");
+
+const uploadedLogo = addCustomPitchLogo(
+  empty,
+  { label: "Ballard FC Chant", src: "https://cdn.example/ballard-chant.png", tone: "light" },
+  { id: "logo_ball1234", now: "2026-12-08T02:00:00.000Z" }
+);
+assert.ok(!("error" in uploadedLogo));
+if ("error" in uploadedLogo) throw new Error("upload logo failed");
+assert.equal(listMasterPitchLogos(uploadedLogo.state).some((item) => item.id === "logo_ball1234"), true);
+const customLogoDeck = applyPitchPatch(
+  uploadedLogo.state,
+  findLoadedPitch(uploadedLogo.state, INITIAL_MEETING_ID, sobeca)!,
+  { logo: "logo_ball1234" },
+  "2026-12-08T02:05:00.000Z"
+);
+assert.ok(!("error" in customLogoDeck));
+if ("error" in customLogoDeck) throw new Error("apply custom logo failed");
+assert.equal(findLoadedPitch(customLogoDeck.state, INITIAL_MEETING_ID, sobeca)?.logoAsset.src, "https://cdn.example/ballard-chant.png");
 
 console.log("pitch model tests ok");

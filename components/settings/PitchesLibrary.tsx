@@ -15,8 +15,14 @@ import {
   pitchMatchesQuery,
   pitchMatchesWork,
 } from "@/lib/pitches/library";
+import {
+  DEFAULT_PITCH_LOGO_ID,
+  LOGO_LIBRARY,
+  type PitchLogo,
+} from "@/lib/pitches/logo-library";
 import type { QueueCategoryFilter } from "@/lib/sales/queue/category";
 import type { QueueWorkstreamFilter } from "@/lib/sales/queue/workstream";
+import PitchLogosSection from "@/components/settings/PitchLogosSection";
 import SettingsSubpage from "@/components/settings/SettingsSubpage";
 import { SettingsButton } from "@/components/settings/ui";
 import ClientSpaces from "@/components/spaces/ClientSpaces";
@@ -33,6 +39,7 @@ type PitchRow = {
   organizationName: string | null;
   category: string | null;
   workstream: string | null;
+  logo?: string;
   updatedAt: string;
 };
 
@@ -49,6 +56,8 @@ export default function PitchesLibrary({ title }: { title: string }) {
   const [password, setPassword] = useState("");
   const [categoryDraft, setCategoryDraft] = useState("");
   const [workDraft, setWorkDraft] = useState("");
+  const [logoDraft, setLogoDraft] = useState(DEFAULT_PITCH_LOGO_ID);
+  const [logos, setLogos] = useState<PitchLogo[]>([...LOGO_LIBRARY]);
   const [live, setLive] = useState(true);
   const [creating, setCreating] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -66,6 +75,7 @@ export default function PitchesLibrary({ title }: { title: string }) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error ?? "Could not load pitches");
     setPitches(data.pitches ?? []);
+    if (Array.isArray(data.logos)) setLogos(data.logos);
     if (data.error) setStatus(data.error);
   }
 
@@ -94,7 +104,15 @@ export default function PitchesLibrary({ title }: { title: string }) {
       const res = await fetch("/api/pitches", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, prompt, live, password, category: categoryDraft, workstream: workDraft }),
+        body: JSON.stringify({
+          name,
+          prompt,
+          live,
+          password,
+          category: categoryDraft,
+          workstream: workDraft,
+          logo: logoDraft,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not create the pitch");
@@ -153,6 +171,9 @@ export default function PitchesLibrary({ title }: { title: string }) {
       }
     >
       <ClientSpaces />
+      <div className="mt-4 border-t border-[var(--csc-row-divider)]">
+        <PitchLogosSection logos={logos} onLogosChange={setLogos} />
+      </div>
       {creating ? (
         <form onSubmit={createPitch} className="border-b border-[var(--csc-row-divider)] pb-5">
           <label className="mt-3 block">
@@ -179,6 +200,18 @@ export default function PitchesLibrary({ title }: { title: string }) {
               options={PITCH_CATEGORY_OPTIONS}
               onChange={setCategoryDraft}
             />
+            <select
+              aria-label="Logo"
+              value={logoDraft}
+              onChange={(event) => setLogoDraft(event.target.value)}
+              className={`w-[12.5rem] shrink-0 ${fieldClass} text-xs text-white`}
+            >
+              {logos.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           </div>
           <label className="mt-3 block">
             <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--csc-accent)]">Prompt</span>
@@ -244,35 +277,47 @@ export default function PitchesLibrary({ title }: { title: string }) {
         <p className="mt-4 text-sm text-white/70">No pitches match.</p>
       ) : (
         <div className="csc-list mt-2">
-          {visible.map((pitch) => (
-            <div key={pitch.id} className="csc-list-row">
-              <Link href={`/admin/settings/pitches/${pitch.id}`} className="min-w-0 flex-1 truncate text-sm font-semibold text-white">
-                {pitch.name}
-              </Link>
-              <div className="flex shrink-0 items-center gap-3">
-                <span
-                  className={`text-[11px] font-semibold uppercase tracking-[0.16em] ${
-                    pitch.live ? "text-[var(--csc-accent)]" : "text-white/40"
-                  }`}
-                >
-                  {pitch.live ? "Live" : "Hidden"}
-                </span>
-                {pitch.protected ? <LockMark /> : null}
-                <button
-                  type="button"
-                  className="csc-btn-circle"
-                  aria-label={copiedId === pitch.id ? `Copied URL for ${pitch.name}` : `Copy URL for ${pitch.name}`}
-                  title={copiedId === pitch.id ? "Copied" : "Copy URL"}
-                  onClick={() => void copyUrl(pitch)}
-                >
-                  {copiedId === pitch.id ? <CheckIcon /> : <CopyIcon />}
-                </button>
-                <a href={pitch.href} target="_blank" rel="noreferrer" className="csc-link text-sm font-semibold">
-                  View
-                </a>
+          {visible.map((pitch) => {
+            const activeLogo = logos.find((item) => item.id === pitch.logo);
+            const productBrand =
+              activeLogo && activeLogo.coBrandCrowdsourceChoir && activeLogo.id !== DEFAULT_PITCH_LOGO_ID
+                ? activeLogo.brand
+                : null;
+            return (
+              <div key={pitch.id} className="csc-list-row">
+                <Link href={`/admin/settings/pitches/${pitch.id}`} className="min-w-0 flex-1 truncate text-sm font-semibold text-white">
+                  {pitch.name}
+                </Link>
+                <div className="flex shrink-0 items-center gap-3">
+                  {productBrand ? (
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/55">
+                      {productBrand}
+                    </span>
+                  ) : null}
+                  <span
+                    className={`text-[11px] font-semibold uppercase tracking-[0.16em] ${
+                      pitch.live ? "text-[var(--csc-accent)]" : "text-white/40"
+                    }`}
+                  >
+                    {pitch.live ? "Live" : "Hidden"}
+                  </span>
+                  {pitch.protected ? <LockMark /> : null}
+                  <button
+                    type="button"
+                    className="csc-btn-circle"
+                    aria-label={copiedId === pitch.id ? `Copied URL for ${pitch.name}` : `Copy URL for ${pitch.name}`}
+                    title={copiedId === pitch.id ? "Copied" : "Copy URL"}
+                    onClick={() => void copyUrl(pitch)}
+                  >
+                    {copiedId === pitch.id ? <CheckIcon /> : <CopyIcon />}
+                  </button>
+                  <a href={pitch.href} target="_blank" rel="noreferrer" className="csc-link text-sm font-semibold">
+                    View
+                  </a>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </SettingsSubpage>

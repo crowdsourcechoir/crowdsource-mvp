@@ -6,6 +6,17 @@ import { NAFSA_NAME, NAFSA_PROMPT, nafsaSlides } from "@/lib/pitches/nafsa";
 import { STRATEGY_NAME, STRATEGY_PROMPT, strategySlides } from "@/lib/pitches/strategy";
 import { VISIT_BELLEVUE_NAME, VISIT_BELLEVUE_PROMPT, visitBellevueSlides } from "@/lib/pitches/visit-bellevue";
 import { pitchCategoryFrom, pitchWorkFrom } from "@/lib/pitches/library";
+import {
+  allPitchLogos,
+  defaultPitchLogoId,
+  logoLabelFromFilename,
+  resolvePitchLogo,
+  sanitizeCustomPitchLogos,
+  sanitizePitchLogoId,
+  type CustomPitchLogo,
+  type PitchLogo,
+  type PitchLogoTone,
+} from "@/lib/pitches/logo-library";
 import { overlayColor as storedOverlayColor } from "@/lib/pitches/photo-overlay";
 
 const DEFAULT_COPY_COLOR = "#FFFFFF";
@@ -61,6 +72,8 @@ export type PitchAdmin = {
   category: string | null;
   /** Sales workstream key. Null when the pitch is not filed under work. */
   workstream: string | null;
+  /** Selected master logo id. Defaults to Crowdsource Choir (or Fan Chant Retro White on Fenway). */
+  logo: string;
   /** Last save, or the built-in deck's introduction time. Newest sorts first. */
   updatedAt: string;
   slides: PitchSlide[];
@@ -68,6 +81,7 @@ export type PitchAdmin = {
 
 export type LoadedPitch = Omit<PitchAdmin, "protected" | "organizationName"> & {
   passwordHash: string | null;
+  logoAsset: PitchLogo;
 };
 
 export type PitchOverride = {
@@ -84,6 +98,8 @@ export type PitchOverride = {
   category?: string | null;
   /** Sales workstream key. Null clears it. */
   workstream?: string | null;
+  /** Master logo id override. Null restores the deck's default logo. */
+  logo?: string | null;
   updatedAt?: string;
 };
 
@@ -97,6 +113,7 @@ export type CustomPitch = {
   organizationId: string | null;
   category: string | null;
   workstream: string | null;
+  logo?: string | null;
   slides: PitchSlide[];
   createdAt: string;
   updatedAt: string;
@@ -105,6 +122,7 @@ export type CustomPitch = {
 export type WebPitchesState = {
   overrides: Record<string, PitchOverride>;
   custom: CustomPitch[];
+  logos?: CustomPitchLogo[];
 };
 
 export const EMPTY_WEB_PITCHES: WebPitchesState = { overrides: {}, custom: [] };
@@ -201,6 +219,7 @@ export function toAdmin(pitch: LoadedPitch): PitchAdmin {
     organizationName: null,
     category: pitch.category,
     workstream: pitch.workstream,
+    logo: pitch.logo,
     updatedAt: pitch.updatedAt,
     slides: pitch.slides,
   };
@@ -525,20 +544,30 @@ function timeFrom(value: unknown): string | null {
 
 function libraryFields(
   id: string,
-  stored?: { category?: string | null; workstream?: string | null; updatedAt?: string }
+  slug: string,
+  name: string,
+  stored: { category?: string | null; workstream?: string | null; logo?: string | null; updatedAt?: string } | undefined,
+  logos?: readonly CustomPitchLogo[]
 ): {
   category: string | null;
   workstream: string | null;
+  logo: string;
+  logoAsset: PitchLogo;
   updatedAt: string;
 } {
+  const logo =
+    sanitizePitchLogoId(stored?.logo, logos) ??
+    defaultPitchLogoId({ id, slug, name });
   return {
     category: categoryFrom(stored?.category ?? null),
     workstream: workstreamFrom(stored?.workstream ?? null),
+    logo,
+    logoAsset: resolvePitchLogo(logo, logos),
     updatedAt: timeFrom(stored?.updatedAt) ?? BUILTIN_UPDATED_AT[id] ?? "2026-01-01T00:00:00.000Z",
   };
 }
 
-function sanitizeOverride(value: unknown): PitchOverride | null {
+function sanitizeOverride(value: unknown, logos?: readonly CustomPitchLogo[]): PitchOverride | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const source = value as PitchOverride;
   const override: PitchOverride = {};
@@ -557,6 +586,9 @@ function sanitizeOverride(value: unknown): PitchOverride | null {
   if (organizationId !== undefined) override.organizationId = organizationId;
   if (Object.prototype.hasOwnProperty.call(source, "category")) override.category = categoryFrom(source.category);
   if (Object.prototype.hasOwnProperty.call(source, "workstream")) override.workstream = workstreamFrom(source.workstream);
+  if (Object.prototype.hasOwnProperty.call(source, "logo")) {
+    override.logo = source.logo === null ? null : sanitizePitchLogoId(source.logo, logos);
+  }
   const updatedAt = timeFrom(source.updatedAt);
   if (updatedAt) override.updatedAt = updatedAt;
   if (source.slides === null) override.slides = null;
@@ -567,7 +599,7 @@ function sanitizeOverride(value: unknown): PitchOverride | null {
   return Object.keys(override).length ? override : null;
 }
 
-function sanitizeCustom(value: unknown): CustomPitch | null {
+function sanitizeCustom(value: unknown, logos?: readonly CustomPitchLogo[]): CustomPitch | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const source = value as CustomPitch;
   if (typeof source.id !== "string" || !/^pitch_[a-z0-9]{4,24}$/.test(source.id)) return null;
@@ -576,6 +608,8 @@ function sanitizeCustom(value: unknown): CustomPitch | null {
   const slug = slugify(typeof source.slug === "string" ? source.slug : "");
   const slides = sanitizeSlides(source.slides);
   if (!name || !prompt || !slides) return null;
+  const explicitLogo =
+    source.logo === null ? null : sanitizePitchLogoId(source.logo, logos);
   return {
     id: source.id,
     slug,
@@ -586,6 +620,7 @@ function sanitizeCustom(value: unknown): CustomPitch | null {
     organizationId: organizationIdFrom(source.organizationId) ?? null,
     category: categoryFrom(source.category),
     workstream: workstreamFrom(source.workstream),
+    ...(explicitLogo !== null ? { logo: explicitLogo } : source.logo === null ? { logo: null } : {}),
     slides,
     createdAt: typeof source.createdAt === "string" ? source.createdAt : new Date(0).toISOString(),
     updatedAt: typeof source.updatedAt === "string" ? source.updatedAt : new Date(0).toISOString(),
@@ -594,7 +629,8 @@ function sanitizeCustom(value: unknown): CustomPitch | null {
 
 export function normalizeWebPitches(raw: unknown): WebPitchesState {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { overrides: {}, custom: [] };
-  const source = raw as { overrides?: unknown; custom?: unknown };
+  const source = raw as { overrides?: unknown; custom?: unknown; logos?: unknown };
+  const logos = sanitizeCustomPitchLogos(source.logos);
   const overrides: Record<string, PitchOverride> = {};
   if (source.overrides && typeof source.overrides === "object" && !Array.isArray(source.overrides)) {
     for (const [id, value] of Object.entries(source.overrides)) {
@@ -609,12 +645,15 @@ export function normalizeWebPitches(raw: unknown): WebPitchesState {
       ) {
         continue;
       }
-      const override = sanitizeOverride(value);
+      const override = sanitizeOverride(value, logos);
       if (override) overrides[id] = override;
     }
   }
   const custom = Array.isArray(source.custom)
-    ? source.custom.map(sanitizeCustom).filter((pitch): pitch is CustomPitch => Boolean(pitch)).slice(0, MAX_CUSTOM)
+    ? source.custom
+        .map((item) => sanitizeCustom(item, logos))
+        .filter((pitch): pitch is CustomPitch => Boolean(pitch))
+        .slice(0, MAX_CUSTOM)
     : [];
   const seen = new Set<string>();
   const unique = custom.filter((pitch) => {
@@ -623,7 +662,7 @@ export function normalizeWebPitches(raw: unknown): WebPitchesState {
     seen.add(pitch.slug);
     return true;
   });
-  return { overrides, custom: unique };
+  return logos.length > 0 ? { overrides, custom: unique, logos } : { overrides, custom: unique };
 }
 
 function storedSlug(state: WebPitchesState, id: string, fallback: string): string {
@@ -667,7 +706,10 @@ function takenSlugs(state: WebPitchesState, exceptId?: string): Set<string> {
   return taken;
 }
 
-function presentCustom(pitch: CustomPitch): LoadedPitch {
+function presentCustom(pitch: CustomPitch, logos?: readonly CustomPitchLogo[]): LoadedPitch {
+  const logo =
+    sanitizePitchLogoId(pitch.logo, logos) ??
+    defaultPitchLogoId({ id: pitch.id, slug: pitch.slug, name: pitch.name });
   return {
     id: pitch.id,
     slug: pitch.slug,
@@ -681,6 +723,8 @@ function presentCustom(pitch: CustomPitch): LoadedPitch {
     organizationId: pitch.organizationId,
     category: categoryFrom(pitch.category),
     workstream: workstreamFrom(pitch.workstream),
+    logo,
+    logoAsset: resolvePitchLogo(logo, logos),
     updatedAt: timeFrom(pitch.updatedAt) ?? timeFrom(pitch.createdAt) ?? "2026-01-01T00:00:00.000Z",
     slides: pitch.slides,
   };
@@ -690,6 +734,7 @@ export function listLoadedPitches(
   state: WebPitchesState,
   sobeca: { slides: PitchSlide[]; passwordHash: string | null }
 ): LoadedPitch[] {
+  const logos = state.logos;
   const sobecaOverride = state.overrides[SOBECA_PITCH_ID];
   const meetingOverride = state.overrides[INITIAL_MEETING_ID];
   const strategyOverride = state.overrides[STRATEGY_ID];
@@ -727,10 +772,11 @@ export function listLoadedPitches(
       ? cloneSlides(nafsaLaOverride.slides)
       : cloneSlides(nafsaLaSlides);
   const previousNafsa = state.custom.find((pitch) => pitch.slug === NAFSA_ID);
+  const sobecaName = sobecaOverride?.name || "SoBECA Song Garden";
   const sobecaPitch: LoadedPitch = {
     id: SOBECA_PITCH_ID,
     slug: sobecaSlug,
-    name: sobecaOverride?.name || "SoBECA Song Garden",
+    name: sobecaName,
     title: pitchTitle(sobeca.slides, "SoBECA Song Garden"),
     prompt: sobecaOverride?.prompt || SOBECA_PITCH_PROMPT,
     live: sobecaOverride?.live !== false,
@@ -738,13 +784,14 @@ export function listLoadedPitches(
     href: hrefForPitch(SOBECA_PITCH_ID, sobecaSlug),
     builtin: true,
     organizationId: organizationIdFrom(sobecaOverride?.organizationId) ?? null,
-    ...libraryFields(SOBECA_PITCH_ID, sobecaOverride),
+    ...libraryFields(SOBECA_PITCH_ID, sobecaSlug, sobecaName, sobecaOverride, logos),
     slides: sobeca.slides,
   };
+  const meetingName = meetingOverride?.name || INITIAL_MEETING_NAME;
   const meeting: LoadedPitch = {
     id: INITIAL_MEETING_ID,
     slug: meetingSlug,
-    name: meetingOverride?.name || INITIAL_MEETING_NAME,
+    name: meetingName,
     title: pitchTitle(meetingSlides, INITIAL_MEETING_NAME),
     prompt: meetingOverride?.prompt || INITIAL_MEETING_PROMPT,
     live: meetingOverride?.live !== false,
@@ -752,13 +799,14 @@ export function listLoadedPitches(
     href: hrefForPitch(INITIAL_MEETING_ID, meetingSlug),
     builtin: true,
     organizationId: organizationIdFrom(meetingOverride?.organizationId) ?? null,
-    ...libraryFields(INITIAL_MEETING_ID, meetingOverride),
+    ...libraryFields(INITIAL_MEETING_ID, meetingSlug, meetingName, meetingOverride, logos),
     slides: meetingSlides,
   };
+  const strategyName = strategyOverride?.name || STRATEGY_NAME;
   const strategy: LoadedPitch = {
     id: STRATEGY_ID,
     slug: strategySlug,
-    name: strategyOverride?.name || STRATEGY_NAME,
+    name: strategyName,
     title: pitchTitle(strategyDeck, STRATEGY_NAME),
     prompt: strategyOverride?.prompt || STRATEGY_PROMPT,
     live: strategyOverride?.live !== false,
@@ -766,13 +814,14 @@ export function listLoadedPitches(
     href: hrefForPitch(STRATEGY_ID, strategySlug),
     builtin: true,
     organizationId: organizationIdFrom(strategyOverride?.organizationId) ?? null,
-    ...libraryFields(STRATEGY_ID, strategyOverride),
+    ...libraryFields(STRATEGY_ID, strategySlug, strategyName, strategyOverride, logos),
     slides: strategyDeck,
   };
+  const bellevueName = bellevueOverride?.name || VISIT_BELLEVUE_NAME;
   const bellevue: LoadedPitch = {
     id: VISIT_BELLEVUE_ID,
     slug: bellevueSlug,
-    name: bellevueOverride?.name || VISIT_BELLEVUE_NAME,
+    name: bellevueName,
     title: pitchTitle(bellevueDeck, VISIT_BELLEVUE_NAME),
     prompt: bellevueOverride?.prompt || VISIT_BELLEVUE_PROMPT,
     live: bellevueOverride?.live !== false,
@@ -780,13 +829,14 @@ export function listLoadedPitches(
     href: hrefForPitch(VISIT_BELLEVUE_ID, bellevueSlug),
     builtin: true,
     organizationId: organizationIdFrom(bellevueOverride?.organizationId) ?? null,
-    ...libraryFields(VISIT_BELLEVUE_ID, bellevueOverride),
+    ...libraryFields(VISIT_BELLEVUE_ID, bellevueSlug, bellevueName, bellevueOverride, logos),
     slides: bellevueDeck,
   };
+  const conferenceName = conferenceOverride?.name || CONFERENCE_BELLEVUE_NAME;
   const conference: LoadedPitch = {
     id: CONFERENCE_BELLEVUE_ID,
     slug: conferenceSlug,
-    name: conferenceOverride?.name || CONFERENCE_BELLEVUE_NAME,
+    name: conferenceName,
     title: pitchTitle(conferenceDeck, CONFERENCE_BELLEVUE_NAME),
     prompt: conferenceOverride?.prompt || CONFERENCE_BELLEVUE_PROMPT,
     live: conferenceOverride?.live !== false,
@@ -794,16 +844,20 @@ export function listLoadedPitches(
     href: hrefForPitch(CONFERENCE_BELLEVUE_ID, conferenceSlug),
     builtin: true,
     organizationId: organizationIdFrom(conferenceOverride?.organizationId) ?? null,
-    ...libraryFields(CONFERENCE_BELLEVUE_ID, conferenceOverride),
+    ...libraryFields(CONFERENCE_BELLEVUE_ID, conferenceSlug, conferenceName, conferenceOverride, logos),
     slides: conferenceDeck,
   };
-  const nafsaFiled = libraryFields(NAFSA_ID, nafsaOverride);
-  const nafsaKeeps = (key: "passwordHash" | "category" | "workstream" | "organizationId") =>
+  const nafsaName = nafsaOverride?.name || NAFSA_NAME;
+  const nafsaFiled = libraryFields(NAFSA_ID, nafsaSlug, nafsaName, nafsaOverride, logos);
+  const nafsaKeeps = (key: "passwordHash" | "category" | "workstream" | "organizationId" | "logo") =>
     Boolean(nafsaOverride && Object.prototype.hasOwnProperty.call(nafsaOverride, key));
+  const nafsaLogo = nafsaKeeps("logo")
+    ? nafsaFiled.logo
+    : sanitizePitchLogoId(previousNafsa?.logo, logos) ?? nafsaFiled.logo;
   const nafsa: LoadedPitch = {
     id: NAFSA_ID,
     slug: nafsaSlug,
-    name: nafsaOverride?.name || NAFSA_NAME,
+    name: nafsaName,
     title: pitchTitle(nafsaDeck, NAFSA_NAME),
     prompt: nafsaOverride?.prompt || NAFSA_PROMPT,
     live: typeof nafsaOverride?.live === "boolean" ? nafsaOverride.live : previousNafsa ? previousNafsa.live : true,
@@ -817,13 +871,16 @@ export function listLoadedPitches(
       : previousNafsa?.organizationId ?? null,
     category: nafsaKeeps("category") ? nafsaFiled.category : previousNafsa?.category ?? null,
     workstream: nafsaKeeps("workstream") ? nafsaFiled.workstream : previousNafsa?.workstream ?? null,
+    logo: nafsaLogo,
+    logoAsset: resolvePitchLogo(nafsaLogo, logos),
     updatedAt: nafsaFiled.updatedAt,
     slides: nafsaDeck,
   };
+  const nafsaLaName = nafsaLaOverride?.name || NAFSA_LA_NAME;
   const nafsaLa: LoadedPitch = {
     id: NAFSA_LA_ID,
     slug: nafsaLaSlug,
-    name: nafsaLaOverride?.name || NAFSA_LA_NAME,
+    name: nafsaLaName,
     title: pitchTitle(nafsaLaDeck, NAFSA_LA_NAME),
     prompt: nafsaLaOverride?.prompt || NAFSA_LA_PROMPT,
     live: nafsaLaOverride?.live !== false,
@@ -831,11 +888,13 @@ export function listLoadedPitches(
     href: hrefForPitch(NAFSA_LA_ID, nafsaLaSlug),
     builtin: true,
     organizationId: organizationIdFrom(nafsaLaOverride?.organizationId) ?? null,
-    ...libraryFields(NAFSA_LA_ID, nafsaLaOverride),
+    ...libraryFields(NAFSA_LA_ID, nafsaLaSlug, nafsaLaName, nafsaLaOverride, logos),
     slides: nafsaLaDeck,
   };
   const retiredNafsa = new Set([NAFSA_ID, nafsaSlug]);
-  const custom = state.custom.filter((pitch) => !retiredNafsa.has(pitch.slug)).map(presentCustom);
+  const custom = state.custom
+    .filter((pitch) => !retiredNafsa.has(pitch.slug))
+    .map((pitch) => presentCustom(pitch, logos));
   return [sobecaPitch, meeting, strategy, bellevue, conference, nafsa, nafsaLa, ...custom].sort((a, b) => {
     if (a.updatedAt !== b.updatedAt) return a.updatedAt < b.updatedAt ? 1 : -1;
     return a.name.localeCompare(b.name);
@@ -867,6 +926,7 @@ export function createCustomPitch(
     organizationId?: string | null;
     category?: string | null;
     workstream?: string | null;
+    logo?: string | null;
   },
   deps: { id: string; now: string }
 ): { state: WebPitchesState; pitch: CustomPitch } | { error: string } {
@@ -881,6 +941,12 @@ export function createCustomPitch(
     if (!parsed) return { error: "Choose an organization from search." };
     organizationId = parsed;
   }
+  let logo: string | undefined;
+  if (typeof input.logo === "string" && input.logo.trim()) {
+    const valid = sanitizePitchLogoId(input.logo, state.logos);
+    if (!valid) return { error: "Choose a logo from the library." };
+    logo = valid;
+  }
   const slug = uniqueSlug(slugify(name), takenSlugs(state));
   const pitch: CustomPitch = {
     id: deps.id,
@@ -892,6 +958,7 @@ export function createCustomPitch(
     organizationId,
     category: categoryFrom(input.category),
     workstream: workstreamFrom(input.workstream),
+    ...(logo ? { logo } : {}),
     slides: seedSlides(name, prompt),
     createdAt: deps.now,
     updatedAt: deps.now,
@@ -907,6 +974,7 @@ export function duplicatePitch(
   if (state.custom.length >= MAX_CUSTOM) return { error: "The pitch library is full." };
   const name = `Copy of ${source.name}`.slice(0, MAX_NAME);
   const slug = uniqueSlug(slugify(name), takenSlugs(state));
+  const copiedLogo = sanitizePitchLogoId(source.logo, state.logos);
   const pitch: CustomPitch = {
     id: deps.id,
     slug,
@@ -917,6 +985,7 @@ export function duplicatePitch(
     organizationId: source.organizationId,
     category: categoryFrom(source.category),
     workstream: workstreamFrom(source.workstream),
+    ...(copiedLogo ? { logo: copiedLogo } : {}),
     slides: cloneSlides(source.slides),
     createdAt: deps.now,
     updatedAt: deps.now,
@@ -937,6 +1006,7 @@ export function applyPitchPatch(
     organizationId?: string | null;
     category?: string | null;
     workstream?: string | null;
+    logo?: string | null;
   },
   now: string
 ): { state: WebPitchesState; pitch: LoadedPitch } | { error: string } {
@@ -962,6 +1032,19 @@ export function applyPitchPatch(
   const live = typeof patch.live === "boolean" ? patch.live : current.live;
   const category = patch.category === undefined ? current.category : categoryFrom(patch.category);
   const workstream = patch.workstream === undefined ? current.workstream : workstreamFrom(patch.workstream);
+  let explicitLogoChange: string | null | undefined = undefined;
+  let logo = current.logo;
+  if (patch.logo !== undefined) {
+    if (patch.logo === null || (typeof patch.logo === "string" && !patch.logo.trim())) {
+      explicitLogoChange = null;
+      logo = defaultPitchLogoId({ id: current.id, slug, name });
+    } else {
+      const valid = sanitizePitchLogoId(patch.logo, state.logos);
+      if (!valid) return { error: "Choose a logo from the library." };
+      explicitLogoChange = valid;
+      logo = valid;
+    }
+  }
   let organizationId = current.organizationId;
   if (patch.organizationId !== undefined) {
     if (patch.organizationId === null) organizationId = null;
@@ -1014,32 +1097,38 @@ export function applyPitchPatch(
     organizationId,
     category,
     workstream,
+    logo,
+    logoAsset: resolvePitchLogo(logo, state.logos),
     updatedAt: now,
     slides,
     title: pitchTitle(slides, name),
   };
 
   if (!current.builtin) {
-    const custom = state.custom.map((pitch) =>
-      pitch.id === current.id
-        ? {
-            ...pitch,
-            name,
-            prompt,
-            slug,
-            live,
-            organizationId,
-            category,
-            workstream,
-            slides,
-            updatedAt: now,
-          }
-        : pitch
-    );
+    const custom = state.custom.map((pitch) => {
+      if (pitch.id !== current.id) return pitch;
+      const nextStoredLogo =
+        explicitLogoChange === undefined ? pitch.logo : explicitLogoChange;
+      return {
+        ...pitch,
+        name,
+        prompt,
+        slug,
+        live,
+        organizationId,
+        category,
+        workstream,
+        ...(nextStoredLogo ? { logo: nextStoredLogo } : { logo: undefined }),
+        slides,
+        updatedAt: now,
+      };
+    });
     return { state: { ...state, custom }, pitch: nextPitch };
   }
 
   const previous = state.overrides[current.id] ?? {};
+  const nextOverrideLogo =
+    explicitLogoChange === undefined ? previous.logo : explicitLogoChange;
   const override: PitchOverride = {
     ...previous,
     name,
@@ -1049,6 +1138,7 @@ export function applyPitchPatch(
     organizationId,
     category,
     workstream,
+    ...(nextOverrideLogo !== undefined ? { logo: nextOverrideLogo } : {}),
     updatedAt: now,
   };
   if (
@@ -1065,6 +1155,38 @@ export function applyPitchPatch(
   return {
     state: { ...state, overrides: { ...state.overrides, [current.id]: override } },
     pitch: nextPitch,
+  };
+}
+
+export function listMasterPitchLogos(state: WebPitchesState): PitchLogo[] {
+  return allPitchLogos(state.logos);
+}
+
+export function addCustomPitchLogo(
+  state: WebPitchesState,
+  input: { label?: string; filename?: string; src: string; tone?: PitchLogoTone },
+  deps: { id: string; now: string }
+): { state: WebPitchesState; logo: PitchLogo } | { error: string } {
+  const src = safeImage(input.src, "");
+  if (!src) return { error: "Invalid logo file URL." };
+  const label =
+    (typeof input.label === "string" && input.label.trim()
+      ? input.label.trim().slice(0, 80)
+      : logoLabelFromFilename(input.filename ?? "")) || "Uploaded logo";
+  const tone: PitchLogoTone = input.tone === "dark" ? "dark" : "light";
+  const current = sanitizeCustomPitchLogos(state.logos);
+  const entry: CustomPitchLogo = {
+    id: deps.id,
+    label,
+    src,
+    tone,
+    createdAt: deps.now,
+  };
+  const logos = sanitizeCustomPitchLogos([...current, entry]);
+  const nextState: WebPitchesState = { ...state, logos };
+  return {
+    state: nextState,
+    logo: resolvePitchLogo(entry.id, logos),
   };
 }
 

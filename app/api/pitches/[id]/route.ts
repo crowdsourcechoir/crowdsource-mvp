@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { signedInOwner } from "@/lib/operators/current";
-import { loadPitchAdmin, updatePitch } from "@/lib/pitches/service";
+import { listPitchLogos, loadPitchAdmin, updatePitch } from "@/lib/pitches/service";
 
 export const dynamic = "force-dynamic";
 
@@ -15,11 +15,11 @@ export async function GET(_request: Request, { params }: RouteContext) {
     return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   }
   if (!knownId(params.id)) return NextResponse.json({ error: "That pitch was not found." }, { status: 404 });
-  const pitch = await loadPitchAdmin(params.id);
+  const [pitch, logoResult] = await Promise.all([loadPitchAdmin(params.id), listPitchLogos()]);
   if (!pitch || pitch.id !== params.id) {
     return NextResponse.json({ error: "That pitch was not found." }, { status: 404 });
   }
-  return NextResponse.json({ pitch }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ pitch, logos: logoResult.logos }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function PATCH(request: Request, { params }: RouteContext) {
@@ -37,6 +37,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
     organizationId?: unknown;
     category?: unknown;
     workstream?: unknown;
+    logo?: unknown;
   };
   const updated = await updatePitch(params.id, {
     name: typeof body.name === "string" ? body.name : undefined,
@@ -51,6 +52,8 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       body.category === null || typeof body.category === "string" ? body.category : undefined,
     workstream:
       body.workstream === null || typeof body.workstream === "string" ? body.workstream : undefined,
+    logo:
+      body.logo === null || typeof body.logo === "string" ? body.logo : undefined,
   });
   if (!updated.pitch) {
     return NextResponse.json({ error: updated.error ?? "Could not save the pitch." }, { status: updated.status });

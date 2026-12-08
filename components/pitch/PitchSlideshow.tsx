@@ -18,6 +18,10 @@ import {
   startWindowedPresent,
   type PresentMode,
 } from "@/lib/pitches/present";
+import {
+  CROWDSOURCE_CHOIR_LOGO,
+  type PitchLogo,
+} from "@/lib/pitches/logo-library";
 import { copySteps, nextPresentStep, pinnedLine, punchCopy, slideGesture, type SlideGesture } from "@/lib/pitches/slideshow";
 
 const OVERLAYS = ["#CFFF81", "#FF2D95", "#C026D3"] as const;
@@ -411,11 +415,15 @@ export default function PitchSlideshow({
   slides,
   displayClass,
   monoClass,
+  logo,
 }: {
   slides: PitchSlide[];
   displayClass: string;
   monoClass: string;
+  logo?: PitchLogo;
 }) {
+  const activeLogo = logo ?? CROWDSOURCE_CHOIR_LOGO;
+  const coBranded = activeLogo.coBrandCrowdsourceChoir && activeLogo.id !== CROWDSOURCE_CHOIR_LOGO.id;
   const rootRef = useRef<HTMLElement>(null);
   const startRef = useRef<{ x: number; y: number; interactive: boolean } | null>(null);
   const [index, setIndex] = useState(0);
@@ -713,8 +721,25 @@ export default function PitchSlideshow({
 
       <div className={`relative z-10 flex h-full min-w-0 flex-col px-4 pt-6 sm:px-24 sm:pt-10 ${footers > 1 ? "pb-56 sm:pb-64" : footers === 1 ? "pb-40 sm:pb-48" : "pb-24 sm:pb-28"}`}>
         <div className="mb-6 flex items-center justify-between gap-4">
-          <img src="/sobeca-song-garden/logo.png" alt="Crowdsource Choir" className="slide-line h-9 w-auto sm:h-11" />
-          <div className="flex items-center gap-1 sm:gap-2">
+          <img
+            src={activeLogo.src}
+            alt={activeLogo.alt}
+            className={
+              coBranded
+                ? `slide-line h-14 w-auto max-w-[54vw] object-contain object-left sm:h-20 lg:h-24 ${
+                    activeLogo.tone === "light" ? "drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]" : ""
+                  }`
+                : "slide-line h-9 w-auto sm:h-11"
+            }
+          />
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            {coBranded ? (
+              <img
+                src={CROWDSOURCE_CHOIR_LOGO.src}
+                alt={CROWDSOURCE_CHOIR_LOGO.alt}
+                className="slide-line mr-1 h-7 w-auto drop-shadow-[0_1px_6px_rgba(0,0,0,0.7)] sm:mr-2 sm:h-9"
+              />
+            ) : null}
             {presenting ? (
               <>
                 <button

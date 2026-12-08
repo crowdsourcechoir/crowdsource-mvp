@@ -45,7 +45,13 @@ export default async function ClientSpacePage({ params }: PageProps) {
   if (page.kind === "none") notFound();
   if (page.kind === "redirect") redirect(page.href);
   if (!(await passwordOpen(page))) {
-    return <PitchPasswordGate title={page.title} accessPath={`/api/for/${page.slug}/access`} />;
+    return (
+      <PitchPasswordGate
+        title={page.title}
+        accessPath={`/api/for/${page.slug}/access`}
+        logo={page.kind === "document" ? page.logo ?? undefined : undefined}
+      />
+    );
   }
 
   const owner = await signedInOwner();
@@ -53,7 +59,7 @@ export default async function ClientSpacePage({ params }: PageProps) {
     if (page.items.length === 0) return <PitchUnavailable title={page.title} />;
     return <SpaceTextPage title={page.title} items={page.items} />;
   }
-  if (!page.shareable && !owner) return <PitchUnavailable title={page.title} />;
+  if (!page.shareable && !owner) return <PitchUnavailable title={page.title} logo={page.logo ?? undefined} />;
 
   const slides = page.slides && (page.role === "deck" || page.role === "show" || page.role === "proposal") ? page.slides : null;
   if (slides && slides.length > 0) {
@@ -69,7 +75,7 @@ export default async function ClientSpacePage({ params }: PageProps) {
             {page.linkLabel || "Open"}
           </a>
         ) : null}
-        <PitchSlideshow slides={slides} displayClass={display.className} monoClass={mono.className} />
+        <PitchSlideshow slides={slides} displayClass={display.className} monoClass={mono.className} logo={page.logo ?? undefined} />
       </>
     );
   }

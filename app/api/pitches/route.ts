@@ -25,6 +25,7 @@ export async function POST(request: Request) {
     organizationId?: unknown;
     category?: unknown;
     workstream?: unknown;
+    logo?: unknown;
   };
   const created = await createPitch({
     name: typeof body.name === "string" ? body.name : "",
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
     organizationId: typeof body.organizationId === "string" ? body.organizationId : null,
     category: typeof body.category === "string" ? body.category : null,
     workstream: typeof body.workstream === "string" ? body.workstream : null,
+    logo: typeof body.logo === "string" ? body.logo : null,
   });
   if (!created.pitch) {
     return NextResponse.json({ error: created.error ?? "Could not create the pitch." }, { status: created.status });

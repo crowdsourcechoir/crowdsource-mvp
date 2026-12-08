@@ -1,5 +1,6 @@
 import { randomBytes } from "crypto";
 import type { PitchSlide } from "@/app/sobeca-song-garden/content";
+import type { PitchLogo } from "@/lib/pitches/logo-library";
 import { pitchDescription } from "@/lib/pitches/model";
 import { listPitchAdmin, createPitch, loadPitch, updatePitch } from "@/lib/pitches/service";
 import { hashPitchPassword } from "@/lib/sobeca-pitch/access";
@@ -273,6 +274,7 @@ export type SpacePage =
       linkUrl: string | null;
       linkLabel: string | null;
       slides: PitchSlide[] | null;
+      logo: PitchLogo | null;
     };
 
 export async function readSpacePage(segments: string[]): Promise<SpacePage> {
@@ -325,5 +327,6 @@ export async function readSpacePage(segments: string[]): Promise<SpacePage> {
     linkUrl: resolved.placement.linkUrl,
     linkLabel: resolved.placement.linkLabel,
     slides,
+    logo: pitch?.logoAsset ?? null,
   };
 }
