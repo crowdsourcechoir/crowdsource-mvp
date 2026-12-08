@@ -42,7 +42,7 @@ export const CROWDSOURCE_CHOIR_LOGO: PitchLogo = {
 /**
  * Shared master logo library available across every pitch deck.
  * Selecting a product mark sets it large in the upper-left corner and aligns
- * Crowdsource Choir on the right beneath Play and the slide counter.
+ * Crowdsource Choir on the right beneath Play.
  */
 export const LOGO_LIBRARY: readonly PitchLogo[] = [
   CROWDSOURCE_CHOIR_LOGO,

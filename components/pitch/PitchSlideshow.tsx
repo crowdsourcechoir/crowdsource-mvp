@@ -602,7 +602,6 @@ export default function PitchSlideshow({
   const footers = (pinned ? 1 : 0) + (revealed && punch ? 1 : 0);
   const tint = OVERLAYS[index % OVERLAYS.length];
   const wash = typeof slide.wash === "number" ? slide.wash : 0.45;
-  const label = `${String(index + 1).padStart(2, "0")} / ${String(slides.length).padStart(2, "0")}`;
 
   async function stopPresenting() {
     const root = rootRef.current;
@@ -821,14 +820,11 @@ export default function PitchSlideshow({
                     </svg>
                   </button>
                 )}
-                <p className={`${coBranded ? "" : "ml-1 sm:ml-2"} text-[11px] uppercase tracking-[0.28em] text-white/80`}>
-                  {label}
-                </p>
               </>
             );
             return coBranded ? (
               <div className="relative flex shrink-0 items-center">
-                <div className="absolute bottom-full right-0 mb-1.5 flex items-center gap-1.5 whitespace-nowrap sm:mb-2">
+                <div className="absolute bottom-full right-0 -mr-1 mb-1.5 flex items-center gap-1 whitespace-nowrap sm:mb-2">
                   {controls}
                 </div>
                 <img
