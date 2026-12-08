@@ -473,6 +473,16 @@ async function assembleQueueSidebar(items: ApprovalQueueItem[]): Promise<QueueSi
         locationRegion: organization.location_region,
         locationCountry: organization.location_country,
       }),
+      operatorQueuedForDate:
+        typeof opportunity.import_metadata?.operatorQueuedForDate === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(opportunity.import_metadata.operatorQueuedForDate)
+          ? opportunity.import_metadata.operatorQueuedForDate
+          : null,
+      operatorQueueOrder:
+        typeof opportunity.import_metadata?.operatorQueueOrder === "number" &&
+        Number.isFinite(opportunity.import_metadata.operatorQueueOrder)
+          ? opportunity.import_metadata.operatorQueueOrder
+          : null,
     });
   }
   return sortQueueSidebarItems(sidebar);

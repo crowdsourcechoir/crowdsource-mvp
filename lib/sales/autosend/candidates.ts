@@ -270,11 +270,23 @@ export async function listAutoSendCandidates(now: Date = new Date()): Promise<Au
       potentialAmount,
       dealType: readDealType(opportunity.import_metadata) ?? readDealType(organization.import_metadata),
     };
+    const rawOperatorDate = opportunity.import_metadata?.operatorQueuedForDate;
+    const operatorQueuedForDate =
+      typeof rawOperatorDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rawOperatorDate)
+        ? rawOperatorDate
+        : null;
+    const rawOperatorOrder = opportunity.import_metadata?.operatorQueueOrder;
+    const operatorQueueOrder =
+      typeof rawOperatorOrder === "number" && Number.isFinite(rawOperatorOrder)
+        ? rawOperatorOrder
+        : null;
+    const isOperatorQueued = Boolean(operatorQueuedForDate);
+
     const alreadyContacted = Boolean(
       opportunity.last_outbound_at ||
         opportunity.last_inbound_at ||
         opportunity.gmail_thread_id ||
-        suppression.contactedOrgIds.has(organization.id) ||
+        (!isOperatorQueued && suppression.contactedOrgIds.has(organization.id)) ||
         (contact && suppression.contactedContactIds.has(contact.id)) ||
         (normalizedEmail && suppression.contactedEmails.has(normalizedEmail))
     );
@@ -325,6 +337,9 @@ export async function listAutoSendCandidates(now: Date = new Date()): Promise<Au
       score: Number(score!.total_score),
       lane: classifyAutoSendLane(laneInput),
       pnwSportsPriorityTier: pnwTier,
+      pinnedDay: operatorQueuedForDate,
+      operatorPriority: isOperatorQueued,
+      operatorQueueOrder,
     });
   }
   return candidates;

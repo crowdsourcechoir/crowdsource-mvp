@@ -98,10 +98,15 @@ export async function sendAutoSendSlot(slot: AutoSendSlot): Promise<SlotSendResu
     return { result: "skipped", error: "This organization was already contacted." };
   }
 
+  const isOperatorQueued = Boolean(
+    slot.operatorPriority ||
+      (typeof opportunity.importMetadata?.operatorQueuedForDate === "string" &&
+        opportunity.importMetadata.operatorQueuedForDate.trim())
+  );
   const suppression = await loadPriorOutreachSuppression([opportunity.organizationId], [contact.id]);
   const normalizedEmail = normalizeEmail(contact.email);
   if (
-    suppression.contactedOrgIds.has(opportunity.organizationId) ||
+    (!isOperatorQueued && suppression.contactedOrgIds.has(opportunity.organizationId)) ||
     suppression.contactedContactIds.has(contact.id) ||
     (normalizedEmail && suppression.contactedEmails.has(normalizedEmail))
   ) {

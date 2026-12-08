@@ -68,6 +68,19 @@ function asSlot(value: unknown): AutoSendSlot | null {
     sentAt: typeof row.sentAt === "string" ? row.sentAt : null,
     draftUrl: typeof row.draftUrl === "string" ? row.draftUrl : null,
     gmailDraftId: typeof row.gmailDraftId === "string" ? row.gmailDraftId : null,
+    pnwSportsPriorityTier:
+      row.pnwSportsPriorityTier === 0 ||
+      row.pnwSportsPriorityTier === 1 ||
+      row.pnwSportsPriorityTier === 2 ||
+      row.pnwSportsPriorityTier === 3
+        ? row.pnwSportsPriorityTier
+        : undefined,
+    pinnedDay: typeof row.pinnedDay === "string" ? row.pinnedDay : null,
+    operatorPriority: row.operatorPriority === true,
+    operatorQueueOrder:
+      typeof row.operatorQueueOrder === "number" && Number.isFinite(row.operatorQueueOrder)
+        ? row.operatorQueueOrder
+        : null,
     error: typeof row.error === "string" ? row.error : null,
     attempts: typeof row.attempts === "number" && Number.isFinite(row.attempts) ? row.attempts : 0,
   };

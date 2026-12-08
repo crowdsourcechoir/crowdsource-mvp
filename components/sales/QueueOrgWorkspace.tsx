@@ -230,6 +230,21 @@ export default function QueueOrgWorkspace({
                 {[organization.locationCity, organization.locationRegion].filter(Boolean).join(", ")}
               </p>
             )}
+            {Array.isArray(organization.importMetadata?.tags) &&
+              organization.importMetadata.tags.some((t) => typeof t === "string" && t.trim().length > 0) && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {organization.importMetadata.tags
+                    .filter((tag): tag is string => typeof tag === "string" && tag.trim().length > 0)
+                    .map((tag) => (
+                      <span
+                        key={tag}
+                        className="rounded-full border border-[var(--csc-accent)]/40 px-2 py-0.5 text-[10px] font-medium text-[var(--csc-accent)]"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                </div>
+              )}
             {orgNotes ? <p className="mt-2 whitespace-pre-wrap text-xs text-gray-400">{orgNotes}</p> : null}
             {isExistingClient ? <p className="text-xs text-[var(--csc-accent)]">Existing client</p> : null}
             {savedFlash ? <p className="text-xs text-[var(--csc-accent)]">{savedFlash}</p> : null}

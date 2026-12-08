@@ -11,6 +11,10 @@ import {
   getPnwSportsPartnerTeamsSeedStatus,
   seedPnwSportsPartnerTeams,
 } from "@/lib/sales/seed/pnw-sports-teams";
+import {
+  getSeattleSportsCareerExpoSeedStatus,
+  seedSeattleSportsCareerExpo,
+} from "@/lib/sales/seed/seed-seattle-sports-career-expo";
 import { ensureBookLinks } from "@/lib/sales/outreach/ensureBookLinks";
 
 export const dynamic = "force-dynamic";
@@ -42,10 +46,14 @@ export async function GET(request: Request) {
       if (!pnwStatus.done) {
         await seedPnwSportsPartnerTeams({ pushGmailDrafts: 15 }).catch(() => null);
       }
+      const expoStatus = await getSeattleSportsCareerExpoSeedStatus().catch(() => ({ done: true }));
+      if (!expoStatus.done) {
+        await seedSeattleSportsCareerExpo().catch(() => null);
+      }
       const current = await readAutoSendState();
       const age = current.state.updatedAt ? Date.now() - Date.parse(current.state.updatedAt) : Number.POSITIVE_INFINITY;
       const loaded =
-        !seedStatus.done || !pnwStatus.done || current.error || age > 60_000
+        !seedStatus.done || !pnwStatus.done || !expoStatus.done || current.error || age > 60_000
           ? await refreshAutoSendPlan()
           : current;
       const view = await buildAutoSendQueueView(loaded.state, loaded.error);
@@ -60,6 +68,25 @@ export async function GET(request: Request) {
         totalLinedUp: view.totalLinedUp,
         ready: view.ready,
         mix: view.mix,
+        upcomingQueued: view.groups
+          .flatMap((g) => g.slots)
+          .filter((s) => s.status === "queued" || s.status === "sending")
+          .slice(0, 30)
+          .map((s) => ({
+            day: s.day,
+            lane: s.lane,
+            operatorPriority: Boolean(s.operatorPriority),
+            operatorQueueOrder: s.operatorQueueOrder ?? null,
+            pnwSportsPriorityTier: s.pnwSportsPriorityTier ?? 0,
+            score: Math.round(s.score),
+            suggestedFee: s.suggestedFee ?? null,
+            contactName: s.contactName,
+            organizationName: s.organizationName,
+            eventTitle: s.eventTitle,
+            eventDate: s.eventDate,
+            status: s.status,
+            hasBody: Boolean(s.body?.trim()),
+          })),
         sampleLineup: view.groups
           .flatMap((g) => g.slots)
           .filter((s) => s.status === "queued" || s.status === "drafted")
@@ -95,6 +122,10 @@ export async function GET(request: Request) {
     const pnwStatus = await getPnwSportsPartnerTeamsSeedStatus().catch(() => ({ done: true }));
     if (!pnwStatus.done) {
       await seedPnwSportsPartnerTeams().catch(() => null);
+    }
+    const expoStatus = await getSeattleSportsCareerExpoSeedStatus().catch(() => ({ done: true }));
+    if (!expoStatus.done) {
+      await seedSeattleSportsCareerExpo().catch(() => null);
     }
     const tick = await tickAutoSend();
     return NextResponse.json(tick);

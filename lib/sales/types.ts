@@ -451,6 +451,10 @@ export type QueueSidebarItem = {
   locationRegion?: string | null;
   /** 3 = Seattle metro sports, 2 = WA sports, 1 = OR/ID/BC sports, 0 = other */
   pnwSportsPriorityTier?: 0 | 1 | 2 | 3;
+  /** Operator-pinned send date (YYYY-MM-DD) for batches queued to go out next. */
+  operatorQueuedForDate?: string | null;
+  /** 1-based sequence within an operator-prioritized send batch. */
+  operatorQueueOrder?: number | null;
 };
 
 /** Fully assembled view for one queue item — everything the review UI needs without extra navigation. */

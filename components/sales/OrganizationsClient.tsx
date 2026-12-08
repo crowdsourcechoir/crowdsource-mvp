@@ -128,6 +128,17 @@ export default function OrganizationsClient() {
                         SSC partner
                       </span>
                     )}
+                    {Array.isArray(org.importMetadata?.tags) &&
+                      org.importMetadata.tags
+                        .filter((tag): tag is string => typeof tag === "string" && tag.trim().length > 0)
+                        .map((tag) => (
+                          <span
+                            key={tag}
+                            className="ml-2 inline-block rounded-full border border-[var(--csc-accent)]/40 px-2 py-0.5 text-[10px] font-medium text-[var(--csc-accent)]"
+                          >
+                            {tag}
+                          </span>
+                        ))}
                     {org.websiteUrl && <div className="text-xs text-gray-500">{org.domain}</div>}
                   </td>
                   <td className="px-4 py-3 text-gray-400">{typeLabel(org.organizationTypeId)}</td>

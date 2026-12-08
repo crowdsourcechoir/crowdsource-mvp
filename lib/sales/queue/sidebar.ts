@@ -26,6 +26,18 @@ export function sortQueueSidebarItems(items: QueueSidebarItem[]): QueueSidebarIt
     const aUncontacted = a.outreachKind === "none";
     const bUncontacted = b.outreachKind === "none";
     if (aUncontacted && bUncontacted) {
+      const aOpDate = a.operatorQueuedForDate ?? null;
+      const bOpDate = b.operatorQueuedForDate ?? null;
+      if (Boolean(aOpDate) !== Boolean(bOpDate)) {
+        return aOpDate ? -1 : 1;
+      }
+      if (aOpDate && bOpDate) {
+        const cmpDate = aOpDate.localeCompare(bOpDate);
+        if (cmpDate !== 0) return cmpDate;
+        const aOrd = a.operatorQueueOrder ?? 9999;
+        const bOrd = b.operatorQueueOrder ?? 9999;
+        if (aOrd !== bOrd) return aOrd - bOrd;
+      }
       const aPnw = queueSidebarPnwSportsTier(a);
       const bPnw = queueSidebarPnwSportsTier(b);
       if (aPnw !== bPnw) return bPnw - aPnw;

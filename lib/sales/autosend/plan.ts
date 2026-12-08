@@ -54,6 +54,9 @@ function slotFromCandidate(candidate: AutoSendCandidate, day: string, scheduledA
     score: candidate.score,
     lane: candidate.lane,
     pnwSportsPriorityTier: candidatePnwTier(candidate),
+    pinnedDay: candidate.pinnedDay ?? null,
+    operatorPriority: Boolean(candidate.operatorPriority),
+    operatorQueueOrder: candidate.operatorQueueOrder ?? null,
     day,
     scheduledAt,
     status: "queued",
@@ -80,6 +83,9 @@ function refreshQueued(slot: AutoSendSlot, candidate: AutoSendCandidate): AutoSe
     score: candidate.score,
     lane: candidate.lane,
     pnwSportsPriorityTier: candidatePnwTier(candidate),
+    pinnedDay: candidate.pinnedDay ?? slot.pinnedDay ?? null,
+    operatorPriority: Boolean(candidate.operatorPriority ?? slot.operatorPriority),
+    operatorQueueOrder: candidate.operatorQueueOrder ?? slot.operatorQueueOrder ?? null,
   };
 }
 
@@ -142,16 +148,73 @@ export function mergeAutoSendSlots(
     }
   }
 
-  // Only completed / active sends & drafts hold an org off the board.
-  // Skipped/rejected slots stay in history for audit, or if deleted by the operator are removed outright.
+  // Only completed / active sends & drafts hold an org off the board for automated discovery rows.
+  // Operator-prioritized rows are keyed per contact/queueItemId and claim seats on their pinned day first.
   const usedItems = new Set(kept.map((slot) => slot.queueItemId));
   const usedOrgs = new Set(
     kept
       .filter((slot) => slot.status === "sent" || slot.status === "drafted" || slot.status === "sending")
       .map((slot) => slot.organizationId)
   );
+
+  const operatorPinned = candidates
+    .filter((candidate) => candidate.operatorPriority && !usedItems.has(candidate.queueItemId))
+    .sort((a, b) => {
+      const aDay = a.pinnedDay ?? "";
+      const bDay = b.pinnedDay ?? "";
+      if (aDay !== bDay) return aDay.localeCompare(bDay);
+      const aOrd = a.operatorQueueOrder ?? 9999;
+      const bOrd = b.operatorQueueOrder ?? 9999;
+      if (aOrd !== bOrd) return aOrd - bOrd;
+      return compareCandidates(a, b, today);
+    });
+
+  const next = [...kept];
+  const operatorPinnedByDay = new Map<string, AutoSendCandidate[]>();
+  for (const candidate of operatorPinned) {
+    const targetDay =
+      (candidate.pinnedDay && daySet.has(candidate.pinnedDay)
+        ? candidate.pinnedDay
+        : candidate.pinnedDay
+          ? days.find((d) => d >= candidate.pinnedDay!)
+          : undefined) ?? days[0];
+    if (!targetDay) continue;
+    const bucket = operatorPinnedByDay.get(targetDay) ?? [];
+    bucket.push(candidate);
+    operatorPinnedByDay.set(targetDay, bucket);
+  }
+
+  for (const [day, dayCandidates] of Array.from(operatorPinnedByDay.entries())) {
+    const onDay = next.filter(
+      (slot) =>
+        slot.day === day &&
+        (slot.status === "queued" || slot.status === "sending" || slot.status === "sent" || slot.status === "drafted")
+    );
+    const seats = AUTO_SEND_DAILY_CAP - onDay.length;
+    if (seats <= 0) continue;
+    const slice = dayCandidates.slice(0, seats);
+    const times = openSlotTimes(
+      day,
+      now,
+      onDay.map((slot) => slot.scheduledAt),
+      slice.length
+    );
+    slice.forEach((candidate, index) => {
+      const scheduledAt = times[index];
+      if (!scheduledAt) return;
+      usedItems.add(candidate.queueItemId);
+      usedOrgs.add(candidate.organizationId);
+      next.push(slotFromCandidate(candidate, day, scheduledAt));
+    });
+  }
+
   const pool = candidates
-    .filter((candidate) => !usedItems.has(candidate.queueItemId) && !usedOrgs.has(candidate.organizationId))
+    .filter(
+      (candidate) =>
+        !candidate.operatorPriority &&
+        !usedItems.has(candidate.queueItemId) &&
+        !usedOrgs.has(candidate.organizationId)
+    )
     .sort((a, b) => compareCandidates(a, b, today));
 
   const seenOrgs = new Set(usedOrgs);
@@ -170,7 +233,6 @@ export function mergeAutoSendSlots(
   };
   for (const candidate of uniquePool) pools[candidate.lane].push(candidate);
 
-  const next = [...kept];
   for (const day of days) {
     const onDay = next.filter(
       (slot) =>

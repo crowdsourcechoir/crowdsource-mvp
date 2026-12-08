@@ -184,8 +184,21 @@ export async function tickAutoSend(
         opportunityTitle: slot.eventTitle,
       });
     const due = state.slots
-      .filter((slot) => slot.status === "queued")
+      .filter((slot) => {
+        if (slot.status !== "queued") return false;
+        // Respect operator-pinned future send days so tomorrow's batch stays queued until tomorrow.
+        if (slot.pinnedDay && today < slot.pinnedDay) return false;
+        return true;
+      })
       .sort((a, b) => {
+        const aOp = a.operatorPriority ? 1 : 0;
+        const bOp = b.operatorPriority ? 1 : 0;
+        if (aOp !== bOp) return bOp - aOp;
+        if (aOp && bOp) {
+          const aOrd = a.operatorQueueOrder ?? 9999;
+          const bOrd = b.operatorQueueOrder ?? 9999;
+          if (aOrd !== bOrd) return aOrd - bOrd;
+        }
         const aPnw = slotTier(a);
         const bPnw = slotTier(b);
         if (aPnw !== bPnw) return bPnw - aPnw;

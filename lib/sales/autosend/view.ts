@@ -60,6 +60,14 @@ function slotPnwTier(slot: AutoSendSlot): 0 | 1 | 2 | 3 {
 
 function sortSlots(slots: AutoSendSlot[], prioritizePnwFirst = false): AutoSendSlot[] {
   return [...slots].sort((a, b) => {
+    const aOp = a.operatorPriority ? 1 : 0;
+    const bOp = b.operatorPriority ? 1 : 0;
+    if (aOp !== bOp) return bOp - aOp;
+    if (aOp && bOp) {
+      const aOrd = a.operatorQueueOrder ?? 9999;
+      const bOrd = b.operatorQueueOrder ?? 9999;
+      if (aOrd !== bOrd) return aOrd - bOrd;
+    }
     if (prioritizePnwFirst) {
       const aPnw = slotPnwTier(a);
       const bPnw = slotPnwTier(b);

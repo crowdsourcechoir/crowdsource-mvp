@@ -44,8 +44,10 @@ export async function searchSalesDatabase(rawQuery: string): Promise<SalesSearch
       .limit(TABLE_LIMIT),
     db
       .from("contacts")
-      .select("id, organization_id, full_name, role_title, role_category, email")
-      .or(orIlike(["full_name", "role_title", "role_category", "email", "phone"], term))
+      .select("id, organization_id, full_name, role_title, role_category, email, import_metadata")
+      .or(
+        `${orIlike(["full_name", "role_title", "role_category", "email", "phone"], term)},import_metadata->>searchHaystack.ilike."%${term}%"`
+      )
       .limit(TABLE_LIMIT),
     db
       .from("opportunities")
@@ -83,6 +85,7 @@ export async function searchSalesDatabase(rawQuery: string): Promise<SalesSearch
     role_title: string | null;
     role_category: string | null;
     email: string | null;
+    import_metadata?: Record<string, unknown> | null;
   }[];
   const oppRows = (oppsRes.data ?? []) as {
     id: string;
@@ -172,6 +175,10 @@ export async function searchSalesDatabase(rawQuery: string): Promise<SalesSearch
 
   for (const row of contactRows) {
     const name = row.full_name?.trim() || "Contact";
+    const metaHay =
+      typeof row.import_metadata?.searchHaystack === "string"
+        ? row.import_metadata.searchHaystack
+        : "";
     const bits = [name, row.role_title, row.email].filter(Boolean).join(" · ");
     matches.push({
       organizationId: row.organization_id,
@@ -181,7 +188,8 @@ export async function searchSalesDatabase(rawQuery: string): Promise<SalesSearch
         matchRank("contact", row.full_name ?? "", term),
         matchRank("contact", row.role_title ?? "", term),
         matchRank("contact", row.email ?? "", term),
-        matchRank("contact", row.role_category ?? "", term)
+        matchRank("contact", row.role_category ?? "", term),
+        matchRank("contact", metaHay, term)
       ),
     });
   }

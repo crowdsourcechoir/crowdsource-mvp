@@ -9,6 +9,10 @@ import {
   getPnwSportsPartnerTeamsSeedStatus,
   seedPnwSportsPartnerTeams,
 } from "@/lib/sales/seed/pnw-sports-teams";
+import {
+  getSeattleSportsCareerExpoSeedStatus,
+  seedSeattleSportsCareerExpo,
+} from "@/lib/sales/seed/seed-seattle-sports-career-expo";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -22,6 +26,10 @@ export async function GET(request: Request) {
       const pnwStatus = await getPnwSportsPartnerTeamsSeedStatus().catch(() => ({ done: true }));
       if (!pnwStatus.done) {
         await seedPnwSportsPartnerTeams().catch(() => null);
+      }
+      const expoStatus = await getSeattleSportsCareerExpoSeedStatus().catch(() => ({ done: true }));
+      if (!expoStatus.done) {
+        await seedSeattleSportsCareerExpo().catch(() => null);
       }
     }
     const [buckets, gmail] = await Promise.all([

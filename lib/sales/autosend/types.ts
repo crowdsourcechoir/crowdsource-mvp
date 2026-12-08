@@ -30,6 +30,12 @@ export type AutoSendSlot = {
   gmailDraftId?: string | null;
   /** 3 = Seattle metro sports, 2 = WA sports, 1 = OR/ID/BC sports, 0 = other */
   pnwSportsPriorityTier?: 0 | 1 | 2 | 3;
+  /** Operator-pinned target send day (YYYY-MM-DD in Pacific). */
+  pinnedDay?: string | null;
+  /** True when explicitly queued by the operator to go out on `pinnedDay` ahead of automated pool rows. */
+  operatorPriority?: boolean;
+  /** 1-based sequence within an operator-prioritized batch. */
+  operatorQueueOrder?: number | null;
   error: string | null;
   attempts: number;
 };
@@ -64,4 +70,10 @@ export type AutoSendCandidate = {
   lane: AutoSendLane;
   /** 3 = Seattle metro sports, 2 = WA sports, 1 = OR/ID/BC sports, 0 = other */
   pnwSportsPriorityTier?: 0 | 1 | 2 | 3;
+  /** Operator-pinned target send day (YYYY-MM-DD in Pacific). */
+  pinnedDay?: string | null;
+  /** True when explicitly queued by the operator to go out on `pinnedDay` ahead of automated pool rows. */
+  operatorPriority?: boolean;
+  /** 1-based sequence within an operator-prioritized batch. */
+  operatorQueueOrder?: number | null;
 };
