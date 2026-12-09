@@ -12,7 +12,9 @@ assert.equal(new Set(srcs).size, srcs.length, "library files must be unique");
 
 for (const photo of PHOTO_LIBRARY) {
   assert.equal(
-    photo.src.startsWith("/pitch/library/") || photo.src.startsWith("/fan-chant/"),
+    photo.src.startsWith("/pitch/library/") ||
+      photo.src.startsWith("/fan-chant/") ||
+      photo.src.startsWith("/pitch/fenway/"),
     true,
     photo.src,
   );
@@ -27,6 +29,9 @@ assert.deepEqual(
     "chant-garden-phone-selfie",
     "composing-the-chant",
     "fan-chant-in-game-moment",
+    "fenway-chant-garden-phone",
+    "fenway-composing-the-chant",
+    "fenway-in-game-moment",
     "song-garden-phone-selfie",
     "composing-the-anthem",
     "anthem-undeniable-moment",
