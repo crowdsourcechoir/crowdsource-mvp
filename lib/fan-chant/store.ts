@@ -3,6 +3,8 @@ import path from "path";
 import { supabaseAdmin } from "@/lib/supabase-server";
 import {
   CONSENT_TEXT,
+  DEFAULT_FAN_CHANT_TIMING,
+  fanChantTimingFrom,
   MAX_VIDEO_BYTES,
   orderedChants,
   publicChants,
@@ -10,6 +12,7 @@ import {
   toggleHeart,
   videoExtension,
   type FanChant,
+  type FanChantTiming,
   type PublicChant,
 } from "./logic";
 
@@ -19,9 +22,10 @@ const STATE_PATH = "fan-chant/state.json";
 type FanChantState = {
   passwordHash: string | null;
   chants: FanChant[];
+  timing: FanChantTiming;
 };
 
-const EMPTY: FanChantState = { passwordHash: null, chants: [] };
+const EMPTY: FanChantState = { passwordHash: null, chants: [], timing: DEFAULT_FAN_CHANT_TIMING };
 
 function localDir(): string {
   return path.join(process.cwd(), ".data", "fan-chant");
@@ -73,10 +77,10 @@ async function writeState(state: FanChantState): Promise<void> {
 }
 
 function normalize(raw: unknown): FanChantState {
-  const source = (raw ?? {}) as { passwordHash?: unknown; chants?: unknown };
+  const source = (raw ?? {}) as { passwordHash?: unknown; chants?: unknown; timing?: unknown };
   const passwordHash = typeof source.passwordHash === "string" && source.passwordHash.includes(":") ? source.passwordHash : null;
   const chants = Array.isArray(source.chants) ? source.chants.map(normalizeChant).filter((item): item is FanChant => Boolean(item)) : [];
-  return { passwordHash, chants };
+  return { passwordHash, chants, timing: fanChantTimingFrom(source.timing) };
 }
 
 function normalizeChant(raw: unknown): FanChant | null {
@@ -109,6 +113,20 @@ export async function writePasswordHash(passwordHash: string | null): Promise<vo
     state.passwordHash = passwordHash;
     await writeState(state);
   });
+}
+
+export async function readTiming(): Promise<FanChantTiming> {
+  return (await readState()).timing;
+}
+
+export async function writeTiming(timing: FanChantTiming): Promise<FanChantTiming> {
+  const next = fanChantTimingFrom(timing);
+  await locked(async () => {
+    const state = await readState();
+    state.timing = next;
+    await writeState(state);
+  });
+  return next;
 }
 
 export async function listPublicChants(deviceId: string): Promise<PublicChant[]> {

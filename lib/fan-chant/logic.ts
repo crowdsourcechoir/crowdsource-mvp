@@ -23,9 +23,33 @@ export type PublicChant = {
 export const CONSENT_TEXT =
   "This video may be watched in the Chant Garden and may play on the arena screen. The team chooses what the building sees.";
 
-/** Under the 4.5MB request limit on the live host. A six-second face video fits. */
+/** Under the 4.5MB request limit on the live host. A twenty-second face video fits. */
 export const MAX_VIDEO_BYTES = 4 * 1024 * 1024;
-export const RECORD_MS = 6000;
+
+export type FanChantTiming = {
+  countdownSeconds: number;
+  recordSeconds: number;
+};
+
+export const DEFAULT_FAN_CHANT_TIMING: FanChantTiming = {
+  countdownSeconds: 3,
+  recordSeconds: 10,
+};
+
+function clampInt(value: unknown, min: number, max: number, fallback: number): number {
+  const number = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(number)));
+}
+
+/** Countdown is the get-ready beat. Record length is the take. Both are set in Settings. */
+export function fanChantTimingFrom(raw: unknown): FanChantTiming {
+  const source = (raw ?? {}) as { countdownSeconds?: unknown; recordSeconds?: unknown };
+  return {
+    countdownSeconds: clampInt(source.countdownSeconds, 1, 8, DEFAULT_FAN_CHANT_TIMING.countdownSeconds),
+    recordSeconds: clampInt(source.recordSeconds, 3, 20, DEFAULT_FAN_CHANT_TIMING.recordSeconds),
+  };
+}
 
 export function toggleHeart(chant: FanChant, deviceId: string): FanChant {
   const mine = chant.hearts.includes(deviceId);

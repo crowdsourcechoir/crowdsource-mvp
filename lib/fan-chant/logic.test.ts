@@ -1,4 +1,4 @@
-import { orderedChants, publicChants, toggleHeart, type FanChant } from "./logic";
+import { fanChantTimingFrom, orderedChants, publicChants, toggleHeart, type FanChant } from "./logic";
 
 function chant(id: string, createdAt: string, hearts: string[] = []): FanChant {
   return {
@@ -38,6 +38,15 @@ if (shown.filter((item) => item.leading).length !== 1) throw new Error("a tie fo
 if (!shown[0].mine) throw new Error("the phone that hearted it should see its own heart");
 if (shown.some((item) => "hearts" in item && Array.isArray((item as { hearts: unknown }).hearts) && typeof shown[0].hearts !== "number")) {
   throw new Error("the public list should show a count");
+}
+
+const timing = fanChantTimingFrom({ countdownSeconds: 99, recordSeconds: 0 });
+if (timing.countdownSeconds !== 8 || timing.recordSeconds !== 3) {
+  throw new Error(`timing should stay in range, got ${timing.countdownSeconds}/${timing.recordSeconds}`);
+}
+const defaults = fanChantTimingFrom(undefined);
+if (defaults.countdownSeconds !== 3 || defaults.recordSeconds !== 10) {
+  throw new Error("a missing timing should use the 3 second countdown and 10 second take");
 }
 
 console.log("fan-chant logic tests: ok");

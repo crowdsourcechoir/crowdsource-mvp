@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { demoUnlocked } from "@/lib/fan-chant/access";
-import { addChant, listPublicChants } from "@/lib/fan-chant/store";
+import { addChant, listPublicChants, readTiming } from "@/lib/fan-chant/store";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +16,8 @@ export async function GET(request: Request) {
   }
   const deviceId = deviceIdFrom(new URL(request.url).searchParams.get("deviceId"));
   const chants = await listPublicChants(deviceId);
-  return NextResponse.json({ chants }, { headers: { "Cache-Control": "no-store" } });
+  const timing = await readTiming();
+  return NextResponse.json({ chants, timing }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request) {

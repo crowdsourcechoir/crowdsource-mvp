@@ -9,7 +9,7 @@ export default function FanChantSettingsPage() {
     <SettingsSubpage
       eyebrow="Workspace"
       title={card?.title ?? "Fan Chant"}
-      description="The presentation walks a team through Fan Chant. The demo is the Chant Garden a fan actually uses, and Rivalry Night is the game."
+      description="The presentation walks a team through Fan Chant. The demo is the Chant Garden a fan uses. Countdown and take length are set here."
     >
       <FanChantSettings />
     </SettingsSubpage>

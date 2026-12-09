@@ -7,7 +7,8 @@ import {
   hashFanChantPassword,
   passwordMatches,
 } from "@/lib/fan-chant/access";
-import { readPasswordHash, writePasswordHash } from "@/lib/fan-chant/store";
+import { fanChantTimingFrom } from "@/lib/fan-chant/logic";
+import { readPasswordHash, readTiming, writePasswordHash, writeTiming } from "@/lib/fan-chant/store";
 import { signedInOwner } from "@/lib/operators/current";
 
 export const dynamic = "force-dynamic";
@@ -17,8 +18,9 @@ export async function GET() {
     return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   }
   const hash = await readPasswordHash();
+  const timing = await readTiming();
   return NextResponse.json(
-    { protected: true, custom: Boolean(hash), starter: hash ? null : DEFAULT_FAN_CHANT_PASSWORD },
+    { protected: true, custom: Boolean(hash), starter: hash ? null : DEFAULT_FAN_CHANT_PASSWORD, timing },
     { headers: { "Cache-Control": "no-store" } }
   );
 }
@@ -27,17 +29,26 @@ export async function PATCH(request: Request) {
   if (!(await signedInOwner())) {
     return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   }
-  const body = (await request.json().catch(() => ({}))) as { password?: unknown; clear?: boolean };
+  const body = (await request.json().catch(() => ({}))) as {
+    password?: unknown;
+    clear?: boolean;
+    timing?: unknown;
+  };
+  const timing = body.timing ? await writeTiming(fanChantTimingFrom(body.timing)) : undefined;
   if (body.clear) {
     await writePasswordHash(null);
-    return NextResponse.json({ custom: false });
+    return NextResponse.json({ custom: false, timing: timing ?? (await readTiming()) });
   }
   const password = typeof body.password === "string" ? body.password.trim() : "";
-  if (password.length < 4) {
-    return NextResponse.json({ error: "Use at least 4 characters." }, { status: 400 });
+  if (password) {
+    if (password.length < 4) {
+      return NextResponse.json({ error: "Use at least 4 characters." }, { status: 400 });
+    }
+    await writePasswordHash(hashFanChantPassword(password));
+    return NextResponse.json({ custom: true, timing: timing ?? (await readTiming()) });
   }
-  await writePasswordHash(hashFanChantPassword(password));
-  return NextResponse.json({ custom: true });
+  if (timing) return NextResponse.json({ timing });
+  return NextResponse.json({ error: "Use at least 4 characters." }, { status: 400 });
 }
 
 export async function POST(request: Request) {

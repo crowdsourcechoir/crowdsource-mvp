@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CONSENT_TEXT, RECORD_MS, type PublicChant } from "@/lib/fan-chant/logic";
+import { DEFAULT_FAN_CHANT_TIMING, type FanChantTiming, type PublicChant } from "@/lib/fan-chant/logic";
 
 function deviceId(): string {
   const key = "fan-chant-device";
@@ -20,6 +20,36 @@ function pickMime(): string {
   return "video/webm";
 }
 
+function wait(ms: number, cancelled: () => boolean): Promise<boolean> {
+  return new Promise((resolve) => {
+    const started = Date.now();
+    const tick = window.setInterval(() => {
+      if (cancelled()) {
+        window.clearInterval(tick);
+        resolve(false);
+        return;
+      }
+      if (Date.now() - started >= ms) {
+        window.clearInterval(tick);
+        resolve(true);
+      }
+    }, 80);
+  });
+}
+
+/** The portrait plate is 9:16. Cover it the way a phone crops a photo. */
+function coverFrame(vw: number, vh: number): { left: number; top: number; width: number; height: number } {
+  const ratio = 9 / 16;
+  if (vw / vh < ratio) {
+    const height = vh;
+    const width = height * ratio;
+    return { left: (vw - width) / 2, top: 0, width, height };
+  }
+  const width = vw;
+  const height = width / ratio;
+  return { left: 0, top: (vh - height) / 2, width, height };
+}
+
 function HeartIcon({ filled }: { filled: boolean }) {
   return (
     <svg viewBox="0 0 24 24" className="h-9 w-9" aria-hidden>
@@ -33,28 +63,40 @@ function HeartIcon({ filled }: { filled: boolean }) {
   );
 }
 
+type Phase = "idle" | "take" | "review";
+
 export default function FanChantDemo() {
   const [chants, setChants] = useState<PublicChant[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [timing, setTiming] = useState<FanChantTiming>(DEFAULT_FAN_CHANT_TIMING);
   const [error, setError] = useState<string | null>(null);
-  const [phase, setPhase] = useState<"idle" | "live" | "preview">("idle");
-  const [secondsLeft, setSecondsLeft] = useState(RECORD_MS / 1000);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [beat, setBeat] = useState<"countdown" | "recording">("countdown");
+  const [secondsLeft, setSecondsLeft] = useState(DEFAULT_FAN_CHANT_TIMING.countdownSeconds);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewFile, setPreviewFile] = useState<Blob | null>(null);
   const [saving, setSaving] = useState(false);
   const [bloop, setBloop] = useState(0);
+  const [frame, setFrame] = useState({ left: 0, top: 0, width: 390, height: 693 });
+  const [drag, setDrag] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [glide, setGlide] = useState(true);
   const liveVideo = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const phone = useRef("");
-  const touchY = useRef<number | null>(null);
+  const timingRef = useRef(timing);
   const wheelAt = useRef(0);
+  const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
+  const lastTap = useRef(0);
+  timingRef.current = timing;
 
   const load = useCallback(async () => {
     if (!phone.current) phone.current = deviceId();
     const res = await fetch(`/api/fan-chant/chants?deviceId=${encodeURIComponent(phone.current)}`, { cache: "no-store" });
     if (!res.ok) return;
-    const body = (await res.json()) as { chants: PublicChant[] };
+    const body = (await res.json()) as { chants: PublicChant[]; timing?: FanChantTiming };
     setChants(body.chants);
+    if (body.timing) setTiming(body.timing);
     setSelectedId((current) => (current && body.chants.some((chant) => chant.id === current) ? current : body.chants[0]?.id ?? null));
   }, []);
 
@@ -66,14 +108,21 @@ export default function FanChantDemo() {
   }, [load]);
 
   useEffect(() => {
-    if (phase !== "live") return;
+    const measure = () => setFrame(coverFrame(window.innerWidth, window.innerHeight));
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+
+  useEffect(() => {
+    if (phase !== "take") return;
     let cancelled = false;
-    void startRecording(() => cancelled);
+    void runTake(() => cancelled);
     return () => {
       cancelled = true;
       streamRef.current?.getTracks().forEach((track) => track.stop());
     };
-    // Camera element is mounted before this effect runs.
+    // The camera element is mounted with the take phase.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
@@ -92,77 +141,92 @@ export default function FanChantDemo() {
     setSelectedId(chants[next].id);
   }
 
-  async function startRecording(cancelled: () => boolean) {
+  async function runTake(cancelled: () => boolean) {
     setError(null);
+    setBeat("countdown");
+    const countdown = timingRef.current.countdownSeconds;
+    const recordSeconds = timingRef.current.recordSeconds;
+    setSecondsLeft(countdown);
     if (typeof MediaRecorder === "undefined") {
       setError("This browser cannot record a video. Try the phone camera.");
       setPhase("idle");
       return;
     }
+    let stream: MediaStream;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: true,
         video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
       });
-      if (cancelled()) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      streamRef.current = stream;
-      if (liveVideo.current) {
-        liveVideo.current.srcObject = stream;
-        await liveVideo.current.play();
-      }
-      const mime = pickMime();
-      const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 900_000 });
-      const chunks: Blob[] = [];
-      recorder.ondataavailable = (event) => {
-        if (event.data.size) chunks.push(event.data);
-      };
-      const blob = await new Promise<Blob>((resolve, reject) => {
-        recorder.onerror = () => reject(new Error("record"));
-        recorder.onstop = () => resolve(new Blob(chunks, { type: mime }));
-        recorder.start();
-        const started = Date.now();
-        const tick = window.setInterval(() => {
-          if (cancelled() || recorder.state === "inactive") {
-            window.clearInterval(tick);
-            return;
-          }
-          const left = Math.max(0, Math.ceil((RECORD_MS - (Date.now() - started)) / 1000));
-          setSecondsLeft(left);
-        }, 200);
-        window.setTimeout(() => {
-          window.clearInterval(tick);
-          if (recorder.state !== "inactive") recorder.stop();
-        }, RECORD_MS);
-      });
-      stream.getTracks().forEach((track) => track.stop());
-      if (streamRef.current === stream) streamRef.current = null;
-      if (cancelled()) return;
-      if (blob.size === 0) {
-        setPhase("idle");
-        return;
-      }
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      setPreviewFile(blob);
-      setPreviewUrl(URL.createObjectURL(blob));
-      setPhase("preview");
     } catch {
       if (!cancelled()) {
-        setError("The camera needs permission before a person can be recorded.");
+        setError("The camera needs a yes before a face can go on the screen.");
         setPhase("idle");
       }
+      return;
     }
+    if (cancelled()) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    streamRef.current = stream;
+    if (liveVideo.current) {
+      liveVideo.current.srcObject = stream;
+      await liveVideo.current.play().catch(() => undefined);
+    }
+    for (let left = countdown; left >= 1; left -= 1) {
+      if (cancelled()) return;
+      setSecondsLeft(left);
+      const ok = await wait(1000, cancelled);
+      if (!ok) return;
+    }
+    if (cancelled()) return;
+    setBeat("recording");
+    setSecondsLeft(recordSeconds);
+    const mime = pickMime();
+    const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 800_000 });
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data.size) chunks.push(event.data);
+    };
+    const stopped = new Promise<Blob>((resolve) => {
+      recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || mime }));
+    });
+    recorder.start();
+    const started = Date.now();
+    const recordMs = recordSeconds * 1000;
+    const ticker = window.setInterval(() => {
+      setSecondsLeft(Math.max(0, Math.ceil((recordMs - (Date.now() - started)) / 1000)));
+    }, 200);
+    const finished = await wait(recordMs, cancelled);
+    window.clearInterval(ticker);
+    if (recorder.state !== "inactive") recorder.stop();
+    const blob = await stopped;
+    stream.getTracks().forEach((track) => track.stop());
+    if (streamRef.current === stream) streamRef.current = null;
+    if (liveVideo.current) liveVideo.current.srcObject = null;
+    if (cancelled() || !finished) return;
+    if (blob.size === 0) {
+      setError("That take came out empty. Try again.");
+      setPhase("idle");
+      return;
+    }
+    setPreviewFile(blob);
+    setPreviewUrl((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return URL.createObjectURL(blob);
+    });
+    setPhase("review");
   }
 
-  async function plant() {
+  async function keep() {
     if (!previewFile) return;
     setSaving(true);
     setError(null);
     try {
       const form = new FormData();
-      form.set("video", previewFile, "chant.webm");
+      const ext = previewFile.type.includes("mp4") ? "mp4" : "webm";
+      form.set("video", previewFile, `chant.${ext}`);
       form.set("deviceId", phone.current || deviceId());
       form.set("label", "");
       form.set("consent", "yes");
@@ -175,8 +239,10 @@ export default function FanChantDemo() {
       setSelectedId(body.chant.id);
       setPhase("idle");
       setPreviewFile(null);
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(null);
+      setPreviewUrl((current) => {
+        if (current) URL.revokeObjectURL(current);
+        return null;
+      });
       await load();
     } catch {
       setError("Could not keep that video.");
@@ -185,12 +251,16 @@ export default function FanChantDemo() {
     }
   }
 
-  function discard() {
-    setPhase("idle");
+  function rerecord() {
     setPreviewFile(null);
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setPreviewUrl(null);
+    setPreviewUrl((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return null;
+    });
     setError(null);
+    setBeat("countdown");
+    setSecondsLeft(timing.countdownSeconds);
+    setPhase("take");
   }
 
   async function heart(chant: PublicChant) {
@@ -205,21 +275,63 @@ export default function FanChantDemo() {
     await load();
   }
 
+  function releaseDrag(dy: number, dx: number, boxHeight: number) {
+    setDragging(false);
+    const swiping = Math.abs(dy) > 72 && Math.abs(dy) > Math.abs(dx) && chants.length > 1 && phase === "idle";
+    if (swiping) {
+      setDrag(dy < 0 ? -boxHeight : boxHeight);
+      window.setTimeout(() => {
+        step(dy < 0 ? 1 : -1);
+        setGlide(false);
+        setDrag(0);
+        window.requestAnimationFrame(() => setGlide(true));
+      }, 220);
+      return;
+    }
+    setDrag(0);
+    if (Math.abs(dy) < 16 && Math.abs(dx) < 16 && phase === "idle" && selected) {
+      const now = Date.now();
+      if (now - lastTap.current < 300) {
+        lastTap.current = 0;
+        if (!selected.mine) void heart(selected);
+      } else {
+        lastTap.current = now;
+      }
+    }
+  }
+
+  const screenVideo =
+    phase === "take" ? (
+      <video key="live" ref={liveVideo} muted playsInline className="h-full w-full object-cover" />
+    ) : phase === "review" && previewUrl ? (
+      <video key="review" src={previewUrl} autoPlay loop muted playsInline className="h-full w-full object-cover" />
+    ) : (
+      <div className="relative h-full w-full">
+        {(chants.length > 1 ? [-1, 0, 1] : [0]).map((offset) => {
+          const chant = chants[(selectedIndex + offset + chants.length) % chants.length];
+          if (!chant) return null;
+          return (
+            <video
+              key={`${chant.id}:${offset}`}
+              src={`/api/fan-chant/video/${chant.id}`}
+              autoPlay
+              loop
+              muted
+              playsInline
+              className="absolute inset-x-0 h-full w-full object-cover"
+              style={{ top: `${offset * 100}%` }}
+            />
+          );
+        })}
+      </div>
+    );
+
   return (
     <main
       className="relative h-[100dvh] overflow-hidden bg-black text-white"
       style={{ touchAction: "none" }}
-      onTouchStart={(event) => {
-        touchY.current = event.changedTouches[0]?.clientY ?? null;
-      }}
-      onTouchEnd={(event) => {
-        if (touchY.current == null) return;
-        const dy = touchY.current - (event.changedTouches[0]?.clientY ?? touchY.current);
-        touchY.current = null;
-        if (Math.abs(dy) < 48) return;
-        step(dy > 0 ? 1 : -1);
-      }}
       onWheel={(event) => {
+        if (phase !== "idle") return;
         const now = Date.now();
         if (now - wheelAt.current < 450) return;
         if (Math.abs(event.deltaY) < 24) return;
@@ -234,52 +346,62 @@ export default function FanChantDemo() {
           100% { transform: translate(-50%, -150%) scale(1); opacity: 0; }
         }
       `}</style>
-      <div
-        className="pointer-events-none absolute left-1/2 -translate-x-1/2"
-        style={{ top: "-4vh", height: "max(155vh, 140vw)", aspectRatio: "2 / 3" }}
-      >
-        <img src="/fan-chant/arena.jpg" alt="" className="absolute inset-0 h-full w-full" />
+      <div className="absolute" style={{ left: frame.left, top: frame.top, width: frame.width, height: frame.height }}>
+        <img src="/fan-chant/jumbotron.jpg" alt="" className="absolute inset-0 h-full w-full" />
         <div
           className="absolute overflow-hidden"
-          style={{
-            left: "14%",
-            top: "13%",
-            width: "72%",
-            height: "29%",
-            clipPath: "polygon(4% 0%, 96% 0%, 100% 100%, 0% 100%)",
+          style={{ left: "3.5%", top: "7%", width: "93%", height: "84%" }}
+          onPointerDown={(event) => {
+            if (phase !== "idle") return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+            setDragging(true);
+          }}
+          onPointerMove={(event) => {
+            const start = pointer.current;
+            if (!start || start.id !== event.pointerId || phase !== "idle") return;
+            setDrag(event.clientY - start.y);
+          }}
+          onPointerUp={(event) => {
+            const start = pointer.current;
+            if (!start || start.id !== event.pointerId) return;
+            pointer.current = null;
+            const box = event.currentTarget.getBoundingClientRect().height || frame.height * 0.84;
+            releaseDrag(event.clientY - start.y, event.clientX - start.x, box);
+          }}
+          onPointerCancel={() => {
+            pointer.current = null;
+            setDragging(false);
+            setDrag(0);
           }}
         >
-          {phase === "live" ? (
-            <video ref={liveVideo} muted playsInline className="h-full w-full object-cover" />
-          ) : phase === "preview" && previewUrl ? (
-            <video src={previewUrl} autoPlay loop muted playsInline className="h-full w-full object-cover" />
-          ) : selected ? (
-            <video
-              key={selected.id}
-              src={`/api/fan-chant/video/${selected.id}`}
-              autoPlay
-              loop
-              muted
-              playsInline
-              className="h-full w-full object-cover"
-            />
-          ) : null}
-          {phase === "live" ? (
-            <p className="absolute inset-0 flex items-center justify-center text-5xl font-semibold text-white" style={{ textShadow: "0 2px 16px #000" }}>
-              {secondsLeft}
+          <div
+            className="h-full w-full"
+            style={{
+              transform: `translateY(${drag}px)`,
+              transition: dragging || !glide ? "none" : "transform 220ms ease",
+            }}
+          >
+            {screenVideo}
+          </div>
+          {phase === "take" ? (
+            <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-7xl font-semibold text-white" style={{ textShadow: "0 2px 18px #000" }}>
+              {beat === "recording" ? <span className="text-4xl tracking-[0.2em]">REC {secondsLeft}</span> : secondsLeft}
             </p>
           ) : null}
           {bloop > 0 && phase === "idle" ? (
-            <span
-              key={bloop}
-              className="absolute left-1/2 top-1/2"
-              style={{ animation: "fan-heart-bloop 700ms ease-out forwards" }}
-            >
+            <span key={bloop} className="pointer-events-none absolute left-1/2 top-1/2" style={{ animation: "fan-heart-bloop 700ms ease-out forwards" }}>
               <HeartIcon filled />
             </span>
           ) : null}
         </div>
       </div>
+
+      <img
+        src="/brand/fan-chant/retro-white.png"
+        alt="Fan Chant"
+        className="pointer-events-none absolute left-1/2 top-3 z-20 h-9 w-auto -translate-x-1/2"
+      />
 
       {selected && phase === "idle" ? (
         <button
@@ -287,7 +409,7 @@ export default function FanChantDemo() {
           aria-label={selected.mine ? "Hearted" : "Heart"}
           aria-pressed={selected.mine}
           onClick={() => void heart(selected)}
-          className="absolute bottom-[18vh] right-4 flex flex-col items-center gap-1"
+          className="absolute bottom-[16%] right-4 z-30 flex flex-col items-center gap-1"
         >
           <HeartIcon filled={selected.mine} />
           <span className="text-xs font-semibold" style={{ textShadow: "0 1px 8px #000" }}>
@@ -296,47 +418,43 @@ export default function FanChantDemo() {
         </button>
       ) : null}
 
-      <div className="absolute inset-x-0 bottom-6 flex justify-center px-4">
+      <div className="absolute inset-x-0 bottom-5 z-30 flex justify-center px-4">
         {phase === "idle" ? (
           <button
             type="button"
             onClick={() => {
-              setSecondsLeft(RECORD_MS / 1000);
               setError(null);
-              setPhase("live");
+              setBeat("countdown");
+              setSecondsLeft(timing.countdownSeconds);
+              setPhase("take");
             }}
             className="rounded-full bg-white px-6 py-3 text-sm font-semibold text-black"
           >
             Record your own
           </button>
         ) : null}
-        {phase === "preview" ? (
-          <div className="flex w-full max-w-sm flex-col gap-2">
-            <p className="text-center text-xs leading-relaxed text-white/80" style={{ textShadow: "0 1px 8px #000" }}>
-              {CONSENT_TEXT}
-            </p>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={discard}
-                className="flex-1 rounded-full border border-white/40 bg-black/40 py-3 text-xs font-semibold uppercase tracking-[0.14em]"
-              >
-                Again
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void plant()}
-                className="flex-1 rounded-full bg-white py-3 text-xs font-semibold uppercase tracking-[0.14em] text-black disabled:opacity-50"
-              >
-                {saving ? "Saving…" : "Put it on the screen"}
-              </button>
-            </div>
+        {phase === "review" ? (
+          <div className="flex w-full max-w-sm gap-2">
+            <button
+              type="button"
+              onClick={rerecord}
+              className="flex-1 rounded-full border border-white/40 bg-black/50 py-3 text-sm font-semibold text-white"
+            >
+              Re-record
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void keep()}
+              className="flex-1 rounded-full bg-white py-3 text-sm font-semibold text-black disabled:opacity-50"
+            >
+              {saving ? "Saving…" : "Keep"}
+            </button>
           </div>
         ) : null}
       </div>
       {error ? (
-        <p className="absolute inset-x-4 bottom-24 text-center text-sm text-white" style={{ textShadow: "0 1px 8px #000" }}>
+        <p className="absolute inset-x-4 bottom-20 z-30 text-center text-sm text-white" style={{ textShadow: "0 1px 8px #000" }}>
           {error}
         </p>
       ) : null}
