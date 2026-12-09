@@ -162,7 +162,11 @@ function Block({
   }
   if (block.type === "heading2") {
     return (
-      <h3 className={`${display} ${follow} flex max-w-4xl items-start gap-3 text-2xl leading-[0.9] tracking-wide sm:text-4xl lg:text-5xl${weight(block)}`}>
+      <h3
+        className={`${display} ${follow} flex max-w-4xl items-start gap-3 text-2xl leading-[0.9] tracking-wide ${
+          compactHeading ? "sm:text-3xl lg:text-4xl" : "sm:text-4xl lg:text-5xl"
+        }${weight(block)}`}
+      >
         <span aria-hidden="true" className="h-[1lh] w-0.5 shrink-0 bg-[#CFFF81]" />
         <span className="min-w-0 break-words [overflow-wrap:anywhere]">
           <PitchText text={block.text} />
@@ -542,7 +546,7 @@ function SlideCopy({
             }))
             .filter((entry): entry is { childIdx: number; shown: CopyBlock; prevType: CopyBlock["type"] | undefined } => entry.shown !== null);
           if (shownHeading && "text" in shownHeading) {
-            const groupFollow = pitchFollowMargin(raw.type, previous, false, false);
+            const groupFollow = previous ? "mt-3.5 sm:mt-4" : "";
             out.push(
               <div
                 key={`${slide.id}-${blockIndex}-group`}
@@ -562,6 +566,7 @@ function SlideCopy({
                     display={display}
                     previous={previous}
                     noFollow
+                    compactHeading={compactHeading}
                   />
                   {shownChildren.map(({ childIdx, shown, prevType }) => (
                     <div

@@ -4,7 +4,12 @@ import { GATHER_PITCH_NAME, GATHER_PITCH_PROMPT, gatherSlides } from "@/lib/pitc
 import { INITIAL_MEETING_NAME, INITIAL_MEETING_PROMPT, initialMeetingSlides } from "@/lib/pitches/initial-meeting";
 import { NAFSA_LA_NAME, NAFSA_LA_PROMPT, nafsaLaSlides } from "@/lib/pitches/nafsa-la";
 import { NAFSA_NAME, NAFSA_PROMPT, nafsaSlides } from "@/lib/pitches/nafsa";
-import { FAN_CHANT_NAME, FAN_CHANT_PROMPT, fanChantSlides } from "@/lib/pitches/fan-chant";
+import {
+  FAN_CHANT_NAME,
+  FAN_CHANT_PROMPT,
+  fanChantGameDaySlide,
+  fanChantSlides,
+} from "@/lib/pitches/fan-chant";
 import { STRATEGY_NAME, STRATEGY_PROMPT, strategySlides } from "@/lib/pitches/strategy";
 import { VISIT_BELLEVUE_NAME, VISIT_BELLEVUE_PROMPT, visitBellevueSlides } from "@/lib/pitches/visit-bellevue";
 import { pitchCategoryFrom, pitchWorkFrom } from "@/lib/pitches/library";
@@ -696,28 +701,42 @@ function sanitizeOverride(value: unknown, logos?: readonly CustomPitchLogo[]): P
 }
 
 const FENWAY_STORY_IMAGES_SEEDED_AT = "2026-12-09T20:20:00.000Z";
+const FENWAY_GAME_DAY_IMAGES_SEEDED_AT = "2026-12-09T21:30:00.000Z";
+const FAN_CHANT_GAME_DAY_SLIDE_SEEDED_AT = "2026-12-09T21:30:00.000Z";
 
-function upgradeFenwayPitch(pitch: CustomPitch): CustomPitch {
-  if (pitch.id !== FENWAY_PITCH_ID && pitch.slug !== FENWAY_PITCH_SLUG) return pitch;
-  const updatedMs = Date.parse(pitch.updatedAt);
-  if (Number.isFinite(updatedMs) && updatedMs >= Date.parse(FENWAY_STORY_IMAGES_SEEDED_AT)) {
-    return pitch;
-  }
-  const ideaIndex = pitch.slides.findIndex((slide) => slide.id === "idea");
-  if (ideaIndex === -1) return pitch;
-  const idea = pitch.slides[ideaIndex]!;
-  const alreadyIllustrated = idea.blocks.some(
+function slideHasInlineMedia(blocks: CopyBlock[]): boolean {
+  return blocks.some(
     (block) =>
       ("image" in block && Boolean(block.image)) ||
       (block.type === "list" && Boolean(block.itemMedia?.some(Boolean))) ||
       block.type === "image"
   );
-  if (alreadyIllustrated) return pitch;
+}
 
+const FENWAY_GAME_DAY_MEDIA: ReadonlyArray<{ image: string; imageAlt: string }> = [
+  {
+    image: "/pitch/library/fenway-celebrates-the-fan.jpg",
+    imageAlt:
+      "Fenway ballpark Jumbotron spotlighting the smiling fan creator alongside their original smartphone chant video",
+  },
+  {
+    image: "/pitch/library/fenway-fan-leads-chant.jpg",
+    imageAlt:
+      "Baseball fan standing in the middle of the Fenway infield with a microphone hyping the roaring ballpark crowd",
+  },
+  {
+    image: "/pitch/library/fenway-ballpark-goes-nuts.jpg",
+    imageAlt:
+      "Fenway fans with hands raised roaring as the ballpark Jumbotron decibel meter maxes out at 118 dB",
+  },
+];
+
+function upgradeFenwayIdeaSlide(idea: PitchSlide): PitchSlide {
+  if (slideHasInlineMedia(idea.blocks)) return idea;
   const paragraphIndexes = idea.blocks
     .map((block, index) => (block.type === "paragraph" ? index : -1))
     .filter((index) => index !== -1);
-  if (paragraphIndexes.length < 2) return pitch;
+  if (paragraphIndexes.length < 2) return idea;
 
   const firstIdx = paragraphIndexes[0]!;
   const secondIdx = paragraphIndexes[1]!;
@@ -768,11 +787,90 @@ function upgradeFenwayPitch(pitch: CustomPitch): CustomPitch {
     }
     nextBlocks.push(block);
   }
+  return { ...idea, blocks: nextBlocks };
+}
 
-  const nextSlides = pitch.slides.map((slide, index) =>
-    index === ideaIndex ? { ...slide, blocks: nextBlocks } : slide
+function upgradeFenwayGameDaySlide(gameDay: PitchSlide): PitchSlide {
+  if (slideHasInlineMedia(gameDay.blocks)) return gameDay;
+  const heading2Indexes = gameDay.blocks
+    .map((block, index) => (block.type === "heading2" ? index : -1))
+    .filter((index) => index !== -1);
+  if (heading2Indexes.length < 3) return gameDay;
+
+  const targetByIndex = new Map<number, { image: string; imageAlt: string }>();
+  for (let n = 0; n < 3; n += 1) {
+    targetByIndex.set(heading2Indexes[n]!, FENWAY_GAME_DAY_MEDIA[n]!);
+  }
+
+  const nextBlocks: CopyBlock[] = gameDay.blocks.map((block, index) => {
+    const media = targetByIndex.get(index);
+    if (media && block.type === "heading2") {
+      return {
+        ...block,
+        image: media.image,
+        imageAlt: media.imageAlt,
+      };
+    }
+    return block;
+  });
+
+  return { ...gameDay, blocks: nextBlocks };
+}
+
+function upgradeFenwayPitch(pitch: CustomPitch): CustomPitch {
+  if (pitch.id !== FENWAY_PITCH_ID && pitch.slug !== FENWAY_PITCH_SLUG) return pitch;
+  const updatedMs = Date.parse(pitch.updatedAt);
+  const canSeedIdea =
+    !Number.isFinite(updatedMs) || updatedMs < Date.parse(FENWAY_STORY_IMAGES_SEEDED_AT);
+  const canSeedGameDay =
+    !Number.isFinite(updatedMs) || updatedMs < Date.parse(FENWAY_GAME_DAY_IMAGES_SEEDED_AT);
+  if (!canSeedIdea && !canSeedGameDay) return pitch;
+
+  let changed = false;
+  const nextSlides = pitch.slides.map((slide) => {
+    if (canSeedIdea && slide.id === "idea") {
+      const upgraded = upgradeFenwayIdeaSlide(slide);
+      if (upgraded !== slide) changed = true;
+      return upgraded;
+    }
+    if (canSeedGameDay && slide.id === "game-day") {
+      const upgraded = upgradeFenwayGameDaySlide(slide);
+      if (upgraded !== slide) changed = true;
+      return upgraded;
+    }
+    return slide;
+  });
+  return changed ? { ...pitch, slides: nextSlides } : pitch;
+}
+
+function upgradeFanChantOverride(override: PitchOverride): PitchOverride {
+  if (!Array.isArray(override.slides) || override.slides.length === 0) return override;
+  if (override.slides.length >= 40) return override;
+  const updatedMs = override.updatedAt ? Date.parse(override.updatedAt) : Number.NaN;
+  if (Number.isFinite(updatedMs) && updatedMs >= Date.parse(FAN_CHANT_GAME_DAY_SLIDE_SEEDED_AT)) {
+    return override;
+  }
+  const alreadyHasSlide = override.slides.some(
+    (slide) =>
+      slide.id === fanChantGameDaySlide.id ||
+      slide.blocks.some(
+        (block) =>
+          "image" in block &&
+          typeof block.image === "string" &&
+          block.image.includes("fan-chant-celebrates-the-fan")
+      )
   );
-  return { ...pitch, slides: nextSlides };
+  if (alreadyHasSlide) return override;
+
+  const seededSlide = cloneSlides([fanChantGameDaySlide])[0]!;
+  const createIndex = override.slides.findIndex((slide) => slide.id === "create");
+  const insertAt = createIndex !== -1 ? createIndex + 1 : Math.min(2, override.slides.length);
+  const nextSlides = [
+    ...override.slides.slice(0, insertAt),
+    seededSlide,
+    ...override.slides.slice(insertAt),
+  ];
+  return { ...override, slides: nextSlides };
 }
 
 function sanitizeCustom(value: unknown, logos?: readonly CustomPitchLogo[]): CustomPitch | null {
@@ -824,7 +922,9 @@ export function normalizeWebPitches(raw: unknown): WebPitchesState {
         continue;
       }
       const override = sanitizeOverride(value, logos);
-      if (override) overrides[id] = override;
+      if (override) {
+        overrides[id] = id === FAN_CHANT_ID ? upgradeFanChantOverride(override) : override;
+      }
     }
   }
   const custom = Array.isArray(source.custom)
