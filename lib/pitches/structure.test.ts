@@ -6,6 +6,7 @@ import {
   addTableBlock,
   addTableRow,
   addTextBlock,
+  duplicateSlide,
   insertSlide,
   moveBlock,
   moveSlide,
@@ -45,6 +46,40 @@ assert.equal(acceptSlides([newSlide("slide-9")])?.[0]?.blocks[0]?.type, "heading
 
 const appended = insertSlide(start, null);
 assert.ok(!("error" in appended) && appended.slides.at(-1)?.id === appended.id);
+
+const duplicatedSource = [
+  {
+    id: "hero",
+    ...photo,
+    bottom: "Closing line",
+    reveal: "steps" as const,
+    copyColor: "#CFFF81",
+    blocks: [
+      { type: "heading" as const, text: "Hero" },
+      {
+        type: "list" as const,
+        items: ["Point A"],
+        itemMedia: [{ src: "/pitch/library/chant-garden-phone-selfie.jpg", alt: "Selfie" }],
+      },
+    ],
+  },
+  start[1]!,
+];
+const duplicated = duplicateSlide(duplicatedSource, "hero");
+if ("error" in duplicated) throw new Error(duplicated.error);
+assert.equal(duplicated.slides.length, 3);
+assert.equal(duplicated.slides[1]?.id, duplicated.id);
+assert.notEqual(duplicated.slides[1]?.id, "hero");
+assert.equal(duplicated.slides[1]?.bottom, "Closing line");
+assert.equal(duplicated.slides[1]?.reveal, "steps");
+assert.equal(duplicated.slides[1]?.copyColor, "#CFFF81");
+assert.equal(
+  duplicated.slides[1]?.blocks[1]?.type === "list"
+    ? duplicated.slides[1].blocks[1].itemMedia?.[0]?.src
+    : "",
+  "/pitch/library/chant-garden-phone-selfie.jpg"
+);
+assert.equal(acceptSlides(duplicated.slides)?.length, 3);
 
 const removed = removeSlide(inserted.slides, inserted.id ?? "");
 if ("error" in removed) throw new Error(removed.error);

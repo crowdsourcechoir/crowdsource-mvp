@@ -42,6 +42,42 @@ export function insertSlide(slides: PitchSlide[], afterId: string | null): Slide
   return { slides: next, id };
 }
 
+function cloneBlock(block: CopyBlock): CopyBlock {
+  if (block.type === "list") {
+    return {
+      ...block,
+      items: block.items.slice(),
+      ...(block.itemMedia
+        ? { itemMedia: block.itemMedia.map((media) => (media ? { ...media } : null)) }
+        : {}),
+    };
+  }
+  if (block.type === "table") {
+    return {
+      ...block,
+      headers: block.headers.slice(),
+      rows: block.rows.map((row) => row.slice()),
+    };
+  }
+  return { ...block };
+}
+
+export function duplicateSlide(slides: PitchSlide[], id: string): SlideEdit {
+  const index = slides.findIndex((slide) => slide.id === id);
+  if (index < 0) return { slides };
+  if (slides.length >= MAX_PITCH_SLIDES) return { error: "This pitch already has 40 slides." };
+  const source = slides[index]!;
+  const copyId = newSlideId(slides);
+  const copy: PitchSlide = {
+    ...source,
+    id: copyId,
+    blocks: source.blocks.map(cloneBlock),
+  };
+  const next = slides.slice();
+  next.splice(index + 1, 0, copy);
+  return { slides: next, id: copyId };
+}
+
 export function removeSlide(slides: PitchSlide[], id: string): SlideEdit {
   if (!slides.some((slide) => slide.id === id)) return { slides };
   if (slides.length <= 1) return { error: "A pitch needs at least one slide." };

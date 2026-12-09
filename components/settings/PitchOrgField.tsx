@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { SettingsButton } from "@/components/settings/ui";
 import { SEARCH_MIN_CHARS, type SalesSearchHit } from "@/lib/sales/search/query";
 
 export default function PitchOrgField({
@@ -86,37 +85,42 @@ export default function PitchOrgField({
   }
 
   return (
-    <div ref={rootRef} className="relative border-b border-[var(--csc-row-divider)] py-3">
-      <p className="csc-eyebrow">Organization</p>
+    <div ref={rootRef} className="relative border-b border-[var(--csc-row-divider)] pb-5">
+      <p className="text-xs font-semibold text-white">Sales organization</p>
       {organizationId ? (
-        <div className="mt-2 flex flex-wrap items-center gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-2.5">
           <Link href={`/admin/sales/organizations/${organizationId}`} className="csc-link text-sm">
             {organizationName || "Connected organization"}
           </Link>
-          <SettingsButton disabled={busy} onClick={() => void assign(null, null)}>
-            Remove
-          </SettingsButton>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void assign(null, null)}
+            className="rounded-md border border-white/15 px-2.5 py-1 text-xs font-medium text-white/70 hover:border-white/35 hover:text-white disabled:opacity-50"
+          >
+            Disconnect
+          </button>
         </div>
       ) : (
-        <p className="mt-1 text-sm text-white/50">Not connected to a sales organization.</p>
+        <p className="mt-1 text-xs text-white/50">Not connected to a sales organization.</p>
       )}
-      <label className="mt-2 block">
+      <label className="mt-2.5 block">
         <span className="sr-only">Search organizations</span>
         <input
           value={query}
           disabled={busy}
-          placeholder="Search for an organization"
+          placeholder="Search organizations…"
           aria-label="Search organizations"
           onChange={(event) => setQuery(event.target.value)}
           onFocus={() => {
             if (hits.length) setOpen(true);
           }}
-          className="w-full border border-white/15 bg-black px-3 py-1.5 text-sm text-white focus:border-[var(--csc-accent)] focus:outline-none disabled:opacity-50"
+          className="w-full rounded-md border border-white/15 bg-black px-3 py-2 text-sm text-white placeholder:text-white/35 focus:border-[var(--csc-accent)] focus:outline-none disabled:opacity-50"
         />
       </label>
-      {status ? <p className="mt-2 text-sm text-white/70">{status}</p> : null}
+      {status ? <p className="mt-2 text-xs text-white/70">{status}</p> : null}
       {open && query.trim().length >= SEARCH_MIN_CHARS ? (
-        <div className="csc-list absolute z-20 mt-1 max-h-64 w-full overflow-y-auto border border-[var(--csc-row-divider)] bg-black">
+        <div className="csc-list absolute z-30 mt-1 max-h-64 w-full overflow-y-auto border border-[var(--csc-row-divider)] bg-black shadow-2xl">
           {hits.length === 0 ? (
             <p className="px-3 py-2 text-sm text-white/50">{status ?? "No matches."}</p>
           ) : (

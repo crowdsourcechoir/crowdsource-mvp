@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { CopyBlock, InlineMediaSide, ListItemMedia, PitchSlide } from "@/app/sobeca-song-garden/content";
@@ -11,11 +12,19 @@ import { paragraphIndentChoice, sectionIndentDefault } from "@/lib/pitches/secti
 import { SOBECA_PITCH_ID } from "@/lib/pitches/model";
 import { pitchDraftKey, shouldApplySavedDraft } from "@/lib/pitches/autosave";
 import {
+  describeAutosaveStatus,
+  describeResetConsequences,
+  visibleEditorSlides,
+  type AutosaveState,
+  type EditorViewMode,
+} from "@/lib/pitches/editor-shell";
+import {
   addListBlock,
   addListItem,
   addTableBlock,
   addTableRow,
   addTextBlock,
+  duplicateSlide,
   insertSlide,
   moveBlock,
   moveSlide,
@@ -34,8 +43,9 @@ import {
 import { SALMON_OVERLAY_COLOR } from "@/lib/pitches/photo-overlay";
 import PitchLogosSection from "@/components/settings/PitchLogosSection";
 import PitchOrgField from "@/components/settings/PitchOrgField";
+import SettingsSubpage from "@/components/settings/SettingsSubpage";
 import { PITCH_CATEGORY_OPTIONS, PITCH_WORK_OPTIONS } from "@/lib/pitches/library";
-import { SettingsButton } from "@/components/settings/ui";
+import { ToggleRow } from "@/components/settings/ui";
 
 type PitchPayload = {
   id: string;
@@ -53,9 +63,24 @@ type PitchPayload = {
   slides: PitchSlide[];
 };
 
+type RecoverySnapshot = {
+  message: string;
+  slides: PitchSlide[];
+  activeId: string | null;
+};
+
+type ConfirmDialogState =
+  | { kind: "reset" }
+  | { kind: "delete-slide"; slide: PitchSlide; index: number };
+
+function cloneSlides(slides: PitchSlide[]): PitchSlide[] {
+  return JSON.parse(JSON.stringify(slides)) as PitchSlide[];
+}
+
 function slideLabel(slide: PitchSlide): string {
   const titled = slide.blocks.find((block) => block.type === "title" || block.type === "heading");
-  return titled && "text" in titled ? titled.text : slide.id;
+  const raw = titled && "text" in titled ? plainPitchText(titled.text).trim() : "";
+  return raw || slide.id;
 }
 
 function updateBlock(slide: PitchSlide, index: number, block: CopyBlock): PitchSlide {
@@ -92,6 +117,115 @@ function filterLibraryPhotos(filter: PhotoFilterKey): readonly LibraryPhoto[] {
   return PHOTO_LIBRARY.filter((photo) => photo.source === filter);
 }
 
+/**
+ * Sentence-case editor button built on Design System tokens.
+ * Reserves lime (`--csc-accent`) strictly for selected states and primary actions.
+ */
+function EditorButton({
+  children,
+  onClick,
+  disabled,
+  variant = "quiet",
+  type = "button",
+  title,
+  href,
+  target,
+  expanded,
+  ariaLabel,
+}: {
+  children: ReactNode;
+  onClick?: () => void;
+  disabled?: boolean;
+  variant?: "quiet" | "active" | "primary" | "danger";
+  type?: "button" | "submit";
+  title?: string;
+  href?: string;
+  target?: string;
+  expanded?: boolean;
+  ariaLabel?: string;
+}) {
+  const base =
+    "inline-flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45";
+  const styles =
+    variant === "primary"
+      ? "border-[var(--csc-accent)] bg-[var(--csc-accent)] font-semibold text-black hover:brightness-105"
+      : variant === "active"
+        ? "border-[var(--csc-accent)] text-[var(--csc-accent)]"
+        : variant === "danger"
+          ? "border-red-500/50 text-red-200 hover:border-red-400 hover:text-red-100"
+          : "border-white/15 text-white/75 hover:border-white/35 hover:text-white";
+
+  if (href) {
+    return (
+      <a
+        href={disabled ? undefined : href}
+        title={title}
+        target={target}
+        rel={target === "_blank" ? "noreferrer" : undefined}
+        aria-label={ariaLabel}
+        aria-disabled={disabled || undefined}
+        className={`${base} ${styles} ${disabled ? "pointer-events-none opacity-45" : ""}`}
+      >
+        {children}
+      </a>
+    );
+  }
+
+  return (
+    <button
+      type={type}
+      onClick={onClick}
+      disabled={disabled}
+      title={title}
+      aria-label={ariaLabel}
+      aria-expanded={expanded}
+      className={`${base} ${styles}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function SegmentedSwitch<K extends string>({
+  ariaLabel,
+  value,
+  options,
+  onChange,
+}: {
+  ariaLabel: string;
+  value: K;
+  options: ReadonlyArray<{ key: K; label: string; title?: string }>;
+  onChange: (next: K) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      className="inline-flex items-center rounded-md border border-[var(--csc-row-divider)] bg-[var(--csc-shell-bg)] p-0.5"
+    >
+      {options.map((option) => {
+        const selected = option.key === value;
+        return (
+          <button
+            key={option.key}
+            type="button"
+            title={option.title}
+            aria-pressed={selected}
+            onClick={() => onChange(option.key)}
+            className={`rounded px-2.5 py-1 text-xs transition-colors ${
+              selected
+                ? "border border-[var(--csc-accent)] font-medium text-[var(--csc-accent)]"
+                : "border border-transparent text-white/60 hover:text-white"
+            }`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function RoundButton({
   label,
   disabled,
@@ -101,12 +235,12 @@ function RoundButton({
   label: string;
   disabled?: boolean;
   onClick: () => void;
-  children: string;
+  children: ReactNode;
 }) {
   return (
     <button
       type="button"
-      className="csc-btn-circle shrink-0 text-sm disabled:cursor-not-allowed disabled:opacity-40"
+      className="csc-btn-circle shrink-0 text-sm text-white/70 disabled:cursor-not-allowed disabled:opacity-35"
       aria-label={label}
       title={label}
       disabled={disabled}
@@ -149,6 +283,38 @@ function BlockOrder({
   );
 }
 
+function FormatToggle({
+  active,
+  label,
+  title,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  label: string;
+  title?: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      aria-label={label}
+      title={title}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onClick}
+      className={`rounded border px-2 py-0.5 text-xs transition-colors ${
+        active
+          ? "border-[var(--csc-accent)] font-medium text-[var(--csc-accent)]"
+          : "border-transparent text-white/55 hover:border-white/15 hover:text-white"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
 function FitText({
   value,
   onChange,
@@ -161,8 +327,6 @@ function FitText({
   onToggleRule,
   indent = false,
   onToggleIndent,
-  nextClick = false,
-  onNextClick,
   inlineMedia = null,
   onInlineMedia,
   onUploadInlineMedia,
@@ -180,8 +344,6 @@ function FitText({
   onToggleRule?: () => void;
   indent?: boolean;
   onToggleIndent?: () => void;
-  nextClick?: boolean;
-  onNextClick?: () => void;
   inlineMedia?: ListItemMedia | null;
   onInlineMedia?: (next: ListItemMedia | null) => void;
   onUploadInlineMedia?: (file: File) => void;
@@ -219,6 +381,15 @@ function FitText({
   const currentSide: InlineMediaSide = inlineMedia?.side === "right" ? "right" : "left";
   const filteredPhotos = photoOpen ? filterLibraryPhotos(photoFilter) : PHOTO_LIBRARY;
 
+  const typographyClass =
+    styleName === "title" || styleName === "heading"
+      ? "text-base font-semibold"
+      : styleName === "heading2"
+        ? "text-[15px] font-medium"
+        : styleName === "heading3"
+          ? "font-mono text-sm"
+          : "text-sm";
+
   const textareaNode = (
     <textarea
       ref={ref}
@@ -226,9 +397,12 @@ function FitText({
       value={value}
       aria-label={label}
       onChange={(event) => onChange(event.target.value)}
-      className={`min-w-0 flex-1 resize-none bg-transparent leading-snug text-white focus:outline-none ${
-        styleName === "heading3" ? "font-mono text-base" : "text-sm"
-      } ${bold ? "font-bold" : ""} ${indent && styleName === "paragraph" ? "pl-4" : ""}`}
+      placeholder={`Write ${label.toLowerCase()}…`}
+      className={`min-w-0 flex-1 resize-none bg-transparent leading-relaxed text-white placeholder:text-white/25 focus:outline-none ${typographyClass} ${
+        bold ? "font-bold" : ""
+      } ${indent && styleName === "paragraph" ? "pl-4" : ""} ${
+        rule ? "border-l-2 border-[var(--csc-accent)] pl-3" : ""
+      }`}
     />
   );
 
@@ -238,7 +412,7 @@ function FitText({
       onClick={() => setPhotoOpen((open) => !open)}
       title="Change or remove inline photo"
       aria-label={`Edit inline photo for ${label}`}
-      className="h-12 w-20 shrink-0 overflow-hidden border border-[var(--csc-accent)] bg-black"
+      className="h-12 w-20 shrink-0 overflow-hidden rounded border border-[var(--csc-accent)] bg-black"
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={inlineMedia.src} alt={inlineMedia.alt ?? ""} className="h-full w-full object-cover" />
@@ -246,19 +420,18 @@ function FitText({
   ) : null;
 
   return (
-    <div className="border-b border-[var(--csc-row-divider)] py-2">
-      <span className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--csc-accent)]">{label}</span>
-        <span className="flex flex-wrap items-center gap-2">
+    <div className="border-b border-[var(--csc-row-divider)] py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
           {onStyle && styleName ? (
             <select
-              aria-label={`${label} font style`}
+              aria-label={`${label} style`}
               value={styleName}
               onChange={(event) => {
                 const next = event.target.value;
                 if ((TEXT_STYLES as readonly string[]).includes(next)) onStyle(next as (typeof TEXT_STYLES)[number]);
               }}
-              className="bg-black text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--csc-accent)] focus:outline-none"
+              className="rounded border border-white/15 bg-black px-2 py-0.5 text-xs font-medium text-white/80 focus:border-[var(--csc-accent)] focus:outline-none"
             >
               <option value="title">Title</option>
               <option value="heading">Heading</option>
@@ -268,112 +441,79 @@ function FitText({
               <option value="line">Line</option>
               <option value="paragraph">Paragraph</option>
             </select>
-          ) : null}
-          {onToggleIndent ? (
-            <button
-              type="button"
-              aria-pressed={indent}
-              aria-label={`Indent ${label}`}
-              title={
-                styleName === "heading2" || styleName === "heading3"
-                  ? "Indent the paragraphs under this header until the next header"
-                  : "Indent this paragraph"
-              }
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={onToggleIndent}
-              className={`text-[10px] uppercase tracking-[0.16em] ${
-                indent ? "border border-[var(--csc-accent)] px-1.5 font-bold text-white" : "font-semibold text-[var(--csc-accent)]"
-              }`}
-            >
-              →
-            </button>
-          ) : null}
-          {onToggleRule ? (
-            <button
-              type="button"
-              aria-pressed={rule}
-              aria-label={`Lime vertical line on ${label}`}
-              title="Lime vertical line beside the first line"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={onToggleRule}
-              className={`text-[10px] uppercase tracking-[0.16em] ${
-                rule ? "border border-[var(--csc-accent)] px-1.5 font-bold text-white" : "font-semibold text-[var(--csc-accent)]"
-              }`}
-            >
-              Bar
-            </button>
-          ) : null}
-          {onNextClick ? (
-            <button
-              type="button"
-              aria-pressed={nextClick}
-              aria-label={`Put ${label} at the bottom on the next click`}
-              title="Put this text at the bottom on the next click"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={onNextClick}
-              className={`text-[10px] uppercase tracking-[0.16em] ${
-                nextClick ? "border border-[var(--csc-accent)] px-1.5 font-bold text-white" : "font-semibold text-[var(--csc-accent)]"
-              }`}
-            >
-              Next click
-            </button>
-          ) : null}
+          ) : (
+            <span className="text-xs font-medium text-white/50">{label}</span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
           {onStyle ? (
-            <button
-              type="button"
-              aria-pressed={bold}
-              aria-label={`Bold ${label}`}
-              title="Bold the line, or the selected words"
-              onMouseDown={(event) => event.preventDefault()}
+            <FormatToggle
+              active={bold}
+              label={`Bold ${label}`}
+              title="Bold the whole line, or select words first"
               onClick={applyBold}
-              className={`text-[10px] uppercase tracking-[0.16em] ${
-                bold ? "border border-[var(--csc-accent)] px-1.5 font-bold text-white" : "font-semibold text-[var(--csc-accent)]"
-              }`}
             >
               Bold
-            </button>
+            </FormatToggle>
+          ) : null}
+          {onToggleIndent ? (
+            <FormatToggle
+              active={indent}
+              label={`Indent ${label}`}
+              title={
+                styleName === "heading2" || styleName === "heading3"
+                  ? "Indent paragraphs beneath this heading until the next heading"
+                  : "Indent this paragraph"
+              }
+              onClick={onToggleIndent}
+            >
+              Indent
+            </FormatToggle>
+          ) : null}
+          {onToggleRule ? (
+            <FormatToggle
+              active={rule}
+              label={`Accent bar on ${label}`}
+              title="Add a vertical accent bar beside this paragraph"
+              onClick={onToggleRule}
+            >
+              Bar
+            </FormatToggle>
           ) : null}
           {onInlineMedia ? (
-            <button
-              type="button"
-              aria-pressed={hasPhoto || photoOpen}
-              aria-label={`Inline photo for ${label}`}
-              title="Place a supporting photo in line with this text"
-              onMouseDown={(event) => event.preventDefault()}
+            <FormatToggle
+              active={hasPhoto || photoOpen}
+              label={`Inline photo for ${label}`}
+              title="Attach a supporting photo alongside this text"
               onClick={() => setPhotoOpen((open) => !open)}
-              className={`text-[10px] uppercase tracking-[0.16em] ${
-                hasPhoto || photoOpen
-                  ? "border border-[var(--csc-accent)] px-1.5 font-bold text-white"
-                  : "font-semibold text-[var(--csc-accent)]"
-              }`}
             >
               Photo
-            </button>
+            </FormatToggle>
           ) : null}
           {tools}
-        </span>
-      </span>
+        </div>
+      </div>
 
-      <div className="mt-1 flex items-center gap-3">
+      <div className="mt-1.5 flex items-center gap-3">
         {currentSide === "left" ? previewThumb : null}
         {textareaNode}
         {currentSide === "right" ? previewThumb : null}
       </div>
 
       {onInlineMedia && photoOpen ? (
-        <div className="mt-2 border-t border-[var(--csc-row-divider)] pt-2">
+        <div className="mt-2.5 border-t border-[var(--csc-row-divider)] pt-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1">
               {PHOTO_FILTERS.map((option) => (
                 <button
                   key={option.key}
                   type="button"
                   aria-pressed={photoFilter === option.key}
                   onClick={() => setPhotoFilter(option.key)}
-                  className={`px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] ${
+                  className={`rounded border px-2 py-0.5 text-xs ${
                     photoFilter === option.key
-                      ? "border border-[var(--csc-accent)] font-bold text-white"
-                      : "border border-[var(--csc-row-divider)] text-white/70 hover:text-white"
+                      ? "border-[var(--csc-accent)] font-medium text-[var(--csc-accent)]"
+                      : "border-white/15 text-white/65 hover:text-white"
                   }`}
                 >
                   {option.label}
@@ -382,47 +522,24 @@ function FitText({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {hasPhoto && inlineMedia ? (
-                <>
-                  <button
-                    type="button"
-                    aria-pressed={currentSide === "left"}
-                    onClick={() =>
-                      onInlineMedia({
-                        src: inlineMedia.src,
-                        alt: inlineMedia.alt,
-                        side: undefined,
-                      })
-                    }
-                    className={`px-1.5 py-0.5 text-[10px] uppercase tracking-[0.16em] ${
-                      currentSide === "left"
-                        ? "border border-[var(--csc-accent)] font-bold text-white"
-                        : "text-[var(--csc-accent)]"
-                    }`}
-                  >
-                    Left
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={currentSide === "right"}
-                    onClick={() =>
-                      onInlineMedia({
-                        src: inlineMedia.src,
-                        alt: inlineMedia.alt,
-                        side: "right",
-                      })
-                    }
-                    className={`px-1.5 py-0.5 text-[10px] uppercase tracking-[0.16em] ${
-                      currentSide === "right"
-                        ? "border border-[var(--csc-accent)] font-bold text-white"
-                        : "text-[var(--csc-accent)]"
-                    }`}
-                  >
-                    Right
-                  </button>
-                </>
+                <SegmentedSwitch
+                  ariaLabel="Inline photo side"
+                  value={currentSide}
+                  options={[
+                    { key: "left", label: "Left" },
+                    { key: "right", label: "Right" },
+                  ]}
+                  onChange={(side) =>
+                    onInlineMedia({
+                      src: inlineMedia.src,
+                      alt: inlineMedia.alt,
+                      side: side === "right" ? "right" : undefined,
+                    })
+                  }
+                />
               ) : null}
               {onUploadInlineMedia ? (
-                <label className="csc-link cursor-pointer text-[11px]">
+                <label className="csc-link cursor-pointer text-xs font-medium">
                   {uploadingInline ? "Uploading…" : "Upload photo"}
                   <input
                     type="file"
@@ -441,7 +558,7 @@ function FitText({
                 <button
                   type="button"
                   onClick={() => onInlineMedia(null)}
-                  className="csc-link text-[11px]"
+                  className="text-xs text-white/60 hover:text-white"
                 >
                   Remove photo
                 </button>
@@ -449,7 +566,7 @@ function FitText({
               <button
                 type="button"
                 onClick={() => setPhotoOpen(false)}
-                className="text-[11px] text-white/60 hover:text-white"
+                className="text-xs text-white/60 hover:text-white"
               >
                 Done
               </button>
@@ -466,7 +583,7 @@ function FitText({
                   aria-label={`Inline photo: ${photo.alt}`}
                   title={photo.alt}
                   aria-pressed={selected}
-                  className="h-14 w-24 shrink-0 overflow-hidden border-2 bg-black"
+                  className="h-14 w-24 shrink-0 overflow-hidden rounded border-2 bg-black"
                   style={{ borderColor: selected ? "var(--csc-accent)" : "transparent" }}
                   onClick={() =>
                     onInlineMedia({
@@ -488,21 +605,32 @@ function FitText({
   );
 }
 
-export default function PitchEditor({ id }: { id: string }) {
+export default function PitchEditor({
+  id,
+  initialName = "",
+}: {
+  id: string;
+  initialName?: string;
+}) {
   const router = useRouter();
   const [pitch, setPitch] = useState<PitchPayload | null>(null);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initialName);
   const [prompt, setPrompt] = useState("");
   const [slides, setSlides] = useState<PitchSlide[] | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<EditorViewMode>("single");
+  const [autosaveState, setAutosaveState] = useState<AutosaveState>("saved");
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [uploadingInlineKey, setUploadingInlineKey] = useState<string | null>(null);
   const [libraryFilter, setLibraryFilter] = useState<PhotoFilterKey>("all");
+  const [mediaOpenBySlide, setMediaOpenBySlide] = useState<Record<string, boolean>>({});
+  const [closingOpenBySlide, setClosingOpenBySlide] = useState<Record<string, boolean>>({});
   const [pagePassword, setPagePassword] = useState("");
   const [passwordOn, setPasswordOn] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
   const [live, setLive] = useState(true);
   const [organizationId, setOrganizationId] = useState<string | null>(null);
   const [organizationName, setOrganizationName] = useState<string | null>(null);
@@ -511,22 +639,52 @@ export default function PitchEditor({ id }: { id: string }) {
   const [logo, setLogo] = useState(DEFAULT_PITCH_LOGO_ID);
   const [logos, setLogos] = useState<PitchLogo[]>([...LOGO_LIBRARY]);
   const [href, setHref] = useState("");
+  const [copiedLink, setCopiedLink] = useState(false);
   const [otherVideos, setOtherVideos] = useState<LibraryVideo[]>([]);
+
+  const [shareOpen, setShareOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pitchMenuOpen, setPitchMenuOpen] = useState(false);
+  const [openSlideMenuId, setOpenSlideMenuId] = useState<string | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
+  const [recoverySnapshot, setRecoverySnapshot] = useState<RecoverySnapshot | null>(null);
+
+  const shareWrapRef = useRef<HTMLDivElement>(null);
+  const pitchMenuWrapRef = useRef<HTMLDivElement>(null);
+  const toastTimerRef = useRef<number | null>(null);
   const savedCategory = useRef("");
   const savedWorkstream = useRef("");
   const savedLogo = useRef(DEFAULT_PITCH_LOGO_ID);
   const savedHref = useRef("");
   const slidesRef = useRef<PitchSlide[] | null>(null);
-  const nameRef = useRef("");
+  const nameRef = useRef(initialName);
   const promptRef = useRef("");
   const savedKey = useRef<string | null>(null);
   const saveGeneration = useRef(0);
   const saveAbort = useRef<AbortController | null>(null);
   const saveTimer = useRef<number | null>(null);
-  const saveDraftRef = useRef<(reset: boolean) => Promise<void>>(async () => {});
+  const saveDraftRef = useRef<(reset: boolean) => Promise<boolean>>(async () => false);
   slidesRef.current = slides;
   nameRef.current = name;
   promptRef.current = prompt;
+
+  const sobeca = id === SOBECA_PITCH_ID;
+  const displayTitle = sobeca ? "Song Garden pitch" : name.trim() || initialName || "Pitch";
+
+  function showToast(message: string) {
+    setToast(message);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      setToast(null);
+    }, 3000);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   function currentDraftKey() {
     const currentSlides = slidesRef.current;
@@ -534,7 +692,7 @@ export default function PitchEditor({ id }: { id: string }) {
     return pitchDraftKey({ name: nameRef.current, prompt: promptRef.current, slides: currentSlides });
   }
 
-  function applyPitch(next: PitchPayload, message: string) {
+  function applyPitch(next: PitchPayload) {
     savedKey.current = pitchDraftKey({ name: next.name, prompt: next.prompt, slides: next.slides });
     setPitch(next);
     setName(next.name);
@@ -543,8 +701,11 @@ export default function PitchEditor({ id }: { id: string }) {
     setLive(next.live);
     setOrganizationId(next.organizationId ?? null);
     setOrganizationName(next.organizationName ?? null);
-    setActiveId((current) => (next.slides.some((slide) => slide.id === current) ? current : next.slides[0]?.id ?? null));
-    setStatus(message);
+    setActiveId((current) =>
+      next.slides.some((slide) => slide.id === current) ? current : next.slides[0]?.id ?? null
+    );
+    setAutosaveState("saved");
+    setSaveError(null);
   }
 
   function queueSave(delay: number) {
@@ -555,16 +716,29 @@ export default function PitchEditor({ id }: { id: string }) {
     }, delay);
   }
 
-  async function saveDraft(reset: boolean) {
+  function flushSaveNow() {
+    if (saveTimer.current !== null) {
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    void saveDraftRef.current(false);
+  }
+
+  async function saveDraft(reset: boolean): Promise<boolean> {
     const currentSlides = slidesRef.current;
-    if (!currentSlides) return;
+    if (!currentSlides) return false;
     const sentKey = pitchDraftKey({ name: nameRef.current, prompt: promptRef.current, slides: currentSlides });
-    if (!reset && sentKey === savedKey.current) return;
+    if (!reset && sentKey === savedKey.current) {
+      setAutosaveState("saved");
+      setSaveError(null);
+      return true;
+    }
     saveAbort.current?.abort();
     const controller = new AbortController();
     saveAbort.current = controller;
     const generation = ++saveGeneration.current;
-    if (!reset) setStatus("Saving…");
+    setAutosaveState("saving");
+    setSaveError(null);
     try {
       const res = await fetch(`/api/pitches/${id}`, {
         method: "PATCH",
@@ -578,18 +752,23 @@ export default function PitchEditor({ id }: { id: string }) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Save failed");
-      if (generation !== saveGeneration.current) return;
+      if (generation !== saveGeneration.current) return false;
       const next = data.pitch as PitchPayload;
       const latestKey = currentDraftKey();
       if (!reset && (latestKey === null || !shouldApplySavedDraft(latestKey, sentKey))) {
+        setAutosaveState("dirty");
         queueSave(200);
-        return;
+        return true;
       }
-      applyPitch(next, reset ? "Reset." : "Saved.");
+      applyPitch(next);
+      return true;
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return;
-      if (generation !== saveGeneration.current) return;
-      setStatus(err instanceof Error ? err.message : "Save failed");
+      if (err instanceof DOMException && err.name === "AbortError") return false;
+      if (generation !== saveGeneration.current) return false;
+      const message = err instanceof Error ? err.message : "Save failed";
+      setAutosaveState("error");
+      setSaveError(message);
+      return false;
     }
   }
   saveDraftRef.current = saveDraft;
@@ -597,6 +776,7 @@ export default function PitchEditor({ id }: { id: string }) {
   useEffect(() => {
     let cancelled = false;
     savedKey.current = null;
+    setLoadError(null);
     fetch(`/api/pitches/${id}`, { cache: "no-store" })
       .then(async (res) => {
         const data = await res.json();
@@ -622,9 +802,11 @@ export default function PitchEditor({ id }: { id: string }) {
         if (Array.isArray(data.logos)) setLogos(data.logos as PitchLogo[]);
         setHref(savedHref.current);
         setActiveId(next.slides?.[0]?.id ?? null);
+        setAutosaveState("saved");
+        setSaveError(null);
       })
       .catch((err) => {
-        if (!cancelled) setStatus(err instanceof Error ? err.message : "Could not load the pitch");
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : "Could not load the pitch");
       });
     return () => {
       cancelled = true;
@@ -660,7 +842,12 @@ export default function PitchEditor({ id }: { id: string }) {
   useEffect(() => {
     if (!slides || savedKey.current === null) return;
     const key = pitchDraftKey({ name, prompt, slides });
-    if (key === savedKey.current) return;
+    if (key === savedKey.current) {
+      setAutosaveState((current) => (current === "saving" ? current : "saved"));
+      return;
+    }
+    setAutosaveState("dirty");
+    setSaveError(null);
     queueSave(600);
     return () => {
       if (saveTimer.current !== null) {
@@ -692,9 +879,114 @@ export default function PitchEditor({ id }: { id: string }) {
     return () => window.removeEventListener("pagehide", flush);
   }, [id]);
 
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        flushSaveNow();
+        return;
+      }
+      if (event.key === "Escape") {
+        if (confirmDialog) {
+          setConfirmDialog(null);
+          return;
+        }
+        if (openSlideMenuId) {
+          setOpenSlideMenuId(null);
+          return;
+        }
+        if (pitchMenuOpen) {
+          setPitchMenuOpen(false);
+          return;
+        }
+        if (shareOpen) {
+          setShareOpen(false);
+          return;
+        }
+        if (settingsOpen) {
+          setSettingsOpen(false);
+        }
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmDialog, openSlideMenuId, pitchMenuOpen, shareOpen, settingsOpen]);
+
+  useEffect(() => {
+    function onPointerDown(event: MouseEvent) {
+      const target = event.target as Node;
+      if (shareOpen && !shareWrapRef.current?.contains(target)) {
+        setShareOpen(false);
+      }
+      if (pitchMenuOpen && !pitchMenuWrapRef.current?.contains(target)) {
+        setPitchMenuOpen(false);
+      }
+      if (openSlideMenuId) {
+        const menuEl = document.getElementById(`slide-menu-${openSlideMenuId}`);
+        if (menuEl && !menuEl.contains(target)) {
+          setOpenSlideMenuId(null);
+        }
+      }
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [shareOpen, pitchMenuOpen, openSlideMenuId]);
+
+  async function saveAddress(raw: string) {
+    const next = raw.trim();
+    if (!next || next === savedHref.current) {
+      setHref(savedHref.current);
+      return;
+    }
+    const res = await fetch(`/api/pitches/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slug: next }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.error ?? "Could not save that address");
+      setHref(savedHref.current);
+      return;
+    }
+    const saved = data.pitch?.href ?? next;
+    savedHref.current = saved;
+    setHref(saved);
+    setPitch((current) => (current ? { ...current, href: saved } : current));
+    showToast("Address updated");
+  }
+
+  async function copyPublicLink() {
+    const targetPath = href || pitch?.href || "/";
+    const url = new URL(targetPath, window.location.origin).toString();
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        throw new Error("clipboard unavailable");
+      }
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = url;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.left = "-9999px";
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      area.remove();
+      if (!ok) {
+        showToast("Could not copy link");
+        return;
+      }
+    }
+    setCopiedLink(true);
+    showToast("Link copied");
+    window.setTimeout(() => setCopiedLink(false), 1800);
+  }
+
   async function toggleLive() {
     setSaving(true);
-    setStatus(null);
     try {
       const res = await fetch(`/api/pitches/${id}`, {
         method: "PATCH",
@@ -703,18 +995,70 @@ export default function PitchEditor({ id }: { id: string }) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not update the page");
-      setLive(Boolean(data.pitch?.live));
-      setStatus(data.pitch?.live ? "This pitch is live." : "This pitch is hidden.");
+      const nextLive = Boolean(data.pitch?.live);
+      setLive(nextLive);
+      showToast(nextLive ? "Pitch is live" : "Pitch is hidden");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Could not update the page");
+      showToast(err instanceof Error ? err.message : "Could not update the page");
     } finally {
       setSaving(false);
     }
   }
 
+  async function duplicateCurrentPitch() {
+    setSaving(true);
+    setPitchMenuOpen(false);
+    try {
+      const res = await fetch(`/api/pitches/${id}/duplicate`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Could not duplicate the pitch");
+      router.push(`/admin/settings/pitches/${data.pitch.id}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not duplicate the pitch");
+      setSaving(false);
+    }
+  }
+
+  async function confirmResetDeck() {
+    const beforeSlides = slidesRef.current ? cloneSlides(slidesRef.current) : null;
+    const beforeActiveId = activeId;
+    setConfirmDialog(null);
+    setSaving(true);
+    if (saveTimer.current !== null) {
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    const ok = await saveDraft(true);
+    setSaving(false);
+    if (ok && beforeSlides) {
+      setRecoverySnapshot({
+        message: sobeca ? "Song Garden sections reset to defaults." : "Deck reset to starting template.",
+        slides: beforeSlides,
+        activeId: beforeActiveId,
+      });
+    }
+  }
+
+  function restoreSnapshot() {
+    if (!recoverySnapshot) return;
+    const restored = cloneSlides(recoverySnapshot.slides);
+    slidesRef.current = restored;
+    setSlides(restored);
+    if (recoverySnapshot.activeId) {
+      setActiveId(recoverySnapshot.activeId);
+    }
+    setRecoverySnapshot(null);
+    setAutosaveState("dirty");
+    if (saveTimer.current !== null) {
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    void saveDraftRef.current(false);
+    showToast("Previous slides restored");
+  }
+
   async function replaceMedia(slide: PitchSlide, file: File, kind: "image" | "video") {
     setUploadingId(slide.id);
-    setStatus(null);
     try {
       const prepared = await fetch(`/api/pitches/${id}/background`, {
         method: "POST",
@@ -743,9 +1087,9 @@ export default function PitchEditor({ id }: { id: string }) {
       });
       slidesRef.current = next;
       setSlides(next);
-      setStatus(kind === "video" ? "Video uploaded." : null);
+      showToast(kind === "video" ? "Video uploaded" : "Photo uploaded");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Upload failed");
+      showToast(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setUploadingId(null);
     }
@@ -758,7 +1102,6 @@ export default function PitchEditor({ id }: { id: string }) {
     apply: (url: string, alt: string) => void
   ) {
     setUploadingInlineKey(targetKey);
-    setStatus(null);
     try {
       const prepared = await fetch(`/api/pitches/${id}/background`, {
         method: "POST",
@@ -782,15 +1125,25 @@ export default function PitchEditor({ id }: { id: string }) {
       const url = prep.upload.publicUrl as string;
       const alt = videoTitleFromFilename(file.name) || "Supporting image";
       apply(url, alt);
+      showToast("Supporting photo uploaded");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Upload failed");
+      showToast(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setUploadingInlineKey(null);
     }
   }
 
   if (!slides || !pitch) {
-    return <p className="text-sm text-white/70">{status ?? "Loading pitch…"}</p>;
+    return (
+      <SettingsSubpage
+        eyebrow="Pitches"
+        title={displayTitle}
+        backHref="/admin/settings/pitches"
+        backLabel="← Pitches"
+      >
+        <p className="text-sm text-white/70">{loadError ?? "Loading pitch…"}</p>
+      </SettingsSubpage>
+    );
   }
 
   const deck = slides;
@@ -799,10 +1152,33 @@ export default function PitchEditor({ id }: { id: string }) {
     { slides: otherVideos.map((video) => ({ video: video.src, videoLabel: video.label })) },
   ]);
   const structureOpen = pitch.id !== SOBECA_PITCH_ID;
+  const unitNoun = sobeca ? "Section" : "Slide";
+  const unitNounPlural = sobeca ? "sections" : "slides";
 
-  function jump(sectionId: string) {
+  const { entries: visibleEntries, activeIndex, resolvedActiveId } = visibleEditorSlides(
+    deck,
+    activeId,
+    viewMode
+  );
+  const autosaveInfo = describeAutosaveStatus(autosaveState, saveError);
+  const resetInfo = describeResetConsequences({
+    id: pitch.id,
+    name: displayTitle,
+    builtin: pitch.builtin,
+  });
+
+  const activeLogoItem = logos.find((item) => item.id === logo);
+  const coBrandName =
+    structureOpen && activeLogoItem?.coBrandCrowdsourceChoir && activeLogoItem.id !== DEFAULT_PITCH_LOGO_ID
+      ? activeLogoItem.brand
+      : null;
+
+  function selectSlide(sectionId: string) {
     setActiveId(sectionId);
-    document.getElementById(`pitch-${sectionId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setOpenSlideMenuId(null);
+    if (viewMode === "all") {
+      document.getElementById(`pitch-${sectionId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   }
 
   function patchSlide(sectionId: string, recipe: (slide: PitchSlide) => PitchSlide) {
@@ -811,17 +1187,15 @@ export default function PitchEditor({ id }: { id: string }) {
       slidesRef.current = next;
       return next;
     });
-    setStatus(null);
   }
 
   function commit(result: SlideEdit) {
     if ("error" in result) {
-      setStatus(result.error);
+      showToast(result.error);
       return null;
     }
     slidesRef.current = result.slides;
     setSlides(result.slides);
-    setStatus(null);
     return result;
   }
 
@@ -830,18 +1204,45 @@ export default function PitchEditor({ id }: { id: string }) {
     const result = commit(insertSlide(current, afterId));
     if (!result?.id) return;
     setActiveId(result.id);
-    window.setTimeout(() => {
-      document.getElementById(`pitch-${result.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 0);
+    setOpenSlideMenuId(null);
+    if (viewMode === "all") {
+      window.setTimeout(() => {
+        document.getElementById(`pitch-${result.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 0);
+    }
   }
 
-  function deleteSlide(slide: PitchSlide, index: number) {
+  function handleDuplicateSlide(slideId: string) {
+    const current = slidesRef.current ?? deck;
+    const result = commit(duplicateSlide(current, slideId));
+    if (!result?.id) return;
+    setActiveId(result.id);
+    setOpenSlideMenuId(null);
+    showToast("Slide duplicated");
+    if (viewMode === "all") {
+      window.setTimeout(() => {
+        document.getElementById(`pitch-${result.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 0);
+    }
+  }
+
+  function confirmDeleteSlide(slide: PitchSlide, index: number) {
     const current = slidesRef.current ?? deck;
     if (current.length <= 1) return;
-    const label = slideLabel(slide).trim().slice(0, 80) || `Slide ${index + 1}`;
-    if (!window.confirm(`Delete slide ${index + 1}, "${label}"?`)) return;
+    const beforeSlides = cloneSlides(current);
+    const beforeActiveId = resolvedActiveId;
+    const label = slideLabel(slide).slice(0, 80) || `${unitNoun} ${index + 1}`;
     const neighbor = current[index + 1]?.id ?? current[index - 1]?.id ?? null;
-    if (commit(removeSlide(current, slide.id))) setActiveId(neighbor);
+    setConfirmDialog(null);
+    setOpenSlideMenuId(null);
+    if (commit(removeSlide(current, slide.id))) {
+      setActiveId(neighbor);
+      setRecoverySnapshot({
+        message: `Deleted ${unitNoun.toLowerCase()} ${index + 1}, "${label}".`,
+        slides: beforeSlides,
+        activeId: beforeActiveId,
+      });
+    }
   }
 
   function revealBlock(slideId: string, blockIndex: number) {
@@ -850,1004 +1251,1602 @@ export default function PitchEditor({ id }: { id: string }) {
     }, 0);
   }
 
+  const headerMeta =
+    organizationName || coBrandName ? (
+      <div className="flex flex-wrap items-center gap-2 text-xs text-white/55">
+        {organizationId && organizationName ? (
+          <Link href={`/admin/sales/organizations/${organizationId}`} className="csc-link">
+            {organizationName}
+          </Link>
+        ) : null}
+        {organizationId && organizationName && coBrandName ? <span aria-hidden>·</span> : null}
+        {coBrandName ? <span>{coBrandName}</span> : null}
+      </div>
+    ) : undefined;
+
   return (
-    <div>
-      <div className="sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b border-[var(--csc-row-divider)] bg-black py-3">
-        <SettingsButton
-          variant="primary"
-          disabled={saving}
-          onClick={() => {
-            if (saveTimer.current !== null) {
-              window.clearTimeout(saveTimer.current);
-              saveTimer.current = null;
-            }
-            void saveDraft(false);
-          }}
-        >
-          Save
-        </SettingsButton>
-        <SettingsButton
-          disabled={saving}
-          title={pitch.builtin ? "Return to the original deck" : "Rebuild the sections from the prompt"}
-          onClick={() => {
-            if (saveTimer.current !== null) {
-              window.clearTimeout(saveTimer.current);
-              saveTimer.current = null;
-            }
-            void saveDraft(true);
-          }}
-        >
-          Reset
-        </SettingsButton>
-        <SettingsButton href={pitch.href} target="_blank">
-          View
-        </SettingsButton>
-        <SettingsButton
-          disabled={saving}
-          onClick={() => {
-            setSaving(true);
-            setStatus(null);
-            void fetch(`/api/pitches/${id}/duplicate`, { method: "POST" })
-              .then(async (res) => {
-                const data = await res.json();
-                if (!res.ok) throw new Error(data.error ?? "Could not duplicate the pitch");
-                router.push(`/admin/settings/pitches/${data.pitch.id}`);
-              })
-              .catch((err) => {
-                setStatus(err instanceof Error ? err.message : "Could not duplicate the pitch");
-                setSaving(false);
-              });
-          }}
-        >
-          Duplicate
-        </SettingsButton>
-        <SettingsButton variant={live ? "primary" : "ghost"} disabled={saving} onClick={() => void toggleLive()}>
-          {live ? "Live" : "Hidden"}
-        </SettingsButton>
-        <SettingsButton onClick={() => setShowPassword((open) => !open)}>
-          {passwordOn ? "Password on" : "Password"}
-        </SettingsButton>
-        {status ? <p className="text-sm text-white/70">{status}</p> : null}
-      </div>
+    <SettingsSubpage
+      eyebrow="Pitches"
+      title={displayTitle}
+      actions={headerMeta}
+      backHref="/admin/settings/pitches"
+      backLabel="← Pitches"
+    >
+      <div>
+        {/* Persistent compact workspace top bar */}
+        <div className="sticky top-0 z-30 -mx-1 border-y border-[var(--csc-row-divider)] bg-[var(--csc-shell-bg)] px-1 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <SegmentedSwitch<EditorViewMode>
+                ariaLabel="Slide editing view"
+                value={viewMode}
+                options={[
+                  {
+                    key: "single",
+                    label: sobeca ? "One section" : "One slide",
+                    title: "Focus on one slide at a time",
+                  },
+                  {
+                    key: "all",
+                    label: "Edit all",
+                    title: "Review and edit the full pitch from top to bottom",
+                  },
+                ]}
+                onChange={setViewMode}
+              />
 
-      <PitchOrgField
-        pitchId={pitch.id}
-        organizationId={organizationId}
-        organizationName={organizationName}
-        onAssigned={(next) => {
-          setOrganizationId(next.organizationId);
-          setOrganizationName(next.organizationName);
-        }}
-      />
+              <span className="hidden text-xs tabular-nums text-white/50 sm:inline">
+                {viewMode === "single" && activeIndex >= 0
+                  ? `${unitNoun} ${activeIndex + 1} of ${deck.length}`
+                  : `${deck.length} ${unitNounPlural}`}
+              </span>
 
-      {structureOpen ? (
-        <PitchLogosSection
-          logos={logos}
-          selectedId={logo}
-          disabled={saving}
-          onLogosChange={setLogos}
-          onSelect={(nextLogo) => {
-            setLogo(nextLogo);
-            if (nextLogo === savedLogo.current) return;
-            void fetch(`/api/pitches/${id}`, {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ logo: nextLogo }),
-            }).then(async (res) => {
-              const data = await res.json();
-              if (!res.ok) {
-                setStatus(data.error ?? "Could not save the logo");
-                setLogo(savedLogo.current);
-                return;
-              }
-              savedLogo.current = data.pitch?.logo ?? nextLogo;
-              setLogo(savedLogo.current);
-              setStatus("Logo saved.");
-            });
-          }}
-        />
-      ) : null}
+              <span className="hidden h-3.5 w-px bg-[var(--csc-row-divider)] sm:inline" aria-hidden />
 
-      <details className="border-b border-[var(--csc-row-divider)]">
-        <summary className="cursor-pointer py-3 text-sm text-white">Brief</summary>
-        <label className="block border-b border-[var(--csc-row-divider)] py-3">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--csc-accent)]">Address</span>
-          <input
-            value={href}
-            aria-label="Address"
-            spellCheck={false}
-            onChange={(event) => setHref(event.target.value)}
-            onBlur={() => {
-              const next = href.trim();
-              if (!next || next === savedHref.current) return;
-              void fetch(`/api/pitches/${id}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ slug: next }),
-              }).then(async (res) => {
-                const data = await res.json();
-                if (!res.ok) {
-                  setStatus(data.error ?? "Could not save that address");
-                  setHref(savedHref.current);
-                  return;
-                }
-                const saved = data.pitch?.href ?? next;
-                savedHref.current = saved;
-                setHref(saved);
-                setPitch((current) => (current ? { ...current, href: saved } : current));
-              });
-            }}
-            className="mt-1 w-full bg-transparent font-mono text-sm text-white focus:outline-none"
-          />
-        </label>
-        <label className="block border-b border-[var(--csc-row-divider)] py-3">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--csc-accent)]">Internal name</span>
-          <input
-            value={name}
-            aria-label="Internal name"
-            onChange={(event) => setName(event.target.value)}
-            className="mt-1 w-full bg-transparent text-sm text-white focus:outline-none"
-          />
-        </label>
-        <div className="flex flex-wrap gap-2 border-b border-[var(--csc-row-divider)] py-3">
-          <FilingMenu
-            label="Work"
-            value={workstream}
-            options={PITCH_WORK_OPTIONS}
-            onChange={(next) => {
-              setWorkstream(next);
-              if (next === savedWorkstream.current) return;
-              void fetch(`/api/pitches/${id}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ workstream: next }),
-              }).then(async (res) => {
-                const data = await res.json();
-                if (!res.ok) {
-                  setStatus(data.error ?? "Could not save the work");
-                  return;
-                }
-                savedWorkstream.current = data.pitch?.workstream ?? "";
-                setWorkstream(savedWorkstream.current);
-              });
-            }}
-          />
-          <FilingMenu
-            label="Category"
-            value={category}
-            options={PITCH_CATEGORY_OPTIONS}
-            onChange={(next) => {
-              setCategory(next);
-              if (next === savedCategory.current) return;
-              void fetch(`/api/pitches/${id}`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ category: next }),
-              }).then(async (res) => {
-                const data = await res.json();
-                if (!res.ok) {
-                  setStatus(data.error ?? "Could not save the category");
-                  return;
-                }
-                savedCategory.current = data.pitch?.category ?? "";
-                setCategory(savedCategory.current);
-              });
-            }}
-          />
-        </div>
-        <label className="block py-3">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--csc-accent)]">Prompt</span>
-          <textarea
-            value={prompt}
-            rows={3}
-            aria-label="Prompt"
-            onChange={(event) => setPrompt(event.target.value)}
-            className="mt-1 w-full resize-y bg-transparent text-sm leading-relaxed text-white focus:outline-none"
-          />
-        </label>
-      </details>
+              {/* Honest autosave status (#12) */}
+              <div className="flex items-center gap-2 text-xs" aria-live="polite">
+                <span
+                  className={
+                    autosaveInfo.tone === "error"
+                      ? "text-amber-200"
+                      : autosaveInfo.tone === "active"
+                        ? "text-white/85"
+                        : "text-white/50"
+                  }
+                >
+                  {autosaveInfo.label}
+                </span>
+                {autosaveInfo.canRetry ? (
+                  <button type="button" onClick={flushSaveNow} className="csc-link font-medium">
+                    Retry
+                  </button>
+                ) : null}
+                {toast ? <span className="text-[var(--csc-accent)]">· {toast}</span> : null}
+              </div>
+            </div>
 
-      {showPassword ? (
-        <form
-          className="flex flex-wrap items-center gap-2 border-b border-[var(--csc-row-divider)] py-3"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            setSaving(true);
-            setStatus(null);
-            try {
-              const res = await fetch(`/api/pitches/${id}/access`, {
-                method: "PATCH",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ password: pagePassword }),
-              });
-              const data = await res.json();
-              if (!res.ok) throw new Error(data.error ?? "Could not save the password");
-              setPasswordOn(true);
-              setPagePassword("");
-              setStatus("Password saved.");
-            } catch (err) {
-              setStatus(err instanceof Error ? err.message : "Could not save the password");
-            } finally {
-              setSaving(false);
-            }
-          }}
-        >
-          <p className="text-sm text-white/70">{passwordOn ? "This page asks for a password." : "This page is public."}</p>
-          <input
-            type="password"
-            value={pagePassword}
-            autoComplete="new-password"
-            aria-label="Page password"
-            placeholder={passwordOn ? "New password" : "Set a password"}
-            onChange={(event) => setPagePassword(event.target.value)}
-            className="w-48 bg-transparent text-sm text-white focus:outline-none"
-          />
-          <SettingsButton type="submit" variant="primary" disabled={saving || !pagePassword.trim()}>
-            Save password
-          </SettingsButton>
-          {passwordOn ? (
-            <SettingsButton
-              disabled={saving}
-              onClick={async () => {
-                setSaving(true);
-                setStatus(null);
-                try {
-                  const res = await fetch(`/api/pitches/${id}/access`, {
-                    method: "PATCH",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ clear: true }),
-                  });
-                  const data = await res.json();
-                  if (!res.ok) throw new Error(data.error ?? "Could not remove the password");
-                  setPasswordOn(false);
-                  setPagePassword("");
-                  setStatus("Password removed.");
-                } catch (err) {
-                  setStatus(err instanceof Error ? err.message : "Could not remove the password");
-                } finally {
-                  setSaving(false);
-                }
-              }}
-            >
-              Remove
-            </SettingsButton>
-          ) : null}
-        </form>
-      ) : null}
+            {/* Grouped Preview, Share & Publish, Pitch Settings, and Contextual Menu (#8, #13, #14) */}
+            <div className="flex flex-wrap items-center gap-2">
+              <EditorButton href={href || pitch.href} target="_blank" title="Open public pitch in a new tab">
+                <span>Open</span>
+                <span aria-hidden className="text-white/55">
+                  ↗
+                </span>
+              </EditorButton>
 
-      <div className="sticky top-0 z-10 -mx-4 mt-3 border-b border-[var(--csc-row-divider)] bg-black px-4 py-2 lg:hidden">
-        <p className="csc-eyebrow">Sections</p>
-        <div className="mt-2 flex items-center gap-2 overflow-x-auto pb-1">
-          {slides.map((item, index) => {
-            const selected = item.id === activeId;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => jump(item.id)}
-                className={`shrink-0 border px-3 py-1.5 text-xs ${
-                  selected ? "border-[var(--csc-accent)] text-[var(--csc-accent)]" : "border-white/15 text-white"
-                }`}
+              <div ref={shareWrapRef} className="relative">
+                <EditorButton
+                  variant={shareOpen ? "active" : "quiet"}
+                  expanded={shareOpen}
+                  onClick={() => {
+                    setShareOpen((open) => !open);
+                    setPitchMenuOpen(false);
+                  }}
+                >
+                  <span
+                    aria-hidden
+                    className={`h-2 w-2 rounded-full ${live ? "bg-[var(--csc-accent)]" : "bg-white/30"}`}
+                  />
+                  <span>Share</span>
+                  {!live ? <span className="text-white/50">· Hidden</span> : null}
+                  {passwordOn ? <LockIcon /> : null}
+                </EditorButton>
+
+                {shareOpen ? (
+                  <div
+                    role="dialog"
+                    aria-label="Share and access settings"
+                    className="absolute right-0 z-40 mt-2 w-[min(23rem,calc(100vw-2rem))] space-y-4 rounded-lg border border-[var(--csc-row-divider)] bg-[var(--csc-shell-bg)] p-4 shadow-2xl"
+                  >
+                    <div className="flex items-center justify-between">
+                      <p className="text-sm font-semibold text-white">Share & access</p>
+                      <RoundButton label="Close share panel" onClick={() => setShareOpen(false)}>
+                        ×
+                      </RoundButton>
+                    </div>
+
+                    <ToggleRow
+                      label={live ? "Live page" : "Page hidden"}
+                      hint={
+                        live
+                          ? "Visitors with access can open this pitch."
+                          : "Visitors see an unavailable screen until turned on."
+                      }
+                      checked={live}
+                      disabled={saving}
+                      onChange={() => void toggleLive()}
+                    />
+
+                    <div className="space-y-2 border-t border-[var(--csc-row-divider)] pt-3">
+                      <label className="block">
+                        <span className="text-xs font-medium text-white/60">Public address</span>
+                        <input
+                          value={href}
+                          aria-label="Public address"
+                          spellCheck={false}
+                          onChange={(event) => setHref(event.target.value)}
+                          onBlur={() => void saveAddress(href)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              event.currentTarget.blur();
+                            }
+                          }}
+                          className="mt-1 w-full rounded-md border border-white/15 bg-black px-2.5 py-1.5 font-mono text-xs text-white focus:border-[var(--csc-accent)] focus:outline-none"
+                        />
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <EditorButton
+                          variant={copiedLink ? "active" : "quiet"}
+                          onClick={() => void copyPublicLink()}
+                        >
+                          {copiedLink ? "Copied link" : "Copy link"}
+                        </EditorButton>
+                        <a
+                          href={href || pitch.href}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="csc-link text-xs font-medium"
+                        >
+                          Open page ↗
+                        </a>
+                      </div>
+                    </div>
+
+                    <form
+                      className="space-y-2 border-t border-[var(--csc-row-divider)] pt-3"
+                      onSubmit={async (event) => {
+                        event.preventDefault();
+                        setSaving(true);
+                        try {
+                          const res = await fetch(`/api/pitches/${id}/access`, {
+                            method: "PATCH",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ password: pagePassword }),
+                          });
+                          const data = await res.json();
+                          if (!res.ok) throw new Error(data.error ?? "Could not save the password");
+                          setPasswordOn(true);
+                          setPagePassword("");
+                          showToast("Password saved");
+                        } catch (err) {
+                          showToast(err instanceof Error ? err.message : "Could not save the password");
+                        } finally {
+                          setSaving(false);
+                        }
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-white/60">Password protection</span>
+                        <span className="text-xs text-white/50">
+                          {passwordOn ? "Password required" : "Public link"}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="password"
+                          value={pagePassword}
+                          autoComplete="new-password"
+                          aria-label="Page password"
+                          placeholder={passwordOn ? "Replace password…" : "Set a password…"}
+                          onChange={(event) => setPagePassword(event.target.value)}
+                          className="min-w-0 flex-1 rounded-md border border-white/15 bg-black px-2.5 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[var(--csc-accent)] focus:outline-none"
+                        />
+                        <EditorButton
+                          type="submit"
+                          variant="primary"
+                          disabled={saving || !pagePassword.trim()}
+                        >
+                          Save
+                        </EditorButton>
+                      </div>
+                      {passwordOn ? (
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={async () => {
+                            setSaving(true);
+                            try {
+                              const res = await fetch(`/api/pitches/${id}/access`, {
+                                method: "PATCH",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ clear: true }),
+                              });
+                              const data = await res.json();
+                              if (!res.ok) throw new Error(data.error ?? "Could not remove the password");
+                              setPasswordOn(false);
+                              setPagePassword("");
+                              showToast("Password removed");
+                            } catch (err) {
+                              showToast(err instanceof Error ? err.message : "Could not remove the password");
+                            } finally {
+                              setSaving(false);
+                            }
+                          }}
+                          className="text-xs text-white/60 hover:text-white disabled:opacity-50"
+                        >
+                          Remove password
+                        </button>
+                      ) : null}
+                    </form>
+                  </div>
+                ) : null}
+              </div>
+
+              <EditorButton
+                variant={settingsOpen ? "active" : "quiet"}
+                expanded={settingsOpen}
+                onClick={() => {
+                  setSettingsOpen(true);
+                  setShareOpen(false);
+                  setPitchMenuOpen(false);
+                }}
               >
-                {index + 1}. {slideLabel(item)}
-              </button>
-            );
-          })}
-          {structureOpen ? (
-            <SettingsButton onClick={() => addSlide(null)}>Add slide</SettingsButton>
-          ) : null}
-        </div>
-      </div>
+                Pitch settings
+              </EditorButton>
 
-      <div className="mt-4 lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-8">
-        <div className="sticky top-4 hidden max-h-[calc(100dvh-8rem)] lg:flex lg:flex-col">
-          <nav className="csc-list min-h-0 overflow-y-auto">
-            {slides.map((item, index) => {
-              const selected = item.id === activeId;
+              <div ref={pitchMenuWrapRef} className="relative">
+                <RoundButton
+                  label="More pitch actions"
+                  onClick={() => {
+                    setPitchMenuOpen((open) => !open);
+                    setShareOpen(false);
+                  }}
+                >
+                  ⋯
+                </RoundButton>
+
+                {pitchMenuOpen ? (
+                  <div
+                    role="menu"
+                    aria-label="Pitch actions"
+                    className="absolute right-0 z-40 mt-2 w-56 rounded-lg border border-[var(--csc-row-divider)] bg-[var(--csc-shell-bg)] py-1 shadow-2xl"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={saving}
+                      onClick={() => void duplicateCurrentPitch()}
+                      className="block w-full px-3.5 py-2 text-left text-xs text-white/85 hover:bg-white/5 hover:text-white disabled:opacity-50"
+                    >
+                      Duplicate pitch
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setPitchMenuOpen(false);
+                        setSettingsOpen(true);
+                      }}
+                      className="block w-full px-3.5 py-2 text-left text-xs text-white/85 hover:bg-white/5 hover:text-white"
+                    >
+                      Pitch settings…
+                    </button>
+                    <div className="my-1 border-t border-[var(--csc-row-divider)]" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={saving}
+                      onClick={() => {
+                        setPitchMenuOpen(false);
+                        setConfirmDialog({ kind: "reset" });
+                      }}
+                      className="block w-full px-3.5 py-2 text-left text-xs text-red-300 hover:bg-white/5 hover:text-red-200 disabled:opacity-50"
+                    >
+                      {resetInfo.menuLabel}
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Recovery banner after Reset or Delete slide (#14) */}
+        {recoverySnapshot ? (
+          <div
+            role="status"
+            className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-[var(--csc-row-divider)] bg-black px-3.5 py-2.5 text-xs"
+          >
+            <span className="text-white/80">{recoverySnapshot.message}</span>
+            <span className="flex items-center gap-3">
+              <button type="button" onClick={restoreSnapshot} className="csc-link font-semibold">
+                Undo
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss recovery notice"
+                onClick={() => setRecoverySnapshot(null)}
+                className="text-white/50 hover:text-white"
+              >
+                Dismiss
+              </button>
+            </span>
+          </div>
+        ) : null}
+
+        {/* Mobile slide outline strip */}
+        <div className="sticky top-12 z-20 -mx-4 border-b border-[var(--csc-row-divider)] bg-[var(--csc-shell-bg)] px-4 py-2.5 lg:hidden">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-white/55">
+              {sobeca ? "Sections" : "Slides"} ({deck.length})
+            </span>
+            {structureOpen ? (
+              <EditorButton onClick={() => addSlide(resolvedActiveId)}>+ Add slide</EditorButton>
+            ) : null}
+          </div>
+          <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-1">
+            {deck.map((item, index) => {
+              const selected = item.id === resolvedActiveId;
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => jump(item.id)}
-                  className="csc-list-row w-full text-left"
-                  aria-current={selected ? "true" : undefined}
-                  style={selected ? { outlineColor: "var(--csc-accent)" } : undefined}
+                  onClick={() => selectSlide(item.id)}
+                  className={`shrink-0 rounded-md border px-2.5 py-1 text-xs transition-colors ${
+                    selected
+                      ? "border-[var(--csc-accent)] font-medium text-[var(--csc-accent)]"
+                      : "border-white/15 text-white/75 hover:text-white"
+                  }`}
                 >
-                  <span className="w-5 shrink-0 text-xs text-white/50">{index + 1}</span>
-                  <span className="min-w-0 flex-1 truncate text-sm text-white">{slideLabel(item)}</span>
+                  {index + 1}. {slideLabel(item)}
                 </button>
               );
             })}
-          </nav>
-          {structureOpen ? (
-            <div className="pt-3">
-              <SettingsButton onClick={() => addSlide(null)}>Add slide</SettingsButton>
-            </div>
-          ) : null}
+          </div>
         </div>
 
-        <div>
-          {slides.map((slide, index) => (
-            <section key={slide.id} id={`pitch-${slide.id}`} className="scroll-mt-24 border-b border-[var(--csc-row-divider)] py-4">
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="truncate text-base font-semibold text-white">
-                  <span className="mr-2 text-white/40">{index + 1}</span>
-                  {slideLabel(slide)}
-                </h2>
-                <label className="flex shrink-0 items-center gap-2 text-xs text-white/70">
-                  <input
-                    type="color"
-                    value={slide.copyColor || DEFAULT_COPY_COLOR}
-                    aria-label={`Copy color for ${slideLabel(slide)}`}
-                    className="h-6 w-8 cursor-pointer bg-transparent"
-                    onChange={(event) =>
-                      patchSlide(slide.id, (current) => ({ ...current, copyColor: event.target.value.toUpperCase() }))
-                    }
-                  />
-                  <span className="font-mono">{slide.copyColor || DEFAULT_COPY_COLOR}</span>
-                </label>
-              </div>
-
-              <label className="mt-3 block border-b border-[var(--csc-row-divider)] pb-3">
-                <span className="csc-eyebrow">Next click</span>
-                <textarea
-                  rows={2}
-                  value={slide.bottom ?? ""}
-                  aria-label={`Text at the bottom of slide ${index + 1} on the next click`}
-                  placeholder="Shown at the bottom on the next click"
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    patchSlide(slide.id, (current) => ({ ...current, bottom: value ? value : undefined }));
-                  }}
-                  className="mt-1 w-full resize-y bg-transparent text-sm leading-snug text-white focus:outline-none"
-                />
-              </label>
-
+        {/* Persistent desktop slide sidebar + focused content workspace (#1, #17, #18) */}
+        <div className="mt-5 lg:grid lg:grid-cols-[248px_minmax(0,1fr)] lg:gap-8">
+          <aside className="sticky top-16 hidden max-h-[calc(100dvh-5rem)] lg:flex lg:flex-col">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-white/60">
+                {sobeca ? "Sections" : "Slides"} ({deck.length})
+              </span>
               {structureOpen ? (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <SettingsButton
-                    variant={slide.reveal === "steps" ? "ghost" : "primary"}
-                    title="Every line is on the slide. One extra click still holds the last line."
-                    onClick={() => patchSlide(slide.id, (current) => ({ ...current, reveal: undefined }))}
-                  >
-                    All at once
-                  </SettingsButton>
-                  <SettingsButton
-                    variant={slide.reveal === "steps" ? "primary" : "ghost"}
-                    title="Each click brings in the next line, bullet, or row."
-                    onClick={() => patchSlide(slide.id, (current) => ({ ...current, reveal: "steps" }))}
-                  >
-                    One at a time
-                  </SettingsButton>
-                  <SettingsButton
-                    onClick={() => {
-                      const result = commit(addTextBlock(slidesRef.current ?? deck, slide.id));
-                      const count = result?.slides.find((item) => item.id === slide.id)?.blocks.length ?? 0;
-                      if (count) revealBlock(slide.id, count - 1);
-                    }}
-                  >
-                    Add text
-                  </SettingsButton>
-                  <SettingsButton
-                    onClick={() => {
-                      const result = commit(addTextBlock(slidesRef.current ?? deck, slide.id, "heading2"));
-                      const count = result?.slides.find((item) => item.id === slide.id)?.blocks.length ?? 0;
-                      if (count) revealBlock(slide.id, count - 1);
-                    }}
-                  >
-                    Add heading 2
-                  </SettingsButton>
-                  <SettingsButton
-                    onClick={() => {
-                      const result = commit(addTextBlock(slidesRef.current ?? deck, slide.id, "heading3"));
-                      const count = result?.slides.find((item) => item.id === slide.id)?.blocks.length ?? 0;
-                      if (count) revealBlock(slide.id, count - 1);
-                    }}
-                  >
-                    Add heading 3
-                  </SettingsButton>
-                  <SettingsButton
-                    onClick={() => {
-                      const result = commit(addListBlock(slidesRef.current ?? deck, slide.id));
-                      const count = result?.slides.find((item) => item.id === slide.id)?.blocks.length ?? 0;
-                      if (count) revealBlock(slide.id, count - 1);
-                    }}
-                  >
-                    Add list
-                  </SettingsButton>
-                  <SettingsButton
-                    onClick={() => {
-                      const result = commit(addTableBlock(slidesRef.current ?? deck, slide.id));
-                      const count = result?.slides.find((item) => item.id === slide.id)?.blocks.length ?? 0;
-                      if (count) revealBlock(slide.id, count - 1);
-                    }}
-                  >
-                    Add table
-                  </SettingsButton>
-                  <SettingsButton onClick={() => addSlide(slide.id)}>Add slide</SettingsButton>
-                  <SettingsButton disabled={index === 0} onClick={() => commit(moveSlide(slidesRef.current ?? deck, slide.id, -1))}>
-                    Move up
-                  </SettingsButton>
-                  <SettingsButton
-                    disabled={index === deck.length - 1}
-                    onClick={() => commit(moveSlide(slidesRef.current ?? deck, slide.id, 1))}
-                  >
-                    Move down
-                  </SettingsButton>
-                  <SettingsButton
-                    variant="danger"
-                    disabled={deck.length < 2}
-                    title={deck.length < 2 ? "A pitch needs at least one slide." : "Delete this slide"}
-                    onClick={() => deleteSlide(slide, index)}
-                  >
-                    Delete slide
-                  </SettingsButton>
-                </div>
+                <EditorButton onClick={() => addSlide(resolvedActiveId)}>+ Add slide</EditorButton>
               ) : null}
-
-              <div className="relative mt-3">
-                <div className="relative h-28 w-full overflow-hidden bg-black">
-                  <GradedPhoto
-                    src={slide.image}
-                    alt=""
-                    overlay={slide.photoOverlay}
-                    amount={slide.photoOverlayAmount ?? 1}
-                    color={slide.photoOverlayColor}
-                    className="h-full w-full"
-                  />
-                  {slide.video ? (
-                    <video
-                      key={slide.video}
-                      className="absolute inset-0 h-full w-full object-cover"
-                      src={slide.video}
-                      poster={slide.image}
-                      muted
-                      playsInline
-                      autoPlay
-                      loop
-                      preload="metadata"
-                      aria-label="Slide background video preview"
-                    />
-                  ) : null}
-                </div>
-                <div className="absolute bottom-2 right-2 z-10 flex flex-wrap justify-end gap-1">
-                  <label className="csc-link bg-black/70 px-2 py-1 text-xs">
-                    {uploadingId === slide.id ? "Uploading…" : "Upload photo"}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
-                      className="sr-only"
-                      disabled={uploadingId !== null || saving}
-                      onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        event.target.value = "";
-                        if (file) void replaceMedia(slide, file, "image");
-                      }}
-                    />
-                  </label>
-                  <label className="csc-link bg-black/70 px-2 py-1 text-xs">
-                    {uploadingId === slide.id ? "Uploading…" : slide.video ? "Replace video" : "Upload video"}
-                    <input
-                      type="file"
-                      accept="video/mp4,video/webm,video/quicktime"
-                      className="sr-only"
-                      disabled={uploadingId !== null || saving}
-                      onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        event.target.value = "";
-                        if (file) void replaceMedia(slide, file, "video");
-                      }}
-                    />
-                  </label>
-                  {slide.video ? (
-                    <button
-                      type="button"
-                      className="csc-link bg-black/70 px-2 py-1 text-xs"
-                      disabled={uploadingId !== null || saving}
-                      onClick={() => patchSlide(slide.id, (current) => ({ ...current, video: undefined, videoLabel: undefined }))}
-                    >
-                      Remove video
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-              {structureOpen ? (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <span className="csc-eyebrow">Color overlay</span>
-                  <SettingsButton
-                    variant={slide.photoOverlay === "salmon" ? "ghost" : "primary"}
-                    title="Leave the photo as it was shot."
-                    onClick={() => patchSlide(slide.id, (current) => ({ ...current, photoOverlay: undefined }))}
+            </div>
+            <nav aria-label={sobeca ? "Pitch sections" : "Pitch slides"} className="csc-list min-h-0 overflow-y-auto">
+              {deck.map((item, index) => {
+                const selected = item.id === resolvedActiveId;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => selectSlide(item.id)}
+                    className="csc-list-row w-full !flex-row !items-center !justify-between !gap-2.5 !py-2.5 !px-3 text-left"
+                    aria-current={selected ? "true" : undefined}
+                    style={selected ? { outlineColor: "var(--csc-accent)" } : undefined}
                   >
-                    None
-                  </SettingsButton>
-                  <SettingsButton
-                    variant={slide.photoOverlay === "salmon" ? "primary" : "ghost"}
-                    title="Pink grade so this photo matches the salmon library photos."
-                    onClick={() => patchSlide(slide.id, (current) => ({ ...current, photoOverlay: "salmon" }))}
-                  >
-                    Salmon
-                  </SettingsButton>
-                </div>
-              ) : null}
-              {structureOpen && slide.photoOverlay === "salmon" ? (
-                <label className="mt-3 flex max-w-md items-center gap-3">
-                  <span className="csc-eyebrow shrink-0">
-                    Transparency {Math.round((1 - (slide.photoOverlayAmount ?? 1)) * 100)}%
-                  </span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={1}
-                    aria-label="Overlay transparency"
-                    title="0% is the full color. 100% shows the photo as it was shot."
-                    value={Math.round((1 - (slide.photoOverlayAmount ?? 1)) * 100)}
-                    onChange={(event) => {
-                      const transparency = Number(event.target.value) / 100;
-                      patchSlide(slide.id, (current) => ({
-                        ...current,
-                        photoOverlayAmount: Math.round((1 - transparency) * 100) / 100,
-                      }));
-                    }}
-                    className="w-full accent-[var(--csc-accent)]"
-                  />
-                  <span className="csc-eyebrow shrink-0">Color</span>
-                  <input
-                    type="color"
-                    aria-label="Overlay color"
-                    title="Color of the photo grade"
-                    value={slide.photoOverlayColor || SALMON_OVERLAY_COLOR}
-                    className="h-6 w-8 cursor-pointer bg-transparent"
-                    onChange={(event) =>
-                      patchSlide(slide.id, (current) => ({
-                        ...current,
-                        photoOverlayColor: event.target.value.toUpperCase(),
-                      }))
-                    }
-                  />
-                  <span className="font-mono text-xs text-white/70">{slide.photoOverlayColor || SALMON_OVERLAY_COLOR}</span>
-                </label>
-              ) : null}
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <p className="csc-eyebrow">Library</p>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {PHOTO_FILTERS.map((option) => (
-                    <button
-                      key={option.key}
-                      type="button"
-                      aria-pressed={libraryFilter === option.key}
-                      onClick={() => setLibraryFilter(option.key)}
-                      className={`px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] ${
-                        libraryFilter === option.key
-                          ? "border border-[var(--csc-accent)] font-bold text-white"
-                          : "border border-[var(--csc-row-divider)] text-white/70 hover:text-white"
+                    <span
+                      className={`w-5 shrink-0 text-xs tabular-nums ${
+                        selected ? "font-semibold text-[var(--csc-accent)]" : "text-white/45"
                       }`}
                     >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {libraryVideos.length > 0 ? (
-                <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
-                  {libraryVideos.map((video) => {
-                    const selected = slide.video === video.src;
-                    return (
-                      <button
-                        key={video.src}
-                        type="button"
-                        aria-label={`Use ${video.label}`}
-                        title={video.label}
-                        aria-pressed={selected}
-                        className="w-40 shrink-0 text-left"
-                        onClick={() =>
-                          patchSlide(slide.id, (current) => ({
-                            ...current,
-                            video: video.src,
-                            videoLabel: video.label,
-                          }))
-                        }
-                      >
-                        <span
-                          className="relative block h-16 overflow-hidden border-2"
-                          style={{ borderColor: selected ? "var(--csc-accent)" : "var(--csc-row-divider)" }}
-                        >
-                          <video
-                            src={video.src}
-                            muted
-                            playsInline
-                            preload="metadata"
-                            className="pointer-events-none h-full w-full object-cover"
-                          />
-                        </span>
-                        <span className="mt-1 block text-[11px] leading-tight text-white/80">{video.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null}
-              <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
-                {filterLibraryPhotos(libraryFilter).map((photo) => {
-                  const selected = slide.image === photo.src;
-                  return (
-                    <button
-                      key={photo.id}
-                      type="button"
-                      aria-label={`Use ${photo.alt}`}
-                      title={photo.alt}
-                      aria-pressed={selected}
-                      className="h-16 w-24 shrink-0 overflow-hidden border-2"
-                      style={{ borderColor: selected ? "var(--csc-accent)" : "transparent" }}
-                      onClick={() =>
-                        patchSlide(slide.id, (current) => ({
-                          ...current,
-                          image: photo.src,
-                          imageAlt: photo.alt,
-                          video: undefined,
-                          videoLabel: undefined,
-                        }))
-                      }
+                      {index + 1}
+                    </span>
+                    <span
+                      className={`min-w-0 flex-1 truncate text-sm ${
+                        selected ? "font-medium text-white" : "text-white/80"
+                      }`}
                     >
-                      <GradedPhoto
-                        src={photo.src}
-                        alt=""
-                        overlay={slide.photoOverlay}
-                        amount={slide.photoOverlayAmount ?? 1}
-                        color={slide.photoOverlayColor}
-                        className="h-full w-full"
-                      />
-                    </button>
-                  );
-                })}
-              </div>
+                      {slideLabel(item)}
+                    </span>
+                    {item.reveal === "steps" ? (
+                      <span className="shrink-0 text-[11px] text-white/40" title="Reveals step by step">
+                        Steps
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </nav>
+          </aside>
 
-              <div className="mt-2">
-                {slide.blocks.map((block, blockIndex) => {
-                  const order = structureOpen ? (
-                    <BlockOrder
-                      label={(BLOCK_LABEL[block.type] ?? block.type).toLowerCase()}
-                      index={blockIndex}
-                      count={slide.blocks.length}
-                      onMove={(direction) => commit(moveBlock(slidesRef.current ?? deck, slide.id, blockIndex, direction))}
-                      onRemove={() => commit(removeBlock(slidesRef.current ?? deck, slide.id, blockIndex))}
-                    />
-                  ) : null;
+          <div className="min-w-0 space-y-8">
+            {visibleEntries.map(({ slide, index }) => {
+              const mediaOpen = Boolean(mediaOpenBySlide[slide.id]);
+              const closingOpen = Boolean(slide.bottom) || Boolean(closingOpenBySlide[slide.id]);
+              const slideMenuOpen = openSlideMenuId === slide.id;
 
-                  if (block.type === "image") {
-                    if (!structureOpen) return null;
-                    return (
-                      <div
-                        key={blockIndex}
-                        id={`block-${slide.id}-${blockIndex}`}
-                        className="flex items-center justify-between gap-3 border-b border-[var(--csc-row-divider)] py-2"
-                      >
-                        <span className="min-w-0">
-                          <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--csc-accent)]">
-                            Image
-                          </span>
-                          <span className="mt-1 block truncate text-sm text-white">{block.alt}</span>
-                        </span>
-                        {order}
-                      </div>
-                    );
-                  }
-                  if (block.type === "list") {
-                    return (
-                      <div key={blockIndex} id={`block-${slide.id}-${blockIndex}`} className="border-b border-[var(--csc-row-divider)] py-2">
-                        <span className="flex flex-wrap items-center justify-between gap-3">
-                          <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--csc-accent)]">
-                            List
-                          </span>
-                          {order}
-                        </span>
-                        {block.items.map((item, itemIndex) => {
-                          const itemKey = `${slide.id}-${blockIndex}-item-${itemIndex}`;
-                          const currentItemMedia = block.itemMedia?.[itemIndex] ?? null;
-                          function applyListItemMedia(nextMedia: ListItemMedia | null) {
-                            patchSlide(slide.id, (current) => {
-                              const existing = current.blocks[blockIndex];
-                              if (existing?.type !== "list") return current;
-                              const mediaList = Array.from(
-                                { length: existing.items.length },
-                                (_, idx) => (idx === itemIndex ? nextMedia : existing.itemMedia?.[idx] ?? null)
-                              );
-                              const hasAny = mediaList.some((entry) => Boolean(entry?.src));
-                              return updateBlock(
-                                current,
-                                blockIndex,
-                                hasAny
-                                  ? { type: "list", items: existing.items, itemMedia: mediaList }
-                                  : { type: "list", items: existing.items }
-                              );
-                            });
+              return (
+                <section
+                  key={slide.id}
+                  id={`pitch-${slide.id}`}
+                  className={`scroll-mt-20 ${
+                    viewMode === "all" ? "border-b border-[var(--csc-row-divider)] pb-8" : ""
+                  }`}
+                >
+                  {/* Slide header & slide-scoped settings (#14, #18) */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--csc-row-divider)] pb-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-white/45">
+                        {unitNoun} {index + 1} of {deck.length}
+                      </p>
+                      <h2 className="mt-0.5 truncate text-lg font-semibold text-white">
+                        {slideLabel(slide)}
+                      </h2>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {structureOpen ? (
+                        <SegmentedSwitch<"all" | "steps">
+                          ariaLabel={`Playback mode for ${slideLabel(slide)}`}
+                          value={slide.reveal === "steps" ? "steps" : "all"}
+                          options={[
+                            {
+                              key: "all",
+                              label: "Show all",
+                              title: "Show all blocks immediately when arriving on this slide",
+                            },
+                            {
+                              key: "steps",
+                              label: "Step by step",
+                              title: "Reveal each block, bullet, or table row one click at a time",
+                            },
+                          ]}
+                          onChange={(mode) =>
+                            patchSlide(slide.id, (current) => ({
+                              ...current,
+                              reveal: mode === "steps" ? "steps" : undefined,
+                            }))
                           }
-                          return (
-                            <FitText
-                              key={itemIndex}
-                              label={`Item ${itemIndex + 1}`}
-                              value={item}
-                              nextClick={slide.bottom?.trim() === item.trim() && item.trim().length > 0}
-                              onNextClick={() => {
-                                const plain = item.trim();
-                                if (!plain) return;
+                        />
+                      ) : null}
+
+                      <label
+                        className="inline-flex items-center gap-1.5 rounded-md border border-white/15 px-2.5 py-1 text-xs text-white/75"
+                        title="Slide copy color"
+                      >
+                        <input
+                          type="color"
+                          value={slide.copyColor || DEFAULT_COPY_COLOR}
+                          aria-label={`Copy color for ${slideLabel(slide)}`}
+                          className="h-4 w-5 cursor-pointer bg-transparent"
+                          onChange={(event) =>
+                            patchSlide(slide.id, (current) => ({
+                              ...current,
+                              copyColor: event.target.value.toUpperCase(),
+                            }))
+                          }
+                        />
+                        <span className="font-mono text-[11px]">{slide.copyColor || DEFAULT_COPY_COLOR}</span>
+                      </label>
+
+                      {structureOpen ? (
+                        <div id={`slide-menu-${slide.id}`} className="relative">
+                          <RoundButton
+                            label={`More actions for ${unitNoun.toLowerCase()} ${index + 1}`}
+                            onClick={() =>
+                              setOpenSlideMenuId((current) => (current === slide.id ? null : slide.id))
+                            }
+                          >
+                            ⋯
+                          </RoundButton>
+
+                          {slideMenuOpen ? (
+                            <div
+                              role="menu"
+                              aria-label={`${unitNoun} ${index + 1} actions`}
+                              className="absolute right-0 z-30 mt-2 w-48 rounded-lg border border-[var(--csc-row-divider)] bg-[var(--csc-shell-bg)] py-1 shadow-2xl"
+                            >
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => addSlide(slide.id)}
+                                className="block w-full px-3.5 py-2 text-left text-xs text-white/85 hover:bg-white/5 hover:text-white"
+                              >
+                                Add slide after
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => handleDuplicateSlide(slide.id)}
+                                className="block w-full px-3.5 py-2 text-left text-xs text-white/85 hover:bg-white/5 hover:text-white"
+                              >
+                                Duplicate slide
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                disabled={index === 0}
+                                onClick={() => {
+                                  setOpenSlideMenuId(null);
+                                  commit(moveSlide(slidesRef.current ?? deck, slide.id, -1));
+                                }}
+                                className="block w-full px-3.5 py-2 text-left text-xs text-white/85 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                Move slide up
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                disabled={index === deck.length - 1}
+                                onClick={() => {
+                                  setOpenSlideMenuId(null);
+                                  commit(moveSlide(slidesRef.current ?? deck, slide.id, 1));
+                                }}
+                                className="block w-full px-3.5 py-2 text-left text-xs text-white/85 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                Move slide down
+                              </button>
+                              <div className="my-1 border-t border-[var(--csc-row-divider)]" />
+                              <button
+                                type="button"
+                                role="menuitem"
+                                disabled={deck.length < 2}
+                                title={deck.length < 2 ? "A pitch needs at least one slide." : undefined}
+                                onClick={() => {
+                                  setOpenSlideMenuId(null);
+                                  setConfirmDialog({ kind: "delete-slide", slide, index });
+                                }}
+                                className="block w-full px-3.5 py-2 text-left text-xs text-red-300 hover:bg-white/5 hover:text-red-200 disabled:cursor-not-allowed disabled:opacity-40"
+                              >
+                                Delete slide…
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {/* Background media summary + expandable library */}
+                  <div className="mt-4 rounded-lg border border-[var(--csc-row-divider)] p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="relative h-14 w-24 shrink-0 overflow-hidden rounded border border-white/15 bg-black">
+                          <GradedPhoto
+                            src={slide.image}
+                            alt=""
+                            overlay={slide.photoOverlay}
+                            amount={slide.photoOverlayAmount ?? 1}
+                            color={slide.photoOverlayColor}
+                            className="h-full w-full"
+                          />
+                          {slide.video ? (
+                            <video
+                              key={slide.video}
+                              className="absolute inset-0 h-full w-full object-cover"
+                              src={slide.video}
+                              poster={slide.image}
+                              muted
+                              playsInline
+                              autoPlay
+                              loop
+                              preload="metadata"
+                              aria-label="Slide background video preview"
+                            />
+                          ) : null}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-medium text-white">
+                            {slide.video
+                              ? `Background video${slide.videoLabel ? `: ${slide.videoLabel}` : ""}`
+                              : "Background photo"}
+                          </p>
+                          <p className="mt-0.5 truncate text-xs text-white/50">
+                            {slide.photoOverlay === "salmon"
+                              ? `Color overlay (${Math.round((1 - (slide.photoOverlayAmount ?? 1)) * 100)}% transparent)`
+                              : slide.imageAlt || "Natural photo grade"}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <EditorButton
+                          variant={mediaOpen ? "active" : "quiet"}
+                          expanded={mediaOpen}
+                          onClick={() =>
+                            setMediaOpenBySlide((current) => ({
+                              ...current,
+                              [slide.id]: !current[slide.id],
+                            }))
+                          }
+                        >
+                          {mediaOpen ? "Hide media" : "Change media"}
+                        </EditorButton>
+                      </div>
+                    </div>
+
+                    {mediaOpen ? (
+                      <div className="mt-3 space-y-3 border-t border-[var(--csc-row-divider)] pt-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {PHOTO_FILTERS.map((option) => (
+                              <button
+                                key={option.key}
+                                type="button"
+                                aria-pressed={libraryFilter === option.key}
+                                onClick={() => setLibraryFilter(option.key)}
+                                className={`rounded border px-2 py-0.5 text-xs ${
+                                  libraryFilter === option.key
+                                    ? "border-[var(--csc-accent)] font-medium text-[var(--csc-accent)]"
+                                    : "border-white/15 text-white/65 hover:text-white"
+                                }`}
+                              >
+                                {option.label}
+                              </button>
+                            ))}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-3 text-xs">
+                            <label className="csc-link cursor-pointer font-medium">
+                              {uploadingId === slide.id ? "Uploading…" : "Upload photo"}
+                              <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp,image/gif"
+                                className="sr-only"
+                                disabled={uploadingId !== null || saving}
+                                onChange={(event) => {
+                                  const file = event.target.files?.[0];
+                                  event.target.value = "";
+                                  if (file) void replaceMedia(slide, file, "image");
+                                }}
+                              />
+                            </label>
+                            <label className="csc-link cursor-pointer font-medium">
+                              {uploadingId === slide.id
+                                ? "Uploading…"
+                                : slide.video
+                                  ? "Replace video"
+                                  : "Upload video"}
+                              <input
+                                type="file"
+                                accept="video/mp4,video/webm,video/quicktime"
+                                className="sr-only"
+                                disabled={uploadingId !== null || saving}
+                                onChange={(event) => {
+                                  const file = event.target.files?.[0];
+                                  event.target.value = "";
+                                  if (file) void replaceMedia(slide, file, "video");
+                                }}
+                              />
+                            </label>
+                            {slide.video ? (
+                              <button
+                                type="button"
+                                className="text-white/60 hover:text-white"
+                                disabled={uploadingId !== null || saving}
+                                onClick={() =>
+                                  patchSlide(slide.id, (current) => ({
+                                    ...current,
+                                    video: undefined,
+                                    videoLabel: undefined,
+                                  }))
+                                }
+                              >
+                                Remove video
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        {libraryVideos.length > 0 ? (
+                          <div className="flex gap-2 overflow-x-auto pb-1">
+                            {libraryVideos.map((video) => {
+                              const selected = slide.video === video.src;
+                              return (
+                                <button
+                                  key={video.src}
+                                  type="button"
+                                  aria-label={`Use ${video.label}`}
+                                  title={video.label}
+                                  aria-pressed={selected}
+                                  className="w-36 shrink-0 text-left"
+                                  onClick={() =>
+                                    patchSlide(slide.id, (current) => ({
+                                      ...current,
+                                      video: video.src,
+                                      videoLabel: video.label,
+                                    }))
+                                  }
+                                >
+                                  <span
+                                    className="relative block h-16 overflow-hidden rounded border-2"
+                                    style={{
+                                      borderColor: selected ? "var(--csc-accent)" : "var(--csc-row-divider)",
+                                    }}
+                                  >
+                                    <video
+                                      src={video.src}
+                                      muted
+                                      playsInline
+                                      preload="metadata"
+                                      className="pointer-events-none h-full w-full object-cover"
+                                    />
+                                  </span>
+                                  <span className="mt-1 block truncate text-[11px] text-white/75">
+                                    {video.label}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : null}
+
+                        <div className="flex gap-2 overflow-x-auto pb-1">
+                          {filterLibraryPhotos(libraryFilter).map((photo) => {
+                            const selected = slide.image === photo.src && !slide.video;
+                            return (
+                              <button
+                                key={photo.id}
+                                type="button"
+                                aria-label={`Use ${photo.alt}`}
+                                title={photo.alt}
+                                aria-pressed={selected}
+                                className="h-16 w-24 shrink-0 overflow-hidden rounded border-2"
+                                style={{ borderColor: selected ? "var(--csc-accent)" : "transparent" }}
+                                onClick={() =>
+                                  patchSlide(slide.id, (current) => ({
+                                    ...current,
+                                    image: photo.src,
+                                    imageAlt: photo.alt,
+                                    video: undefined,
+                                    videoLabel: undefined,
+                                  }))
+                                }
+                              >
+                                <GradedPhoto
+                                  src={photo.src}
+                                  alt=""
+                                  overlay={slide.photoOverlay}
+                                  amount={slide.photoOverlayAmount ?? 1}
+                                  color={slide.photoOverlayColor}
+                                  className="h-full w-full"
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {structureOpen ? (
+                          <div className="flex flex-wrap items-center gap-3 border-t border-[var(--csc-row-divider)] pt-3">
+                            <span className="text-xs font-medium text-white/60">Color overlay</span>
+                            <SegmentedSwitch<"none" | "salmon">
+                              ariaLabel="Photo color overlay"
+                              value={slide.photoOverlay === "salmon" ? "salmon" : "none"}
+                              options={[
+                                { key: "none", label: "None" },
+                                { key: "salmon", label: "Color tint" },
+                              ]}
+                              onChange={(mode) =>
                                 patchSlide(slide.id, (current) => ({
                                   ...current,
-                                  bottom: current.bottom?.trim() === plain ? undefined : plain,
-                                }));
-                              }}
-                              inlineMedia={currentItemMedia}
-                              onInlineMedia={applyListItemMedia}
-                              uploadingInline={uploadingInlineKey === itemKey}
-                              onUploadInlineMedia={(file) =>
-                                void uploadInlinePhoto(slide.id, itemKey, file, (url, alt) =>
-                                  applyListItemMedia({
-                                    src: url,
-                                    alt,
-                                    ...(currentItemMedia?.side === "right" ? { side: "right" } : {}),
-                                  })
-                                )
-                              }
-                              tools={
-                                structureOpen && block.items.length > 1 ? (
-                                  <RoundButton
-                                    label={`Delete item ${itemIndex + 1}`}
-                                    onClick={() => commit(removeListItem(slidesRef.current ?? deck, slide.id, blockIndex, itemIndex))}
-                                  >
-                                    ×
-                                  </RoundButton>
-                                ) : undefined
-                              }
-                              onChange={(value) =>
-                                patchSlide(slide.id, (current) => {
-                                  const existing = current.blocks[blockIndex];
-                                  if (existing?.type !== "list") return current;
-                                  const items = existing.items.slice();
-                                  items[itemIndex] = value;
-                                  return updateBlock(current, blockIndex, { ...existing, items });
-                                })
+                                  photoOverlay: mode === "salmon" ? "salmon" : undefined,
+                                }))
                               }
                             />
-                          );
-                        })}
-                        {structureOpen ? (
-                          <div className="pt-2">
-                            <SettingsButton onClick={() => commit(addListItem(slidesRef.current ?? deck, slide.id, blockIndex))}>
-                              Add line
-                            </SettingsButton>
+
+                            {slide.photoOverlay === "salmon" ? (
+                              <div className="flex flex-1 flex-wrap items-center gap-3">
+                                <label className="flex min-w-[10rem] flex-1 items-center gap-2 text-xs text-white/65">
+                                  <span className="shrink-0">
+                                    Transparency {Math.round((1 - (slide.photoOverlayAmount ?? 1)) * 100)}%
+                                  </span>
+                                  <input
+                                    type="range"
+                                    min={0}
+                                    max={100}
+                                    step={1}
+                                    aria-label="Overlay transparency"
+                                    value={Math.round((1 - (slide.photoOverlayAmount ?? 1)) * 100)}
+                                    onChange={(event) => {
+                                      const transparency = Number(event.target.value) / 100;
+                                      patchSlide(slide.id, (current) => ({
+                                        ...current,
+                                        photoOverlayAmount: Math.round((1 - transparency) * 100) / 100,
+                                      }));
+                                    }}
+                                    className="w-full max-w-[10rem] accent-[var(--csc-accent)]"
+                                  />
+                                </label>
+                                <label className="inline-flex items-center gap-1.5 text-xs text-white/65">
+                                  <input
+                                    type="color"
+                                    aria-label="Overlay color"
+                                    value={slide.photoOverlayColor || SALMON_OVERLAY_COLOR}
+                                    className="h-5 w-6 cursor-pointer bg-transparent"
+                                    onChange={(event) =>
+                                      patchSlide(slide.id, (current) => ({
+                                        ...current,
+                                        photoOverlayColor: event.target.value.toUpperCase(),
+                                      }))
+                                    }
+                                  />
+                                  <span className="font-mono text-[11px]">
+                                    {slide.photoOverlayColor || SALMON_OVERLAY_COLOR}
+                                  </span>
+                                </label>
+                              </div>
+                            ) : null}
                           </div>
                         ) : null}
                       </div>
-                    );
-                  }
-                  if (block.type === "table") {
-                    const columns =
-                      block.headers.length === 2
-                        ? "grid gap-x-4 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)]"
-                        : "grid gap-x-4";
-                    const columnStyle =
-                      block.headers.length === 2
-                        ? undefined
-                        : { gridTemplateColumns: `repeat(${Math.max(block.headers.length, 1)}, minmax(0, 1fr))` };
-                    return (
-                      <div key={blockIndex} id={`block-${slide.id}-${blockIndex}`} className="mt-2">
-                        <span className="flex flex-wrap items-center justify-between gap-3">
-                          <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--csc-accent)]">
-                            Table
-                          </span>
-                          {order}
-                        </span>
-                        <div className={columns} style={columnStyle}>
-                          {block.headers.map((header, headerIndex) => (
-                            <FitText
-                              key={`header-${headerIndex}`}
-                              label={`Header ${headerIndex + 1}`}
-                              value={header}
-                              onChange={(value) =>
-                                patchSlide(slide.id, (current) => {
-                                  const existing = current.blocks[blockIndex];
-                                  if (existing?.type !== "table") return current;
-                                  const headers = existing.headers.slice();
-                                  headers[headerIndex] = value;
-                                  return updateBlock(current, blockIndex, { ...existing, headers });
-                                })
-                              }
-                            />
-                          ))}
-                        </div>
-                        {block.rows.map((row, rowIndex) => (
-                          <div key={rowIndex} className="flex items-start gap-2">
-                            <div className={`min-w-0 flex-1 ${columns}`} style={columnStyle}>
-                              {row.map((cell, cellIndex) => (
+                    ) : null}
+                  </div>
+
+                  {/* Content blocks */}
+                  <div className="mt-4">
+                    {slide.blocks.map((block, blockIndex) => {
+                      const order = structureOpen ? (
+                        <BlockOrder
+                          label={(BLOCK_LABEL[block.type] ?? block.type).toLowerCase()}
+                          index={blockIndex}
+                          count={slide.blocks.length}
+                          onMove={(direction) =>
+                            commit(moveBlock(slidesRef.current ?? deck, slide.id, blockIndex, direction))
+                          }
+                          onRemove={() =>
+                            commit(removeBlock(slidesRef.current ?? deck, slide.id, blockIndex))
+                          }
+                        />
+                      ) : null;
+
+                      if (block.type === "image") {
+                        if (!structureOpen) return null;
+                        return (
+                          <div
+                            key={blockIndex}
+                            id={`block-${slide.id}-${blockIndex}`}
+                            className="flex items-center justify-between gap-3 border-b border-[var(--csc-row-divider)] py-2.5"
+                          >
+                            <span className="min-w-0">
+                              <span className="text-xs font-medium text-white/50">Image</span>
+                              <span className="mt-1 block truncate text-sm text-white">{block.alt}</span>
+                            </span>
+                            {order}
+                          </div>
+                        );
+                      }
+
+                      if (block.type === "list") {
+                        return (
+                          <div
+                            key={blockIndex}
+                            id={`block-${slide.id}-${blockIndex}`}
+                            className="border-b border-[var(--csc-row-divider)] py-3"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <span className="text-xs font-medium text-white/55">
+                                List ({block.items.length})
+                              </span>
+                              {order}
+                            </div>
+                            <div className="mt-1 pl-2">
+                              {block.items.map((item, itemIndex) => {
+                                const itemKey = `${slide.id}-${blockIndex}-item-${itemIndex}`;
+                                const currentItemMedia = block.itemMedia?.[itemIndex] ?? null;
+                                function applyListItemMedia(nextMedia: ListItemMedia | null) {
+                                  patchSlide(slide.id, (current) => {
+                                    const existing = current.blocks[blockIndex];
+                                    if (existing?.type !== "list") return current;
+                                    const mediaList = Array.from(
+                                      { length: existing.items.length },
+                                      (_, idx) =>
+                                        idx === itemIndex ? nextMedia : existing.itemMedia?.[idx] ?? null
+                                    );
+                                    const hasAny = mediaList.some((entry) => Boolean(entry?.src));
+                                    return updateBlock(
+                                      current,
+                                      blockIndex,
+                                      hasAny
+                                        ? { type: "list", items: existing.items, itemMedia: mediaList }
+                                        : { type: "list", items: existing.items }
+                                    );
+                                  });
+                                }
+                                return (
+                                  <FitText
+                                    key={itemIndex}
+                                    label={`Bullet ${itemIndex + 1}`}
+                                    value={item}
+                                    inlineMedia={currentItemMedia}
+                                    onInlineMedia={applyListItemMedia}
+                                    uploadingInline={uploadingInlineKey === itemKey}
+                                    onUploadInlineMedia={(file) =>
+                                      void uploadInlinePhoto(slide.id, itemKey, file, (url, alt) =>
+                                        applyListItemMedia({
+                                          src: url,
+                                          alt,
+                                          ...(currentItemMedia?.side === "right" ? { side: "right" } : {}),
+                                        })
+                                      )
+                                    }
+                                    tools={
+                                      structureOpen && block.items.length > 1 ? (
+                                        <RoundButton
+                                          label={`Delete bullet ${itemIndex + 1}`}
+                                          onClick={() =>
+                                            commit(
+                                              removeListItem(
+                                                slidesRef.current ?? deck,
+                                                slide.id,
+                                                blockIndex,
+                                                itemIndex
+                                              )
+                                            )
+                                          }
+                                        >
+                                          ×
+                                        </RoundButton>
+                                      ) : undefined
+                                    }
+                                    onChange={(value) =>
+                                      patchSlide(slide.id, (current) => {
+                                        const existing = current.blocks[blockIndex];
+                                        if (existing?.type !== "list") return current;
+                                        const items = existing.items.slice();
+                                        items[itemIndex] = value;
+                                        return updateBlock(current, blockIndex, { ...existing, items });
+                                      })
+                                    }
+                                  />
+                                );
+                              })}
+                            </div>
+                            {structureOpen ? (
+                              <div className="pt-2.5">
+                                <EditorButton
+                                  onClick={() =>
+                                    commit(addListItem(slidesRef.current ?? deck, slide.id, blockIndex))
+                                  }
+                                >
+                                  + Add bullet
+                                </EditorButton>
+                              </div>
+                            ) : null}
+                          </div>
+                        );
+                      }
+
+                      if (block.type === "table") {
+                        const columns =
+                          block.headers.length === 2
+                            ? "grid gap-x-4 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)]"
+                            : "grid gap-x-4";
+                        const columnStyle =
+                          block.headers.length === 2
+                            ? undefined
+                            : {
+                                gridTemplateColumns: `repeat(${Math.max(block.headers.length, 1)}, minmax(0, 1fr))`,
+                              };
+                        return (
+                          <div
+                            key={blockIndex}
+                            id={`block-${slide.id}-${blockIndex}`}
+                            className="border-b border-[var(--csc-row-divider)] py-3"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <span className="text-xs font-medium text-white/55">Table</span>
+                              {order}
+                            </div>
+                            <div className={columns} style={columnStyle}>
+                              {block.headers.map((header, headerIndex) => (
                                 <FitText
-                                  key={cellIndex}
-                                  label={block.headers[cellIndex]?.trim() || `Column ${cellIndex + 1}`}
-                                  value={cell}
+                                  key={`header-${headerIndex}`}
+                                  label={`Column ${headerIndex + 1} header`}
+                                  value={header}
                                   onChange={(value) =>
                                     patchSlide(slide.id, (current) => {
                                       const existing = current.blocks[blockIndex];
                                       if (existing?.type !== "table") return current;
-                                      const rows = existing.rows.map((currentRow) => currentRow.slice());
-                                      rows[rowIndex][cellIndex] = value;
-                                      return updateBlock(current, blockIndex, { ...existing, rows });
+                                      const headers = existing.headers.slice();
+                                      headers[headerIndex] = value;
+                                      return updateBlock(current, blockIndex, { ...existing, headers });
                                     })
                                   }
                                 />
                               ))}
                             </div>
-                            {structureOpen && block.rows.length > 1 ? (
-                              <div className="pt-2">
-                                <RoundButton
-                                  label={`Delete row ${rowIndex + 1}`}
-                                  onClick={() => commit(removeTableRow(slidesRef.current ?? deck, slide.id, blockIndex, rowIndex))}
+                            {block.rows.map((row, rowIndex) => (
+                              <div key={rowIndex} className="flex items-start gap-2">
+                                <div className={`min-w-0 flex-1 ${columns}`} style={columnStyle}>
+                                  {row.map((cell, cellIndex) => (
+                                    <FitText
+                                      key={cellIndex}
+                                      label={block.headers[cellIndex]?.trim() || `Column ${cellIndex + 1}`}
+                                      value={cell}
+                                      onChange={(value) =>
+                                        patchSlide(slide.id, (current) => {
+                                          const existing = current.blocks[blockIndex];
+                                          if (existing?.type !== "table") return current;
+                                          const rows = existing.rows.map((currentRow) =>
+                                            currentRow.slice()
+                                          );
+                                          rows[rowIndex][cellIndex] = value;
+                                          return updateBlock(current, blockIndex, { ...existing, rows });
+                                        })
+                                      }
+                                    />
+                                  ))}
+                                </div>
+                                {structureOpen && block.rows.length > 1 ? (
+                                  <div className="pt-2.5">
+                                    <RoundButton
+                                      label={`Delete row ${rowIndex + 1}`}
+                                      onClick={() =>
+                                        commit(
+                                          removeTableRow(
+                                            slidesRef.current ?? deck,
+                                            slide.id,
+                                            blockIndex,
+                                            rowIndex
+                                          )
+                                        )
+                                      }
+                                    >
+                                      ×
+                                    </RoundButton>
+                                  </div>
+                                ) : null}
+                              </div>
+                            ))}
+                            {structureOpen ? (
+                              <div className="pt-2.5">
+                                <EditorButton
+                                  onClick={() =>
+                                    commit(addTableRow(slidesRef.current ?? deck, slide.id, blockIndex))
+                                  }
                                 >
-                                  ×
-                                </RoundButton>
+                                  + Add row
+                                </EditorButton>
                               </div>
                             ) : null}
                           </div>
-                        ))}
-                        {structureOpen ? (
-                          <div className="pt-2">
-                            <SettingsButton onClick={() => commit(addTableRow(slidesRef.current ?? deck, slide.id, blockIndex))}>
-                              Add row
-                            </SettingsButton>
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  }
-                  const blockInlineKey = `${slide.id}-${blockIndex}-inline`;
-                  const currentBlockMedia: ListItemMedia | null = block.image
-                    ? {
-                        src: block.image,
-                        alt: block.imageAlt,
-                        ...(block.imageSide === "right" ? { side: "right" } : {}),
+                        );
                       }
-                    : null;
-                  function applyBlockMedia(nextMedia: ListItemMedia | null) {
-                    patchSlide(slide.id, (current) => {
-                      const existing = current.blocks[blockIndex];
-                      if (!existing || !("text" in existing)) return current;
-                      if (!nextMedia?.src) {
-                        const cleared = { ...existing };
-                        delete cleared.image;
-                        delete cleared.imageAlt;
-                        delete cleared.imageSide;
-                        return updateBlock(current, blockIndex, cleared);
+
+                      const blockInlineKey = `${slide.id}-${blockIndex}-inline`;
+                      const currentBlockMedia: ListItemMedia | null = block.image
+                        ? {
+                            src: block.image,
+                            alt: block.imageAlt,
+                            ...(block.imageSide === "right" ? { side: "right" } : {}),
+                          }
+                        : null;
+                      function applyBlockMedia(nextMedia: ListItemMedia | null) {
+                        patchSlide(slide.id, (current) => {
+                          const existing = current.blocks[blockIndex];
+                          if (!existing || !("text" in existing)) return current;
+                          if (!nextMedia?.src) {
+                            const cleared = { ...existing };
+                            delete cleared.image;
+                            delete cleared.imageAlt;
+                            delete cleared.imageSide;
+                            return updateBlock(current, blockIndex, cleared);
+                          }
+                          return updateBlock(current, blockIndex, {
+                            ...existing,
+                            image: nextMedia.src,
+                            ...(nextMedia.alt ? { imageAlt: nextMedia.alt } : { imageAlt: undefined }),
+                            ...(nextMedia.side === "right"
+                              ? { imageSide: "right" }
+                              : { imageSide: undefined }),
+                          });
+                        });
                       }
-                      return updateBlock(current, blockIndex, {
-                        ...existing,
-                        image: nextMedia.src,
-                        ...(nextMedia.alt ? { imageAlt: nextMedia.alt } : { imageAlt: undefined }),
-                        ...(nextMedia.side === "right" ? { imageSide: "right" } : { imageSide: undefined }),
-                      });
-                    });
-                  }
-                  return (
-                    <div key={blockIndex} id={`block-${slide.id}-${blockIndex}`}>
-                      <FitText
-                        label={BLOCK_LABEL[block.type] ?? block.type}
-                        styleName={block.type}
-                        bold={block.bold === true}
-                        nextClick={
-                          slide.bottom?.trim() === plainPitchText(block.text).trim() && plainPitchText(block.text).trim().length > 0
-                        }
-                        onNextClick={() => {
-                          const plain = plainPitchText(block.text).trim();
-                          if (!plain) return;
-                          patchSlide(slide.id, (current) => ({
-                            ...current,
-                            bottom: current.bottom?.trim() === plain ? undefined : plain,
-                          }));
+
+                      return (
+                        <div key={blockIndex} id={`block-${slide.id}-${blockIndex}`}>
+                          <FitText
+                            label={BLOCK_LABEL[block.type] ?? block.type}
+                            styleName={block.type}
+                            bold={block.bold === true}
+                            indent={
+                              block.type === "heading2" || block.type === "heading3"
+                                ? block.indent !== false
+                                : block.type === "paragraph" &&
+                                  paragraphIndentChoice(slide.blocks, blockIndex)
+                            }
+                            onToggleIndent={
+                              block.type === "heading2" ||
+                              block.type === "heading3" ||
+                              block.type === "paragraph"
+                                ? () =>
+                                    patchSlide(slide.id, (current) => {
+                                      const existing = current.blocks[blockIndex];
+                                      if (!existing) return current;
+                                      if (
+                                        existing.type === "heading2" ||
+                                        existing.type === "heading3"
+                                      ) {
+                                        return updateBlock(current, blockIndex, {
+                                          ...existing,
+                                          indent: existing.indent === false ? undefined : false,
+                                        });
+                                      }
+                                      if (existing.type !== "paragraph") return current;
+                                      const next = !paragraphIndentChoice(current.blocks, blockIndex);
+                                      const fallback = sectionIndentDefault(current.blocks, blockIndex);
+                                      return updateBlock(current, blockIndex, {
+                                        ...existing,
+                                        indent: next === fallback ? undefined : next,
+                                      });
+                                    })
+                                : undefined
+                            }
+                            rule={block.type === "paragraph" && block.rule === true}
+                            onToggleRule={
+                              block.type === "paragraph"
+                                ? () =>
+                                    patchSlide(slide.id, (current) => {
+                                      const existing = current.blocks[blockIndex];
+                                      if (existing?.type !== "paragraph") return current;
+                                      return updateBlock(current, blockIndex, {
+                                        ...existing,
+                                        rule: existing.rule ? undefined : true,
+                                      });
+                                    })
+                                : undefined
+                            }
+                            inlineMedia={currentBlockMedia}
+                            onInlineMedia={applyBlockMedia}
+                            uploadingInline={uploadingInlineKey === blockInlineKey}
+                            onUploadInlineMedia={(file) =>
+                              void uploadInlinePhoto(slide.id, blockInlineKey, file, (url, alt) =>
+                                applyBlockMedia({
+                                  src: url,
+                                  alt,
+                                  ...(currentBlockMedia?.side === "right" ? { side: "right" } : {}),
+                                })
+                              )
+                            }
+                            tools={order}
+                            value={block.text}
+                            onToggleBold={() =>
+                              patchSlide(slide.id, (current) => {
+                                const existing = current.blocks[blockIndex];
+                                if (!existing || !("text" in existing)) return current;
+                                return updateBlock(current, blockIndex, {
+                                  ...existing,
+                                  bold: existing.bold ? undefined : true,
+                                });
+                              })
+                            }
+                            onStyle={(style) =>
+                              patchSlide(slide.id, (current) => {
+                                const existing = current.blocks[blockIndex];
+                                if (!existing || !("text" in existing)) return current;
+                                const keepIndent =
+                                  (existing.type === "paragraph" ||
+                                    existing.type === "heading2" ||
+                                    existing.type === "heading3") &&
+                                  (style === "paragraph" ||
+                                    style === "heading2" ||
+                                    style === "heading3") &&
+                                  typeof existing.indent === "boolean";
+                                return updateBlock(current, blockIndex, {
+                                  type: style,
+                                  text: existing.text,
+                                  ...(existing.bold ? { bold: true } : {}),
+                                  ...(style === "paragraph" &&
+                                  existing.type === "paragraph" &&
+                                  existing.rule
+                                    ? { rule: true }
+                                    : {}),
+                                  ...(keepIndent ? { indent: existing.indent } : {}),
+                                  ...(existing.image ? { image: existing.image } : {}),
+                                  ...(existing.image && existing.imageAlt
+                                    ? { imageAlt: existing.imageAlt }
+                                    : {}),
+                                  ...(existing.image && existing.imageSide === "right"
+                                    ? { imageSide: "right" }
+                                    : {}),
+                                });
+                              })
+                            }
+                            onChange={(value) =>
+                              patchSlide(slide.id, (current) => {
+                                const existing = current.blocks[blockIndex];
+                                if (!existing || !("text" in existing)) return current;
+                                return updateBlock(current, blockIndex, { ...existing, text: value });
+                              })
+                            }
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Block insertion row */}
+                  {structureOpen ? (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <EditorButton
+                        onClick={() => {
+                          const result = commit(addTextBlock(slidesRef.current ?? deck, slide.id));
+                          const count =
+                            result?.slides.find((item) => item.id === slide.id)?.blocks.length ?? 0;
+                          if (count) revealBlock(slide.id, count - 1);
                         }}
-                        indent={
-                          block.type === "heading2" || block.type === "heading3"
-                            ? block.indent !== false
-                            : block.type === "paragraph" && paragraphIndentChoice(slide.blocks, blockIndex)
-                        }
-                        onToggleIndent={
-                          block.type === "heading2" || block.type === "heading3" || block.type === "paragraph"
-                            ? () =>
-                                patchSlide(slide.id, (current) => {
-                                  const existing = current.blocks[blockIndex];
-                                  if (!existing) return current;
-                                  if (existing.type === "heading2" || existing.type === "heading3") {
-                                    return updateBlock(current, blockIndex, {
-                                      ...existing,
-                                      indent: existing.indent === false ? undefined : false,
-                                    });
-                                  }
-                                  if (existing.type !== "paragraph") return current;
-                                  const next = !paragraphIndentChoice(current.blocks, blockIndex);
-                                  const fallback = sectionIndentDefault(current.blocks, blockIndex);
-                                  return updateBlock(current, blockIndex, {
-                                    ...existing,
-                                    indent: next === fallback ? undefined : next,
-                                  });
-                                })
-                            : undefined
-                        }
-                        rule={block.type === "paragraph" && block.rule === true}
-                        onToggleRule={
-                          block.type === "paragraph"
-                            ? () =>
-                                patchSlide(slide.id, (current) => {
-                                  const existing = current.blocks[blockIndex];
-                                  if (existing?.type !== "paragraph") return current;
-                                  return updateBlock(current, blockIndex, {
-                                    ...existing,
-                                    rule: existing.rule ? undefined : true,
-                                  });
-                                })
-                            : undefined
-                        }
-                        inlineMedia={currentBlockMedia}
-                        onInlineMedia={applyBlockMedia}
-                        uploadingInline={uploadingInlineKey === blockInlineKey}
-                        onUploadInlineMedia={(file) =>
-                          void uploadInlinePhoto(slide.id, blockInlineKey, file, (url, alt) =>
-                            applyBlockMedia({
-                              src: url,
-                              alt,
-                              ...(currentBlockMedia?.side === "right" ? { side: "right" } : {}),
-                            })
-                          )
-                        }
-                        tools={order}
-                        value={block.text}
-                        onToggleBold={() =>
-                          patchSlide(slide.id, (current) => {
-                            const existing = current.blocks[blockIndex];
-                            if (!existing || !("text" in existing)) return current;
-                            return updateBlock(current, blockIndex, { ...existing, bold: existing.bold ? undefined : true });
-                          })
-                        }
-                        onStyle={(style) =>
-                          patchSlide(slide.id, (current) => {
-                            const existing = current.blocks[blockIndex];
-                            if (!existing || !("text" in existing)) return current;
-                            const keepIndent =
-                              (existing.type === "paragraph" || existing.type === "heading2" || existing.type === "heading3") &&
-                              (style === "paragraph" || style === "heading2" || style === "heading3") &&
-                              typeof existing.indent === "boolean";
-                            return updateBlock(current, blockIndex, {
-                              type: style,
-                              text: existing.text,
-                              ...(existing.bold ? { bold: true } : {}),
-                              ...(style === "paragraph" && existing.type === "paragraph" && existing.rule
-                                ? { rule: true }
-                                : {}),
-                              ...(keepIndent ? { indent: existing.indent } : {}),
-                              ...(existing.image ? { image: existing.image } : {}),
-                              ...(existing.image && existing.imageAlt ? { imageAlt: existing.imageAlt } : {}),
-                              ...(existing.image && existing.imageSide === "right" ? { imageSide: "right" } : {}),
-                            });
-                          })
-                        }
-                        onChange={(value) =>
-                          patchSlide(slide.id, (current) => {
-                            const existing = current.blocks[blockIndex];
-                            if (!existing || !("text" in existing)) return current;
-                            return updateBlock(current, blockIndex, { ...existing, text: value });
-                          })
-                        }
-                      />
+                      >
+                        + Text
+                      </EditorButton>
+                      <EditorButton
+                        onClick={() => {
+                          const result = commit(
+                            addTextBlock(slidesRef.current ?? deck, slide.id, "heading2")
+                          );
+                          const count =
+                            result?.slides.find((item) => item.id === slide.id)?.blocks.length ?? 0;
+                          if (count) revealBlock(slide.id, count - 1);
+                        }}
+                      >
+                        + Heading 2
+                      </EditorButton>
+                      <EditorButton
+                        onClick={() => {
+                          const result = commit(
+                            addTextBlock(slidesRef.current ?? deck, slide.id, "heading3")
+                          );
+                          const count =
+                            result?.slides.find((item) => item.id === slide.id)?.blocks.length ?? 0;
+                          if (count) revealBlock(slide.id, count - 1);
+                        }}
+                      >
+                        + Heading 3
+                      </EditorButton>
+                      <EditorButton
+                        onClick={() => {
+                          const result = commit(addListBlock(slidesRef.current ?? deck, slide.id));
+                          const count =
+                            result?.slides.find((item) => item.id === slide.id)?.blocks.length ?? 0;
+                          if (count) revealBlock(slide.id, count - 1);
+                        }}
+                      >
+                        + List
+                      </EditorButton>
+                      <EditorButton
+                        onClick={() => {
+                          const result = commit(addTableBlock(slidesRef.current ?? deck, slide.id));
+                          const count =
+                            result?.slides.find((item) => item.id === slide.id)?.blocks.length ?? 0;
+                          if (count) revealBlock(slide.id, count - 1);
+                        }}
+                      >
+                        + Table
+                      </EditorButton>
                     </div>
-                  );
-                })}
+                  ) : null}
+
+                  {/* Dedicated Closing Reveal slot at the bottom of the slide (Decision #2) */}
+                  <div className="mt-4">
+                    {closingOpen ? (
+                      <div className="rounded-lg border border-[var(--csc-row-divider)] p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <p className="text-xs font-medium text-white">Closing reveal</p>
+                            <p className="text-[11px] text-white/50">
+                              Revealed at the bottom of the slide on one final click before advancing.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              patchSlide(slide.id, (current) => ({ ...current, bottom: undefined }));
+                              setClosingOpenBySlide((current) => ({
+                                ...current,
+                                [slide.id]: false,
+                              }));
+                            }}
+                            className="text-xs text-white/55 hover:text-white"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                        <textarea
+                          rows={2}
+                          value={slide.bottom ?? ""}
+                          aria-label={`Closing reveal for ${unitNoun.toLowerCase()} ${index + 1}`}
+                          placeholder="Write the closing punchline revealed on the final click…"
+                          onChange={(event) => {
+                            const value = event.target.value;
+                            patchSlide(slide.id, (current) => ({
+                              ...current,
+                              bottom: value ? value : undefined,
+                            }));
+                          }}
+                          className="mt-2 w-full resize-y bg-transparent text-sm leading-snug text-white placeholder:text-white/30 focus:outline-none"
+                        />
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setClosingOpenBySlide((current) => ({
+                            ...current,
+                            [slide.id]: true,
+                          }))
+                        }
+                        className="text-xs text-white/55 hover:text-[var(--csc-accent)]"
+                      >
+                        + Add closing reveal
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Single-slide bottom Prev / Next navigation (#1) */}
+                  {viewMode === "single" ? (
+                    <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--csc-row-divider)] pt-4">
+                      {index > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => selectSlide(deck[index - 1]!.id)}
+                          className="csc-link max-w-[45%] truncate text-xs font-medium"
+                        >
+                          ← {index}. {slideLabel(deck[index - 1]!)}
+                        </button>
+                      ) : (
+                        <span className="text-xs text-white/35">First {unitNoun.toLowerCase()}</span>
+                      )}
+
+                      {index < deck.length - 1 ? (
+                        <button
+                          type="button"
+                          onClick={() => selectSlide(deck[index + 1]!.id)}
+                          className="csc-link max-w-[45%] truncate text-xs font-medium"
+                        >
+                          {index + 2}. {slideLabel(deck[index + 1]!)} →
+                        </button>
+                      ) : structureOpen ? (
+                        <EditorButton onClick={() => addSlide(slide.id)}>+ Add next slide</EditorButton>
+                      ) : (
+                        <span className="text-xs text-white/35">Last {unitNoun.toLowerCase()}</span>
+                      )}
+                    </div>
+                  ) : null}
+                </section>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Pitch settings slide-over drawer (#8, #18) */}
+        {settingsOpen ? (
+          <div className="fixed inset-0 z-50 flex justify-end">
+            <div
+              aria-hidden="true"
+              className="fixed inset-0 bg-black/75"
+              onClick={() => setSettingsOpen(false)}
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Pitch settings"
+              className="relative z-10 h-full w-full max-w-xl overflow-y-auto border-l border-[var(--csc-row-divider)] bg-[var(--csc-shell-bg)] p-6 text-white shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-4 border-b border-[var(--csc-row-divider)] pb-4">
+                <div>
+                  <p className="csc-eyebrow">Pitch settings</p>
+                  <h2 className="mt-1 text-xl font-semibold text-white">{displayTitle}</h2>
+                  <p className="mt-1 text-xs text-white/55">
+                    Deck-wide identity, organization link, co-branding, and brief.
+                  </p>
+                </div>
+                <RoundButton label="Close pitch settings" onClick={() => setSettingsOpen(false)}>
+                  ×
+                </RoundButton>
               </div>
 
-              {index < deck.length - 1 ? (
-                <button type="button" onClick={() => jump(deck[index + 1].id)} className="csc-link mt-3 text-sm">
-                  Next: {slideLabel(deck[index + 1])}
-                </button>
-              ) : null}
-            </section>
-          ))}
-        </div>
+              <div className="mt-5 space-y-6">
+                <section className="space-y-4 border-b border-[var(--csc-row-divider)] pb-5">
+                  <p className="text-xs font-semibold text-white">Identity & filing</p>
+
+                  <label className="block">
+                    <span className="text-xs font-medium text-white/60">Internal name</span>
+                    <input
+                      value={name}
+                      aria-label="Internal name"
+                      onChange={(event) => setName(event.target.value)}
+                      className="mt-1 w-full rounded-md border border-white/15 bg-black px-3 py-2 text-sm text-white focus:border-[var(--csc-accent)] focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="block">
+                    <span className="text-xs font-medium text-white/60">Public address</span>
+                    <input
+                      value={href}
+                      aria-label="Address"
+                      spellCheck={false}
+                      onChange={(event) => setHref(event.target.value)}
+                      onBlur={() => void saveAddress(href)}
+                      className="mt-1 w-full rounded-md border border-white/15 bg-black px-3 py-2 font-mono text-sm text-white focus:border-[var(--csc-accent)] focus:outline-none"
+                    />
+                  </label>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <FilingMenu
+                      label="Work"
+                      value={workstream}
+                      options={PITCH_WORK_OPTIONS}
+                      onChange={(next) => {
+                        setWorkstream(next);
+                        if (next === savedWorkstream.current) return;
+                        void fetch(`/api/pitches/${id}`, {
+                          method: "PATCH",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ workstream: next }),
+                        }).then(async (res) => {
+                          const data = await res.json();
+                          if (!res.ok) {
+                            showToast(data.error ?? "Could not save workstream");
+                            return;
+                          }
+                          savedWorkstream.current = data.pitch?.workstream ?? "";
+                          setWorkstream(savedWorkstream.current);
+                          showToast("Work updated");
+                        });
+                      }}
+                    />
+                    <FilingMenu
+                      label="Category"
+                      value={category}
+                      options={PITCH_CATEGORY_OPTIONS}
+                      onChange={(next) => {
+                        setCategory(next);
+                        if (next === savedCategory.current) return;
+                        void fetch(`/api/pitches/${id}`, {
+                          method: "PATCH",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ category: next }),
+                        }).then(async (res) => {
+                          const data = await res.json();
+                          if (!res.ok) {
+                            showToast(data.error ?? "Could not save category");
+                            return;
+                          }
+                          savedCategory.current = data.pitch?.category ?? "";
+                          setCategory(savedCategory.current);
+                          showToast("Category updated");
+                        });
+                      }}
+                    />
+                  </div>
+                </section>
+
+                <PitchOrgField
+                  pitchId={pitch.id}
+                  organizationId={organizationId}
+                  organizationName={organizationName}
+                  onAssigned={(next) => {
+                    setOrganizationId(next.organizationId);
+                    setOrganizationName(next.organizationName);
+                  }}
+                />
+
+                {structureOpen ? (
+                  <PitchLogosSection
+                    logos={logos}
+                    selectedId={logo}
+                    disabled={saving}
+                    onLogosChange={setLogos}
+                    onSelect={(nextLogo) => {
+                      setLogo(nextLogo);
+                      if (nextLogo === savedLogo.current) return;
+                      void fetch(`/api/pitches/${id}`, {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ logo: nextLogo }),
+                      }).then(async (res) => {
+                        const data = await res.json();
+                        if (!res.ok) {
+                          showToast(data.error ?? "Could not save logo");
+                          setLogo(savedLogo.current);
+                          return;
+                        }
+                        savedLogo.current = data.pitch?.logo ?? nextLogo;
+                        setLogo(savedLogo.current);
+                        showToast("Logo saved");
+                      });
+                    }}
+                  />
+                ) : null}
+
+                <section className="space-y-2 pb-4">
+                  <label className="block">
+                    <span className="text-xs font-medium text-white/60">Creative brief & prompt</span>
+                    <textarea
+                      value={prompt}
+                      rows={4}
+                      aria-label="Prompt"
+                      onChange={(event) => setPrompt(event.target.value)}
+                      className="mt-1.5 w-full resize-y rounded-md border border-white/15 bg-black px-3 py-2 text-sm leading-relaxed text-white focus:border-[var(--csc-accent)] focus:outline-none"
+                    />
+                  </label>
+                </section>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Destructive action confirmation modal (#14) */}
+        {confirmDialog ? (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+              aria-hidden="true"
+              className="fixed inset-0 bg-black/80"
+              onClick={() => setConfirmDialog(null)}
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="pitch-confirm-heading"
+              className="relative z-10 w-full max-w-md rounded-xl border border-[var(--csc-row-divider)] bg-[var(--csc-shell-bg)] p-5 text-white shadow-2xl"
+            >
+              {confirmDialog.kind === "reset" ? (
+                <>
+                  <h2 id="pitch-confirm-heading" className="text-base font-semibold text-white">
+                    {resetInfo.heading}
+                  </h2>
+                  <p className="mt-2 text-sm leading-relaxed text-white/70">{resetInfo.detail}</p>
+                  <div className="mt-5 flex justify-end gap-2">
+                    <EditorButton onClick={() => setConfirmDialog(null)}>Cancel</EditorButton>
+                    <EditorButton
+                      variant="danger"
+                      disabled={saving}
+                      onClick={() => void confirmResetDeck()}
+                    >
+                      {resetInfo.confirmLabel}
+                    </EditorButton>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <h2 id="pitch-confirm-heading" className="text-base font-semibold text-white">
+                    Delete {unitNoun.toLowerCase()} {confirmDialog.index + 1}, &ldquo;
+                    {slideLabel(confirmDialog.slide)}&rdquo;?
+                  </h2>
+                  <p className="mt-2 text-sm leading-relaxed text-white/70">
+                    This removes the {unitNoun.toLowerCase()} and its content blocks from this pitch. You can undo right after deleting.
+                  </p>
+                  <div className="mt-5 flex justify-end gap-2">
+                    <EditorButton onClick={() => setConfirmDialog(null)}>Cancel</EditorButton>
+                    <EditorButton
+                      variant="danger"
+                      onClick={() => confirmDeleteSlide(confirmDialog.slide, confirmDialog.index)}
+                    >
+                      Delete {unitNoun.toLowerCase()}
+                    </EditorButton>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        ) : null}
       </div>
-    </div>
+    </SettingsSubpage>
+  );
+}
+
+function LockIcon() {
+  return (
+    <span role="img" title="Password protected" aria-label="Password protected" className="text-white/60">
+      <svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+        <rect x="2.75" y="6" width="8.5" height="6.25" rx="1.25" stroke="currentColor" strokeWidth="1.2" />
+        <path d="M4.5 6V4.4a2.5 2.5 0 0 1 5 0V6" stroke="currentColor" strokeWidth="1.2" />
+      </svg>
+    </span>
   );
 }
 
@@ -1863,13 +2862,13 @@ function FilingMenu({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="block min-w-[12rem] flex-1">
-      <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--csc-accent)]">{label}</span>
+    <label className="block">
+      <span className="text-xs font-medium text-white/60">{label}</span>
       <select
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-1 w-full bg-transparent text-sm text-white focus:outline-none"
+        className="mt-1 w-full rounded-md border border-white/15 bg-black px-3 py-2 text-sm text-white focus:border-[var(--csc-accent)] focus:outline-none"
       >
         <option value="">None</option>
         {options.map((option) => (
