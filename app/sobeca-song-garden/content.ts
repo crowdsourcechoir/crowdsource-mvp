@@ -1,4 +1,19 @@
-type PitchText = { text: string; bold?: boolean };
+export type InlineMediaSide = "left" | "right";
+
+export type ListItemMedia = {
+  src: string;
+  alt?: string;
+  side?: InlineMediaSide;
+};
+
+type PitchText = {
+  text: string;
+  bold?: boolean;
+  /** Optional supporting photo displayed in line beside this text block. */
+  image?: string;
+  imageAlt?: string;
+  imageSide?: InlineMediaSide;
+};
 
 export type CopyBlock =
   | ({ type: "kicker" } & PitchText)
@@ -10,7 +25,7 @@ export type CopyBlock =
   | ({ type: "line" } & PitchText)
   | { type: "image"; src: string; alt: string }
   | { type: "table"; headers: string[]; rows: string[][] }
-  | { type: "list"; items: string[] };
+  | { type: "list"; items: string[]; itemMedia?: Array<ListItemMedia | null> };
 
 export type PitchSlide = {
   id: string;

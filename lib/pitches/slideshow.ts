@@ -14,12 +14,12 @@ export function punchCopy(_blocks: CopyBlock[], bottom?: string): { index: numbe
   return { index: -1, before: "", text };
 }
 
-/** The closing Line, pinned to the bottom. Stepped slides keep every Line in order. */
+/** The closing Line, pinned to the bottom. Stepped slides and inline-illustrated Lines stay in order. */
 export function pinnedLine(slide: { reveal?: string; blocks: CopyBlock[] }): { index: number; text: string } | null {
   if (slide.reveal === "steps") return null;
   const index = slide.blocks.length - 1;
   const block = slide.blocks[index];
-  if (block?.type === "line" && block.text.trim()) return { index, text: block.text.trim() };
+  if (block?.type === "line" && !block.image && block.text.trim()) return { index, text: block.text.trim() };
   return null;
 }
 

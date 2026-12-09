@@ -40,6 +40,7 @@ assert.equal(columnSplitIndex([40, 10, 10, 10], ["heading2", "paragraph", "headi
 assert.equal(columnSplitIndex([10, 10, 10, 50], ["paragraph", "paragraph", "heading2", "paragraph"]), 2);
 assert.equal(columnSplitIndex([10, 10], ["heading2", "paragraph"]), 2);
 assert.equal(columnSplitIndex([10, 40], ["paragraph", "table"]), 2);
+assert.equal(columnSplitIndex([30, 30, 30], ["inline-image", "inline-image", "inline-image"]), 3);
 assert.equal(columnSplitIndex([10], ["paragraph"]), 1);
 
 console.log("even fit scale ok");

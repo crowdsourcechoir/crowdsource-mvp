@@ -58,7 +58,7 @@ export function displayFitScale(
  */
 export function columnSplitIndex(heights: number[], types: string[]): number {
   if (heights.length < 2 || heights.length !== types.length) return heights.length;
-  if (types.some((type) => type === "table" || type === "image")) return heights.length;
+  if (types.some((type) => type === "table" || type === "image" || type === "inline-image")) return heights.length;
   const total = heights.reduce((sum, height) => sum + Math.max(0, height), 0);
   if (total <= 0) return heights.length;
   const target = total / 2;

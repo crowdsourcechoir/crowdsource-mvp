@@ -35,6 +35,15 @@ assert.equal(
   null,
 );
 assert.equal(pinnedLine({ reveal: "steps", blocks: withLine }), null);
+assert.equal(
+  pinnedLine({
+    blocks: [
+      { type: "heading", text: "Story" },
+      { type: "line", text: "Fans submit their chants.", image: "/pitch/library/chant-garden-phone-selfie.jpg" },
+    ],
+  }),
+  null,
+);
 
 const sentence: CopyBlock[] = [
   { type: "heading2", text: "Live facilitation" },

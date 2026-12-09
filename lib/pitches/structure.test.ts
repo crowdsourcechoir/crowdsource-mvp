@@ -107,6 +107,31 @@ const list = longer.slides[0]?.blocks[listIndex];
 assert.equal(list?.type === "list" ? list.items.length : 0, 2);
 assert.equal("error" in removeListItem(listed.slides, "title", listIndex, 0), true);
 
+const mediaSlides = [
+  {
+    id: "story",
+    ...photo,
+    blocks: [
+      {
+        type: "list" as const,
+        items: ["Drop me", "Fans submit their chants"],
+        itemMedia: [
+          null,
+          { src: "/pitch/library/chant-garden-phone-selfie.jpg", alt: "Phone selfie" },
+        ],
+      },
+    ],
+  },
+];
+const trimmedMediaList = removeListItem(mediaSlides, "story", 0, 0);
+if ("error" in trimmedMediaList) throw new Error(trimmedMediaList.error);
+const keptMediaBlock = trimmedMediaList.slides[0]?.blocks[0];
+assert.equal(keptMediaBlock?.type === "list" ? keptMediaBlock.items[0] : "", "Fans submit their chants");
+assert.equal(
+  keptMediaBlock?.type === "list" ? keptMediaBlock.itemMedia?.[0]?.src : "",
+  "/pitch/library/chant-garden-phone-selfie.jpg"
+);
+
 const tabled = addTableBlock(start, "title");
 if ("error" in tabled) throw new Error(tabled.error);
 const tableIndex = tabled.slides[0]!.blocks.length - 1;

@@ -791,4 +791,54 @@ assert.ok(!("error" in customLogoDeck));
 if ("error" in customLogoDeck) throw new Error("apply custom logo failed");
 assert.equal(findLoadedPitch(customLogoDeck.state, INITIAL_MEETING_ID, sobeca)?.logoAsset.src, "https://cdn.example/ballard-chant.png");
 
+// Inline supporting images on text blocks and bullet list items are preserved, sanitized, and cloned.
+const inlineSlides = acceptSlides([
+  {
+    id: "story",
+    image: "/fan-chant/arena.jpg",
+    imageAlt: "Packed arena",
+    blocks: [
+      {
+        type: "heading3",
+        text: "Fans submit their chants",
+        image: "/pitch/library/chant-garden-phone-selfie.jpg",
+        imageAlt: "Phone screen with Chant Garden selfie video",
+      },
+      {
+        type: "heading2",
+        text: "Composing the chant",
+        image: "/pitch/library/composing-the-chant.jpg",
+        imageAlt: "Chant Garden studio",
+        imageSide: "right",
+      },
+      {
+        type: "paragraph",
+        text: "Unsafe inline URL gets stripped",
+        image: "javascript:alert(1)",
+      },
+      {
+        type: "list",
+        items: ["Fans submit their chants", "We compose the chant", "The undeniable moment"],
+        itemMedia: [
+          { src: "/pitch/library/chant-garden-phone-selfie.jpg", alt: "Selfie chant" },
+          null,
+          { src: "/pitch/library/fan-chant-in-game-moment.jpg", alt: "In-game moment", side: "right" },
+        ],
+      },
+    ],
+  },
+]);
+assert.ok(inlineSlides);
+const inlineHeading3 = inlineSlides?.[0]?.blocks[0];
+assert.equal(inlineHeading3 && "image" in inlineHeading3 ? inlineHeading3.image : "", "/pitch/library/chant-garden-phone-selfie.jpg");
+assert.equal(inlineHeading3 && "imageSide" in inlineHeading3 ? inlineHeading3.imageSide : undefined, undefined);
+const inlineHeading2 = inlineSlides?.[0]?.blocks[1];
+assert.equal(inlineHeading2 && "imageSide" in inlineHeading2 ? inlineHeading2.imageSide : undefined, "right");
+const unsafeInline = inlineSlides?.[0]?.blocks[2];
+assert.equal(unsafeInline && "image" in unsafeInline ? unsafeInline.image : undefined, undefined);
+const inlineList = inlineSlides?.[0]?.blocks[3];
+assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[0]?.src : "", "/pitch/library/chant-garden-phone-selfie.jpg");
+assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[1] : "bad", null);
+assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[2]?.side : undefined, "right");
+
 console.log("pitch model tests ok");

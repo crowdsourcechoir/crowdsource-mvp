@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import type { CopyBlock, PitchSlide } from "@/app/sobeca-song-garden/content";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import type { CopyBlock, ListItemMedia, PitchSlide } from "@/app/sobeca-song-garden/content";
+import { InlineMediaRow, InlinePitchImage } from "@/components/pitch/InlinePitchImage";
 import { PitchText } from "@/components/pitch/PitchText";
 import { SlideBackground } from "@/components/pitch/SlideBackground";
 import { pitchFollowMargin } from "@/lib/pitches/block-space";
@@ -81,6 +82,17 @@ function weight(block: { bold?: boolean }): string {
   return block.bold ? " font-bold" : "";
 }
 
+function blockOuterFollow(
+  block: CopyBlock,
+  previous: CopyBlock["type"] | undefined,
+  footer: boolean,
+  grouped: boolean,
+): string {
+  if (block.type === "kicker") return "mt-6";
+  if (block.type === "line") return "mt-6 sm:mt-8";
+  return pitchFollowMargin(block.type, previous, footer, grouped);
+}
+
 function Block({
   block,
   display,
@@ -88,6 +100,7 @@ function Block({
   previous,
   indented = false,
   grouped = false,
+  noFollow = false,
 }: {
   block: CopyBlock;
   display: string;
@@ -97,8 +110,31 @@ function Block({
   indented?: boolean;
   /** Keep this paragraph with the header, including when a lime bar supplies the offset. */
   grouped?: boolean;
+  /** Omit top margin when an outer inline-media row already supplies spacing. */
+  noFollow?: boolean;
 }) {
-  const follow = pitchFollowMargin(block.type, previous, footer, grouped);
+  const outerFollow = noFollow ? "" : blockOuterFollow(block, previous, footer, grouped);
+  if ("image" in block && block.image) {
+    return (
+      <InlineMediaRow
+        src={block.image}
+        alt={block.imageAlt ?? ""}
+        side={block.imageSide}
+        follow={outerFollow}
+      >
+        <Block
+          block={{ ...block, image: undefined, imageAlt: undefined, imageSide: undefined }}
+          display={display}
+          footer={footer}
+          previous={previous}
+          indented={indented}
+          grouped={grouped}
+          noFollow
+        />
+      </InlineMediaRow>
+    );
+  }
+  const follow = noFollow ? "" : pitchFollowMargin(block.type, previous, footer, grouped);
   if (block.type === "title") {
     return (
       <h1 className={`${display} max-w-5xl break-words text-5xl uppercase leading-[0.84] tracking-wide [overflow-wrap:anywhere] sm:text-8xl lg:text-9xl${weight(block)}`}>
@@ -125,7 +161,7 @@ function Block({
   }
   if (block.type === "heading3") {
     return (
-      <h4 className={`${follow} flex max-w-5xl items-start gap-3 pl-1 text-2xl leading-snug tracking-wide sm:gap-4 sm:pl-12 sm:text-4xl lg:text-5xl${weight(block)}`}>
+      <h4 className={`${follow} flex max-w-5xl items-start gap-3 ${noFollow ? "pl-1" : "pl-1 sm:pl-12"} text-2xl leading-snug tracking-wide sm:gap-4 sm:text-4xl lg:text-5xl${weight(block)}`}>
         <span aria-hidden="true" className="mt-[0.45em] h-[0.28em] w-[0.28em] shrink-0 rounded-full bg-[#CFFF81]" />
         <span className="min-w-0 break-words [overflow-wrap:anywhere]">
           <PitchText text={block.text} />
@@ -135,14 +171,14 @@ function Block({
   }
   if (block.type === "kicker") {
     return (
-      <p className={`mt-6 text-xs font-semibold uppercase tracking-[0.28em] text-[#CFFF81] sm:text-sm${weight(block)}`}>
+      <p className={`${noFollow ? "" : "mt-6 "}text-xs font-semibold uppercase tracking-[0.28em] text-[#CFFF81] sm:text-sm${weight(block)}`}>
         <PitchText text={block.text} />
       </p>
     );
   }
   if (block.type === "line") {
     return (
-      <p className={`${display} mt-6 max-w-4xl break-words text-2xl uppercase leading-[0.92] text-[#CFFF81] sm:mt-8 sm:text-5xl${weight(block)}`}>
+      <p className={`${display} ${noFollow ? "" : "mt-6 sm:mt-8 "}max-w-4xl break-words text-2xl uppercase leading-[0.92] text-[#CFFF81] sm:text-5xl${weight(block)}`}>
         <PitchText text={block.text} />
       </p>
     );
@@ -169,13 +205,52 @@ function Block({
     return <img src={block.src} alt={block.alt} className="mt-8 w-full max-w-4xl" />;
   }
   if (block.type === "list") {
+    const hasMedia = Boolean(block.itemMedia?.some((media) => Boolean(media?.src)));
     return (
-      <ul className="mt-5 max-w-none space-y-2 text-[15px] leading-relaxed sm:mt-6 sm:max-w-3xl sm:text-lg">
-        {block.items.map((item, index) => (
-          <li key={`${index}-${item}`} className="border-l-2 border-[#CFFF81] pl-4 [overflow-wrap:anywhere]">
-            {item}
-          </li>
-        ))}
+      <ul
+        className={`mt-5 max-w-none ${
+          hasMedia
+            ? "space-y-4 sm:max-w-5xl sm:space-y-5 sm:text-xl lg:text-2xl leading-snug"
+            : "space-y-2 sm:max-w-3xl sm:text-lg leading-relaxed"
+        } text-[15px] sm:mt-6`}
+      >
+        {block.items.map((item, index) => {
+          const media = block.itemMedia?.[index];
+          if (!media?.src) {
+            return (
+              <li key={`${index}-${item}`} className="border-l-2 border-[#CFFF81] pl-4 [overflow-wrap:anywhere]">
+                <PitchText text={item} />
+              </li>
+            );
+          }
+          const copy = (
+            <span className="min-w-0 border-l-2 border-[#CFFF81] pl-4 font-medium [text-shadow:0_2px_14px_rgba(0,0,0,0.85),0_1px_3px_rgba(0,0,0,0.9)] [overflow-wrap:anywhere]">
+              <PitchText text={item} />
+            </span>
+          );
+          return (
+            <li
+              key={`${index}-${item}`}
+              className={
+                media.side === "right"
+                  ? "grid max-w-5xl grid-cols-[minmax(0,1fr)_auto] items-center gap-4 sm:gap-7"
+                  : "flex max-w-5xl items-center gap-4 sm:gap-7"
+              }
+            >
+              {media.side === "right" ? (
+                <>
+                  {copy}
+                  <InlinePitchImage src={media.src} alt={media.alt ?? ""} />
+                </>
+              ) : (
+                <>
+                  <InlinePitchImage src={media.src} alt={media.alt ?? ""} />
+                  {copy}
+                </>
+              )}
+            </li>
+          );
+        })}
       </ul>
     );
   }
@@ -232,10 +307,17 @@ function FitCopy({
   const [columns, setColumns] = useState<number | null>(null);
   const slideKey = `${slide.id}:${slide.blocks
     .map((block) => {
-      if ("text" in block) return `${block.type}${block.text.length}`;
-      if (block.type === "list") return `list${block.items.join("").length}`;
+      if ("text" in block) {
+        return `${block.type}${block.text.length}:${block.image ?? ""}:${block.imageSide ?? ""}`;
+      }
+      if (block.type === "list") {
+        const mediaKey = (block.itemMedia ?? [])
+          .map((media) => (media ? `${media.src}@${media.side ?? "l"}` : ""))
+          .join(",");
+        return `list${block.items.join("").length}:${mediaKey}`;
+      }
       if (block.type === "table") return `table${block.rows.length}`;
-      return block.type;
+      return `img:${block.src}`;
     })
     .join(".")}`;
 
@@ -309,8 +391,18 @@ function FitCopy({
 function steppedBlock(block: CopyBlock, blockIndex: number, visible: Set<string> | null): CopyBlock | null {
   if (!visible) return block;
   if (block.type === "list") {
-    const items = block.items.filter((item, itemIndex) => item.trim() && visible.has(`${blockIndex}:i${itemIndex}`));
-    return items.length ? { ...block, items } : null;
+    const keptItems: string[] = [];
+    const keptMedia: Array<ListItemMedia | null> = [];
+    block.items.forEach((item, itemIndex) => {
+      if (item.trim() && visible.has(`${blockIndex}:i${itemIndex}`)) {
+        keptItems.push(item);
+        keptMedia.push(block.itemMedia?.[itemIndex] ?? null);
+      }
+    });
+    if (!keptItems.length) return null;
+    return keptMedia.some((media) => Boolean(media?.src))
+      ? { type: "list", items: keptItems, itemMedia: keptMedia }
+      : { type: "list", items: keptItems };
   }
   if (block.type === "table") {
     const rows = block.rows.filter((_, rowIndex) => visible.has(`${blockIndex}:r${rowIndex}`));
@@ -360,6 +452,12 @@ function SlideCopy({
   const title = flow.slice(0, opening);
   const body = flow.slice(opening);
 
+  function hasInlineMedia(block: CopyBlock): boolean {
+    if ("image" in block && Boolean(block.image)) return true;
+    if (block.type === "list" && block.itemMedia?.some((media) => Boolean(media?.src))) return true;
+    return false;
+  }
+
   function renderBlock(blockIndex: number, previous: CopyBlock["type"] | undefined, bodyIndex: number | null) {
     const shown = steppedBlock(slide.blocks[blockIndex], blockIndex, visible);
     if (!shown) return null;
@@ -369,7 +467,7 @@ function SlideCopy({
         className={measure ? undefined : "slide-line"}
         style={measure ? undefined : { animationDelay: `${140 + blockIndex * 90}ms` }}
         data-copy-block={bodyIndex === null ? undefined : ""}
-        data-copy-type={bodyIndex === null ? undefined : shown.type}
+        data-copy-type={bodyIndex === null ? undefined : hasInlineMedia(shown) ? "inline-image" : shown.type}
       >
         <Block
           block={shown}
@@ -383,9 +481,88 @@ function SlideCopy({
   }
 
   function renderRun(indexes: number[], firstPrevious: CopyBlock["type"] | undefined, measured: boolean) {
-    return indexes.map((blockIndex, index) =>
-      renderBlock(blockIndex, index === 0 ? firstPrevious : slide.blocks[indexes[index - 1]]?.type, measured ? index : null)
-    );
+    const out: ReactNode[] = [];
+    let cursor = 0;
+    while (cursor < indexes.length) {
+      const blockIndex = indexes[cursor]!;
+      const raw = slide.blocks[blockIndex];
+      const previous = cursor === 0 ? firstPrevious : slide.blocks[indexes[cursor - 1]!]?.type;
+      // Group a Heading 2 / Heading 3 that carries an inline supporting image with its indented paragraphs.
+      if (raw && (raw.type === "heading2" || raw.type === "heading3") && raw.image) {
+        const childIndexes: number[] = [];
+        let scan = cursor + 1;
+        while (scan < indexes.length) {
+          const nextBlockIndex = indexes[scan]!;
+          const nextRaw = slide.blocks[nextBlockIndex];
+          if (
+            nextRaw?.type === "paragraph" &&
+            !nextRaw.image &&
+            paragraphDrawsIndent(slide.blocks, nextBlockIndex)
+          ) {
+            childIndexes.push(nextBlockIndex);
+            scan += 1;
+          } else {
+            break;
+          }
+        }
+        if (childIndexes.length > 0) {
+          const shownHeading = steppedBlock(raw, blockIndex, visible);
+          const shownChildren = childIndexes
+            .map((childIdx, offset): { childIdx: number; shown: CopyBlock | null; prevType: CopyBlock["type"] | undefined } => ({
+              childIdx,
+              shown: steppedBlock(slide.blocks[childIdx]!, childIdx, visible),
+              prevType: offset === 0 ? raw.type : slide.blocks[childIndexes[offset - 1]!]?.type,
+            }))
+            .filter((entry): entry is { childIdx: number; shown: CopyBlock; prevType: CopyBlock["type"] | undefined } => entry.shown !== null);
+          if (shownHeading && "text" in shownHeading) {
+            const groupFollow = pitchFollowMargin(raw.type, previous, false, false);
+            out.push(
+              <div
+                key={`${slide.id}-${blockIndex}-group`}
+                className={measure ? undefined : "slide-line"}
+                style={measure ? undefined : { animationDelay: `${140 + blockIndex * 90}ms` }}
+                data-copy-block={measured ? "" : undefined}
+                data-copy-type={measured ? "inline-image" : undefined}
+              >
+                <InlineMediaRow
+                  src={raw.image}
+                  alt={raw.imageAlt ?? ""}
+                  side={raw.imageSide}
+                  follow={groupFollow}
+                >
+                  <Block
+                    block={{ ...shownHeading, image: undefined, imageAlt: undefined, imageSide: undefined }}
+                    display={display}
+                    previous={previous}
+                    noFollow
+                  />
+                  {shownChildren.map(({ childIdx, shown, prevType }) => (
+                    <div
+                      key={`${slide.id}-${childIdx}`}
+                      className={measure ? undefined : "slide-line"}
+                      style={measure ? undefined : { animationDelay: `${140 + childIdx * 90}ms` }}
+                    >
+                      <Block
+                        block={shown}
+                        display={display}
+                        previous={prevType}
+                        indented={paragraphDrawsIndent(slide.blocks, childIdx)}
+                        grouped={shown.type === "paragraph" && paragraphIndentChoice(slide.blocks, childIdx)}
+                      />
+                    </div>
+                  ))}
+                </InlineMediaRow>
+              </div>
+            );
+          }
+          cursor = scan;
+          continue;
+        }
+      }
+      out.push(renderBlock(blockIndex, previous, measured ? cursor : null));
+      cursor += 1;
+    }
+    return out;
   }
 
   const titlePrevious = undefined;

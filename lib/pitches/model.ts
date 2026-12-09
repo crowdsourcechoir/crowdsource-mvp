@@ -1,4 +1,4 @@
-import type { CopyBlock, PitchSlide } from "@/app/sobeca-song-garden/content";
+import type { CopyBlock, InlineMediaSide, ListItemMedia, PitchSlide } from "@/app/sobeca-song-garden/content";
 import { CONFERENCE_BELLEVUE_NAME, CONFERENCE_BELLEVUE_PROMPT, conferenceBellevueSlides } from "@/lib/pitches/conference-bellevue";
 import { GATHER_PITCH_NAME, GATHER_PITCH_PROMPT, gatherSlides } from "@/lib/pitches/gather";
 import { INITIAL_MEETING_NAME, INITIAL_MEETING_PROMPT, initialMeetingSlides } from "@/lib/pitches/initial-meeting";
@@ -272,11 +272,29 @@ function washFrom(value: unknown, fallback?: number): number | undefined {
   return Math.round(value * 100) / 100;
 }
 
+function isValidInlineMediaEntry(entry: unknown): boolean {
+  if (entry === null || entry === undefined) return true;
+  if (typeof entry !== "object") return false;
+  const media = entry as Partial<ListItemMedia>;
+  if (typeof media.src !== "string" || media.src.length > 500) return false;
+  if (media.alt !== undefined && (typeof media.alt !== "string" || media.alt.length > 300)) return false;
+  if (media.side !== undefined && media.side !== "left" && media.side !== "right") return false;
+  return true;
+}
+
 function isBlock(value: unknown): value is CopyBlock {
   if (!value || typeof value !== "object") return false;
   const block = value as CopyBlock;
   if (block.type === "list") {
-    return Array.isArray(block.items) && block.items.every((item) => typeof item === "string" && item.length <= MAX_TEXT);
+    if (!Array.isArray(block.items) || !block.items.every((item) => typeof item === "string" && item.length <= MAX_TEXT)) {
+      return false;
+    }
+    if (block.itemMedia !== undefined) {
+      if (!Array.isArray(block.itemMedia) || block.itemMedia.length > 40 || !block.itemMedia.every(isValidInlineMediaEntry)) {
+        return false;
+      }
+    }
+    return true;
   }
   if (block.type === "table") {
     return (
@@ -291,7 +309,11 @@ function isBlock(value: unknown): value is CopyBlock {
   if (block.type === "image") {
     return typeof block.src === "string" && typeof block.alt === "string" && block.alt.length <= 300;
   }
-  return "text" in block && typeof block.text === "string" && block.text.length <= MAX_TEXT;
+  if (!("text" in block) || typeof block.text !== "string" || block.text.length > MAX_TEXT) return false;
+  if (block.image !== undefined && (typeof block.image !== "string" || block.image.length > 500)) return false;
+  if (block.imageAlt !== undefined && (typeof block.imageAlt !== "string" || block.imageAlt.length > 300)) return false;
+  if (block.imageSide !== undefined && block.imageSide !== "left" && block.imageSide !== "right") return false;
+  return true;
 }
 
 export function isPitchSlide(value: unknown): value is PitchSlide {
@@ -334,13 +356,65 @@ function explicitIndent(block: { indent?: boolean }): { indent: true } | { inden
   return {};
 }
 
+function sanitizeInlineMediaFields(block: {
+  image?: unknown;
+  imageAlt?: unknown;
+  imageSide?: unknown;
+}): { image?: string; imageAlt?: string; imageSide?: InlineMediaSide } {
+  const src = safeImage(block.image, "");
+  if (!src) return {};
+  const alt = clip(block.imageAlt, 300) ?? undefined;
+  const side: InlineMediaSide | undefined = block.imageSide === "right" ? "right" : undefined;
+  return {
+    image: src,
+    ...(alt ? { imageAlt: alt } : {}),
+    ...(side ? { imageSide: side } : {}),
+  };
+}
+
+function sanitizeListItemMedia(
+  raw: unknown,
+  itemCount: number
+): Array<ListItemMedia | null> | undefined {
+  if (!Array.isArray(raw) || itemCount <= 0) return undefined;
+  let anyValid = false;
+  const normalized: Array<ListItemMedia | null> = Array.from({ length: itemCount }, (_, index) => {
+    const entry = raw[index];
+    if (!entry || typeof entry !== "object") return null;
+    const candidate = entry as Partial<ListItemMedia>;
+    const src = safeImage(candidate.src, "");
+    if (!src) return null;
+    anyValid = true;
+    const alt = clip(candidate.alt, 300) ?? undefined;
+    const side: InlineMediaSide | undefined = candidate.side === "right" ? "right" : undefined;
+    return {
+      src,
+      ...(alt ? { alt } : {}),
+      ...(side ? { side } : {}),
+    };
+  });
+  return anyValid ? normalized : undefined;
+}
+
 function copyBlock(block: CopyBlock): CopyBlock {
-  if (block.type === "list") return { ...block, items: block.items.slice() };
+  if (block.type === "list") {
+    const items = block.items.slice();
+    const itemMedia = sanitizeListItemMedia(block.itemMedia, items.length);
+    return itemMedia ? { type: "list", items, itemMedia } : { type: "list", items };
+  }
   if (block.type === "table") {
     return { ...block, headers: block.headers.slice(), rows: block.rows.map((row) => row.slice()) };
   }
+  if (block.type === "image") {
+    return {
+      type: "image",
+      src: safeImage(block.src, SEED_PHOTO),
+      alt: typeof block.alt === "string" ? block.alt.slice(0, 300) : "",
+    };
+  }
   if (!("text" in block)) return block;
   const bold = block.bold === true ? { bold: true as const } : {};
+  const inlineMedia = sanitizeInlineMediaFields(block);
   if (block.type === "paragraph") {
     return {
       type: "paragraph",
@@ -348,12 +422,13 @@ function copyBlock(block: CopyBlock): CopyBlock {
       ...bold,
       ...(block.rule === true ? { rule: true as const } : {}),
       ...explicitIndent(block),
+      ...inlineMedia,
     };
   }
   if (block.type === "heading2" || block.type === "heading3") {
-    return { type: block.type, text: block.text, ...bold, ...explicitIndent(block) };
+    return { type: block.type, text: block.text, ...bold, ...explicitIndent(block), ...inlineMedia };
   }
-  return { type: block.type, text: block.text, ...bold };
+  return { type: block.type, text: block.text, ...bold, ...inlineMedia };
 }
 
 function sanitizeSlides(value: unknown): PitchSlide[] | null {
@@ -403,23 +478,24 @@ function overlayBlock(base: CopyBlock, incoming: unknown): CopyBlock {
       (next.indent === true || next.indent === false)
         ? { indent: next.indent }
         : {};
+    const inlineMedia = sanitizeInlineMediaFields(next);
     return {
       type: next.type,
       text: next.text.slice(0, MAX_TEXT),
       ...(next.bold === true ? { bold: true as const } : {}),
       ...(next.type === "paragraph" && next.rule === true ? { rule: true as const } : {}),
       ...indent,
+      ...inlineMedia,
     } as CopyBlock;
   }
   if (next.type !== base.type) return base;
 
   if (base.type === "list" && next.type === "list" && Array.isArray(next.items) && next.items.length === base.items.length) {
-    return {
-      ...base,
-      items: base.items.map((item, index) =>
-        typeof next.items[index] === "string" ? next.items[index].slice(0, MAX_TEXT) : item
-      ),
-    };
+    const items = base.items.map((item, index) =>
+      typeof next.items[index] === "string" ? next.items[index].slice(0, MAX_TEXT) : item
+    );
+    const itemMedia = sanitizeListItemMedia(next.itemMedia ?? base.itemMedia, items.length);
+    return itemMedia ? { type: "list", items, itemMedia } : { type: "list", items };
   }
 
   if (base.type === "table" && next.type === "table" && Array.isArray(next.rows)) {
@@ -514,7 +590,13 @@ function cloneSlides(slides: PitchSlide[]): PitchSlide[] {
     ...slide,
     blocks: slide.blocks.map((block) =>
       block.type === "list"
-        ? { ...block, items: block.items.slice() }
+        ? {
+            type: "list" as const,
+            items: block.items.slice(),
+            ...(block.itemMedia
+              ? { itemMedia: block.itemMedia.map((media) => (media ? { ...media } : null)) }
+              : {}),
+          }
         : block.type === "table"
           ? { ...block, headers: block.headers.slice(), rows: block.rows.map((row) => row.slice()) }
           : { ...block }

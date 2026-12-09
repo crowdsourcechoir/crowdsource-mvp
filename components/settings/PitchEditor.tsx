@@ -2,9 +2,9 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import type { CopyBlock, PitchSlide } from "@/app/sobeca-song-garden/content";
+import type { CopyBlock, InlineMediaSide, ListItemMedia, PitchSlide } from "@/app/sobeca-song-garden/content";
 import { DEFAULT_COPY_COLOR } from "@/lib/sobeca-pitch/copy";
-import { PHOTO_LIBRARY } from "@/lib/pitches/photo-library";
+import { PHOTO_LIBRARY, type LibraryPhoto } from "@/lib/pitches/photo-library";
 import { uploadedLibraryVideos, videoTitleFromFilename, type LibraryVideo } from "@/lib/pitches/video-library";
 import { plainPitchText, toggleBoldMarkup } from "@/lib/pitches/rich-text";
 import { paragraphIndentChoice, sectionIndentDefault } from "@/lib/pitches/section-indent";
@@ -75,6 +75,22 @@ const BLOCK_LABEL: Record<string, string> = {
 };
 
 const TEXT_STYLES = ["title", "heading", "heading2", "heading3", "kicker", "line", "paragraph"] as const;
+
+type PhotoFilterKey = "all" | "story" | "fan-chant" | "event" | "stage";
+
+const PHOTO_FILTERS: ReadonlyArray<{ key: PhotoFilterKey; label: string }> = [
+  { key: "all", label: "All" },
+  { key: "story", label: "Story" },
+  { key: "fan-chant", label: "Fan Chant" },
+  { key: "event", label: "Events" },
+  { key: "stage", label: "Stage" },
+];
+
+function filterLibraryPhotos(filter: PhotoFilterKey): readonly LibraryPhoto[] {
+  if (filter === "all") return PHOTO_LIBRARY;
+  if (filter === "stage") return PHOTO_LIBRARY.filter((photo) => photo.source === "site" || photo.source === "book");
+  return PHOTO_LIBRARY.filter((photo) => photo.source === filter);
+}
 
 function RoundButton({
   label,
@@ -147,6 +163,10 @@ function FitText({
   onToggleIndent,
   nextClick = false,
   onNextClick,
+  inlineMedia = null,
+  onInlineMedia,
+  onUploadInlineMedia,
+  uploadingInline = false,
   tools,
 }: {
   value: string;
@@ -162,16 +182,22 @@ function FitText({
   onToggleIndent?: () => void;
   nextClick?: boolean;
   onNextClick?: () => void;
+  inlineMedia?: ListItemMedia | null;
+  onInlineMedia?: (next: ListItemMedia | null) => void;
+  onUploadInlineMedia?: (file: File) => void;
+  uploadingInline?: boolean;
   tools?: ReactNode;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [photoFilter, setPhotoFilter] = useState<PhotoFilterKey>("all");
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.style.height = "0px";
     el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
+  }, [value, inlineMedia?.src]);
 
   function applyBold() {
     const el = ref.current;
@@ -189,11 +215,41 @@ function FitText({
     onToggleBold?.();
   }
 
+  const hasPhoto = Boolean(inlineMedia?.src);
+  const currentSide: InlineMediaSide = inlineMedia?.side === "right" ? "right" : "left";
+  const filteredPhotos = photoOpen ? filterLibraryPhotos(photoFilter) : PHOTO_LIBRARY;
+
+  const textareaNode = (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      aria-label={label}
+      onChange={(event) => onChange(event.target.value)}
+      className={`min-w-0 flex-1 resize-none bg-transparent leading-snug text-white focus:outline-none ${
+        styleName === "heading3" ? "font-mono text-base" : "text-sm"
+      } ${bold ? "font-bold" : ""} ${indent && styleName === "paragraph" ? "pl-4" : ""}`}
+    />
+  );
+
+  const previewThumb = hasPhoto && inlineMedia ? (
+    <button
+      type="button"
+      onClick={() => setPhotoOpen((open) => !open)}
+      title="Change or remove inline photo"
+      aria-label={`Edit inline photo for ${label}`}
+      className="h-12 w-20 shrink-0 overflow-hidden border border-[var(--csc-accent)] bg-black"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={inlineMedia.src} alt={inlineMedia.alt ?? ""} className="h-full w-full object-cover" />
+    </button>
+  ) : null;
+
   return (
-    <label className="block border-b border-[var(--csc-row-divider)] py-2">
+    <div className="border-b border-[var(--csc-row-divider)] py-2">
       <span className="flex flex-wrap items-center justify-between gap-3">
         <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--csc-accent)]">{label}</span>
-        <span className="flex items-center gap-2">
+        <span className="flex flex-wrap items-center gap-2">
           {onStyle && styleName ? (
             <select
               aria-label={`${label} font style`}
@@ -277,20 +333,158 @@ function FitText({
               Bold
             </button>
           ) : null}
+          {onInlineMedia ? (
+            <button
+              type="button"
+              aria-pressed={hasPhoto || photoOpen}
+              aria-label={`Inline photo for ${label}`}
+              title="Place a supporting photo in line with this text"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setPhotoOpen((open) => !open)}
+              className={`text-[10px] uppercase tracking-[0.16em] ${
+                hasPhoto || photoOpen
+                  ? "border border-[var(--csc-accent)] px-1.5 font-bold text-white"
+                  : "font-semibold text-[var(--csc-accent)]"
+              }`}
+            >
+              Photo
+            </button>
+          ) : null}
           {tools}
         </span>
       </span>
-      <textarea
-        ref={ref}
-        rows={1}
-        value={value}
-        aria-label={label}
-        onChange={(event) => onChange(event.target.value)}
-        className={`mt-1 w-full resize-none bg-transparent leading-snug text-white focus:outline-none ${
-          styleName === "heading3" ? "font-mono text-base" : "text-sm"
-        } ${bold ? "font-bold" : ""} ${indent && styleName === "paragraph" ? "pl-4" : ""}`}
-      />
-    </label>
+
+      <div className="mt-1 flex items-center gap-3">
+        {currentSide === "left" ? previewThumb : null}
+        {textareaNode}
+        {currentSide === "right" ? previewThumb : null}
+      </div>
+
+      {onInlineMedia && photoOpen ? (
+        <div className="mt-2 border-t border-[var(--csc-row-divider)] pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {PHOTO_FILTERS.map((option) => (
+                <button
+                  key={option.key}
+                  type="button"
+                  aria-pressed={photoFilter === option.key}
+                  onClick={() => setPhotoFilter(option.key)}
+                  className={`px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] ${
+                    photoFilter === option.key
+                      ? "border border-[var(--csc-accent)] font-bold text-white"
+                      : "border border-[var(--csc-row-divider)] text-white/70 hover:text-white"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {hasPhoto && inlineMedia ? (
+                <>
+                  <button
+                    type="button"
+                    aria-pressed={currentSide === "left"}
+                    onClick={() =>
+                      onInlineMedia({
+                        src: inlineMedia.src,
+                        alt: inlineMedia.alt,
+                        side: undefined,
+                      })
+                    }
+                    className={`px-1.5 py-0.5 text-[10px] uppercase tracking-[0.16em] ${
+                      currentSide === "left"
+                        ? "border border-[var(--csc-accent)] font-bold text-white"
+                        : "text-[var(--csc-accent)]"
+                    }`}
+                  >
+                    Left
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={currentSide === "right"}
+                    onClick={() =>
+                      onInlineMedia({
+                        src: inlineMedia.src,
+                        alt: inlineMedia.alt,
+                        side: "right",
+                      })
+                    }
+                    className={`px-1.5 py-0.5 text-[10px] uppercase tracking-[0.16em] ${
+                      currentSide === "right"
+                        ? "border border-[var(--csc-accent)] font-bold text-white"
+                        : "text-[var(--csc-accent)]"
+                    }`}
+                  >
+                    Right
+                  </button>
+                </>
+              ) : null}
+              {onUploadInlineMedia ? (
+                <label className="csc-link cursor-pointer text-[11px]">
+                  {uploadingInline ? "Uploading…" : "Upload photo"}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    className="sr-only"
+                    disabled={uploadingInline}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = "";
+                      if (file) onUploadInlineMedia(file);
+                    }}
+                  />
+                </label>
+              ) : null}
+              {hasPhoto ? (
+                <button
+                  type="button"
+                  onClick={() => onInlineMedia(null)}
+                  className="csc-link text-[11px]"
+                >
+                  Remove photo
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setPhotoOpen(false)}
+                className="text-[11px] text-white/60 hover:text-white"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+            {filteredPhotos.map((photo) => {
+              const selected = inlineMedia?.src === photo.src;
+              return (
+                <button
+                  key={photo.id}
+                  type="button"
+                  aria-label={`Inline photo: ${photo.alt}`}
+                  title={photo.alt}
+                  aria-pressed={selected}
+                  className="h-14 w-24 shrink-0 overflow-hidden border-2 bg-black"
+                  style={{ borderColor: selected ? "var(--csc-accent)" : "transparent" }}
+                  onClick={() =>
+                    onInlineMedia({
+                      src: photo.src,
+                      alt: photo.alt,
+                      ...(currentSide === "right" ? { side: "right" } : {}),
+                    })
+                  }
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={photo.src} alt="" className="h-full w-full object-cover" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -304,6 +498,8 @@ export default function PitchEditor({ id }: { id: string }) {
   const [status, setStatus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
+  const [uploadingInlineKey, setUploadingInlineKey] = useState<string | null>(null);
+  const [libraryFilter, setLibraryFilter] = useState<PhotoFilterKey>("all");
   const [pagePassword, setPagePassword] = useState("");
   const [passwordOn, setPasswordOn] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -552,6 +748,44 @@ export default function PitchEditor({ id }: { id: string }) {
       setStatus(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setUploadingId(null);
+    }
+  }
+
+  async function uploadInlinePhoto(
+    slideId: string,
+    targetKey: string,
+    file: File,
+    apply: (url: string, alt: string) => void
+  ) {
+    setUploadingInlineKey(targetKey);
+    setStatus(null);
+    try {
+      const prepared = await fetch(`/api/pitches/${id}/background`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slideId: `${slideId}-inline`,
+          name: file.name,
+          contentType: file.type,
+          size: file.size,
+          kind: "image",
+        }),
+      });
+      const prep = await prepared.json();
+      if (!prepared.ok) throw new Error(prep.error ?? "Could not prepare upload");
+      const put = await fetch(prep.upload.signedUrl, {
+        method: "PUT",
+        headers: { "Content-Type": prep.upload.contentType },
+        body: file,
+      });
+      if (!put.ok) throw new Error("Upload failed");
+      const url = prep.upload.publicUrl as string;
+      const alt = videoTitleFromFilename(file.name) || "Supporting image";
+      apply(url, alt);
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setUploadingInlineKey(null);
     }
   }
 
@@ -1175,7 +1409,26 @@ export default function PitchEditor({ id }: { id: string }) {
                   <span className="font-mono text-xs text-white/70">{slide.photoOverlayColor || SALMON_OVERLAY_COLOR}</span>
                 </label>
               ) : null}
-              <p className="csc-eyebrow mt-3">Library</p>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <p className="csc-eyebrow">Library</p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {PHOTO_FILTERS.map((option) => (
+                    <button
+                      key={option.key}
+                      type="button"
+                      aria-pressed={libraryFilter === option.key}
+                      onClick={() => setLibraryFilter(option.key)}
+                      className={`px-2 py-0.5 text-[10px] uppercase tracking-[0.16em] ${
+                        libraryFilter === option.key
+                          ? "border border-[var(--csc-accent)] font-bold text-white"
+                          : "border border-[var(--csc-row-divider)] text-white/70 hover:text-white"
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               {libraryVideos.length > 0 ? (
                 <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
                   {libraryVideos.map((video) => {
@@ -1215,13 +1468,14 @@ export default function PitchEditor({ id }: { id: string }) {
                 </div>
               ) : null}
               <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
-                {PHOTO_LIBRARY.map((photo) => {
+                {filterLibraryPhotos(libraryFilter).map((photo) => {
                   const selected = slide.image === photo.src;
                   return (
                     <button
                       key={photo.id}
                       type="button"
                       aria-label={`Use ${photo.alt}`}
+                      title={photo.alt}
                       aria-pressed={selected}
                       className="h-16 w-24 shrink-0 overflow-hidden border-2"
                       style={{ borderColor: selected ? "var(--csc-accent)" : "transparent" }}
@@ -1287,41 +1541,75 @@ export default function PitchEditor({ id }: { id: string }) {
                           </span>
                           {order}
                         </span>
-                        {block.items.map((item, itemIndex) => (
-                          <FitText
-                            key={itemIndex}
-                            label={`Item ${itemIndex + 1}`}
-                            value={item}
-                            nextClick={slide.bottom?.trim() === item.trim() && item.trim().length > 0}
-                            onNextClick={() => {
-                              const plain = item.trim();
-                              if (!plain) return;
-                              patchSlide(slide.id, (current) => ({
-                                ...current,
-                                bottom: current.bottom?.trim() === plain ? undefined : plain,
-                              }));
-                            }}
-                            tools={
-                              structureOpen && block.items.length > 1 ? (
-                                <RoundButton
-                                  label={`Delete item ${itemIndex + 1}`}
-                                  onClick={() => commit(removeListItem(slidesRef.current ?? deck, slide.id, blockIndex, itemIndex))}
-                                >
-                                  ×
-                                </RoundButton>
-                              ) : undefined
-                            }
-                            onChange={(value) =>
-                              patchSlide(slide.id, (current) => {
-                                const existing = current.blocks[blockIndex];
-                                if (existing?.type !== "list") return current;
-                                const items = existing.items.slice();
-                                items[itemIndex] = value;
-                                return updateBlock(current, blockIndex, { ...existing, items });
-                              })
-                            }
-                          />
-                        ))}
+                        {block.items.map((item, itemIndex) => {
+                          const itemKey = `${slide.id}-${blockIndex}-item-${itemIndex}`;
+                          const currentItemMedia = block.itemMedia?.[itemIndex] ?? null;
+                          function applyListItemMedia(nextMedia: ListItemMedia | null) {
+                            patchSlide(slide.id, (current) => {
+                              const existing = current.blocks[blockIndex];
+                              if (existing?.type !== "list") return current;
+                              const mediaList = Array.from(
+                                { length: existing.items.length },
+                                (_, idx) => (idx === itemIndex ? nextMedia : existing.itemMedia?.[idx] ?? null)
+                              );
+                              const hasAny = mediaList.some((entry) => Boolean(entry?.src));
+                              return updateBlock(
+                                current,
+                                blockIndex,
+                                hasAny
+                                  ? { type: "list", items: existing.items, itemMedia: mediaList }
+                                  : { type: "list", items: existing.items }
+                              );
+                            });
+                          }
+                          return (
+                            <FitText
+                              key={itemIndex}
+                              label={`Item ${itemIndex + 1}`}
+                              value={item}
+                              nextClick={slide.bottom?.trim() === item.trim() && item.trim().length > 0}
+                              onNextClick={() => {
+                                const plain = item.trim();
+                                if (!plain) return;
+                                patchSlide(slide.id, (current) => ({
+                                  ...current,
+                                  bottom: current.bottom?.trim() === plain ? undefined : plain,
+                                }));
+                              }}
+                              inlineMedia={currentItemMedia}
+                              onInlineMedia={applyListItemMedia}
+                              uploadingInline={uploadingInlineKey === itemKey}
+                              onUploadInlineMedia={(file) =>
+                                void uploadInlinePhoto(slide.id, itemKey, file, (url, alt) =>
+                                  applyListItemMedia({
+                                    src: url,
+                                    alt,
+                                    ...(currentItemMedia?.side === "right" ? { side: "right" } : {}),
+                                  })
+                                )
+                              }
+                              tools={
+                                structureOpen && block.items.length > 1 ? (
+                                  <RoundButton
+                                    label={`Delete item ${itemIndex + 1}`}
+                                    onClick={() => commit(removeListItem(slidesRef.current ?? deck, slide.id, blockIndex, itemIndex))}
+                                  >
+                                    ×
+                                  </RoundButton>
+                                ) : undefined
+                              }
+                              onChange={(value) =>
+                                patchSlide(slide.id, (current) => {
+                                  const existing = current.blocks[blockIndex];
+                                  if (existing?.type !== "list") return current;
+                                  const items = existing.items.slice();
+                                  items[itemIndex] = value;
+                                  return updateBlock(current, blockIndex, { ...existing, items });
+                                })
+                              }
+                            />
+                          );
+                        })}
                         {structureOpen ? (
                           <div className="pt-2">
                             <SettingsButton onClick={() => commit(addListItem(slidesRef.current ?? deck, slide.id, blockIndex))}>
@@ -1409,6 +1697,33 @@ export default function PitchEditor({ id }: { id: string }) {
                       </div>
                     );
                   }
+                  const blockInlineKey = `${slide.id}-${blockIndex}-inline`;
+                  const currentBlockMedia: ListItemMedia | null = block.image
+                    ? {
+                        src: block.image,
+                        alt: block.imageAlt,
+                        ...(block.imageSide === "right" ? { side: "right" } : {}),
+                      }
+                    : null;
+                  function applyBlockMedia(nextMedia: ListItemMedia | null) {
+                    patchSlide(slide.id, (current) => {
+                      const existing = current.blocks[blockIndex];
+                      if (!existing || !("text" in existing)) return current;
+                      if (!nextMedia?.src) {
+                        const cleared = { ...existing };
+                        delete cleared.image;
+                        delete cleared.imageAlt;
+                        delete cleared.imageSide;
+                        return updateBlock(current, blockIndex, cleared);
+                      }
+                      return updateBlock(current, blockIndex, {
+                        ...existing,
+                        image: nextMedia.src,
+                        ...(nextMedia.alt ? { imageAlt: nextMedia.alt } : { imageAlt: undefined }),
+                        ...(nextMedia.side === "right" ? { imageSide: "right" } : { imageSide: undefined }),
+                      });
+                    });
+                  }
                   return (
                     <div key={blockIndex} id={`block-${slide.id}-${blockIndex}`}>
                       <FitText
@@ -1467,6 +1782,18 @@ export default function PitchEditor({ id }: { id: string }) {
                                 })
                             : undefined
                         }
+                        inlineMedia={currentBlockMedia}
+                        onInlineMedia={applyBlockMedia}
+                        uploadingInline={uploadingInlineKey === blockInlineKey}
+                        onUploadInlineMedia={(file) =>
+                          void uploadInlinePhoto(slide.id, blockInlineKey, file, (url, alt) =>
+                            applyBlockMedia({
+                              src: url,
+                              alt,
+                              ...(currentBlockMedia?.side === "right" ? { side: "right" } : {}),
+                            })
+                          )
+                        }
                         tools={order}
                         value={block.text}
                         onToggleBold={() =>
@@ -1492,6 +1819,9 @@ export default function PitchEditor({ id }: { id: string }) {
                                 ? { rule: true }
                                 : {}),
                               ...(keepIndent ? { indent: existing.indent } : {}),
+                              ...(existing.image ? { image: existing.image } : {}),
+                              ...(existing.image && existing.imageAlt ? { imageAlt: existing.imageAlt } : {}),
+                              ...(existing.image && existing.imageSide === "right" ? { imageSide: "right" } : {}),
                             });
                           })
                         }

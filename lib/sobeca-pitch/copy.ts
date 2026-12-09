@@ -33,10 +33,21 @@ function overlayBlock(base: CopyBlock, incoming: unknown): CopyBlock {
   if (next.type !== base.type) return base;
 
   if (base.type === "list" && next.type === "list" && Array.isArray(next.items) && next.items.length === base.items.length) {
-    return {
-      ...base,
-      items: base.items.map((item, index) => (typeof next.items[index] === "string" ? next.items[index] : item)),
-    };
+    const items = base.items.map((item, index) => (typeof next.items[index] === "string" ? next.items[index] : item));
+    const itemMedia = Array.isArray(next.itemMedia)
+      ? items.map((_, index) => {
+          const entry = next.itemMedia?.[index];
+          if (!entry || typeof entry !== "object") return null;
+          const src = safeImage(entry.src, "");
+          if (!src) return null;
+          return {
+            src,
+            ...(typeof entry.alt === "string" && entry.alt.trim() ? { alt: entry.alt.trim().slice(0, 300) } : {}),
+            ...(entry.side === "right" ? { side: "right" as const } : {}),
+          };
+        })
+      : base.itemMedia;
+    return itemMedia?.some(Boolean) ? { ...base, items, itemMedia } : { type: "list", items };
   }
 
   if (base.type === "table" && next.type === "table" && Array.isArray(next.rows)) {
@@ -55,7 +66,20 @@ function overlayBlock(base: CopyBlock, incoming: unknown): CopyBlock {
   }
 
   if ("text" in base && "text" in next && typeof next.text === "string") {
-    return { ...base, text: next.text };
+    const inlineSrc = safeImage(next.image, "");
+    return {
+      ...base,
+      text: next.text,
+      ...(inlineSrc
+        ? {
+            image: inlineSrc,
+            ...(typeof next.imageAlt === "string" && next.imageAlt.trim()
+              ? { imageAlt: next.imageAlt.trim().slice(0, 300) }
+              : {}),
+            ...(next.imageSide === "right" ? { imageSide: "right" as const } : {}),
+          }
+        : { image: undefined, imageAlt: undefined, imageSide: undefined }),
+    };
   }
 
   if (base.type === "image" && next.type === "image" && typeof next.alt === "string") {

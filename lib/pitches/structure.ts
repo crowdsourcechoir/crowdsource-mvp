@@ -137,7 +137,15 @@ export function removeListItem(slides: PitchSlide[], slideId: string, blockIndex
   return mapBlock(slides, slideId, blockIndex, (block) => {
     if (block.type !== "list") return block;
     if (block.items.length <= 1) return { error: "A list needs at least one line. Delete the list to remove it." };
-    return { ...block, items: block.items.filter((_, index) => index !== itemIndex) };
+    const items = block.items.filter((_, index) => index !== itemIndex);
+    const nextMedia = block.itemMedia
+      ? Array.from({ length: items.length }, (_, index) => {
+          const sourceIndex = index < itemIndex ? index : index + 1;
+          return block.itemMedia?.[sourceIndex] ?? null;
+        })
+      : undefined;
+    const hasMedia = Boolean(nextMedia?.some((media) => Boolean(media?.src)));
+    return hasMedia && nextMedia ? { type: "list", items, itemMedia: nextMedia } : { type: "list", items };
   });
 }
 

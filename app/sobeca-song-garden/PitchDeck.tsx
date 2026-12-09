@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { CopyBlock, PitchSlide } from "./content";
+import { InlineMediaRow, InlinePitchImage } from "@/components/pitch/InlinePitchImage";
 import { PitchText } from "@/components/pitch/PitchText";
 import { pitchFollowMargin } from "@/lib/pitches/block-space";
 import { paragraphDrawsIndent, paragraphIndentChoice } from "@/lib/pitches/section-indent";
@@ -24,6 +25,7 @@ function closingProse(blocks: CopyBlock[]): { index: number; before: string; las
     const block = blocks[index];
     if (block.type === "image") continue;
     if (block.type !== "paragraph" && block.type !== "line") return null;
+    if (block.image) return null;
     const { before, last } = splitLastSentence(block.text);
     if (!last) return null;
     return { index, before, last };
@@ -53,6 +55,7 @@ function Block({
   previous,
   indented = false,
   grouped = false,
+  noFollow = false,
 }: {
   block: CopyBlock;
   display: string;
@@ -60,8 +63,36 @@ function Block({
   previous?: CopyBlock["type"];
   indented?: boolean;
   grouped?: boolean;
+  noFollow?: boolean;
 }) {
-  const follow = pitchFollowMargin(block.type, previous, footer, grouped);
+  const follow = noFollow ? "" : pitchFollowMargin(block.type, previous, footer, grouped);
+  if ("image" in block && block.image) {
+    const outerFollow = noFollow
+      ? ""
+      : block.type === "kicker"
+        ? "mt-4"
+        : block.type === "line"
+          ? "mt-8"
+          : follow;
+    return (
+      <InlineMediaRow
+        src={block.image}
+        alt={block.imageAlt ?? ""}
+        side={block.imageSide}
+        follow={outerFollow}
+      >
+        <Block
+          block={{ ...block, image: undefined, imageAlt: undefined, imageSide: undefined }}
+          display={display}
+          footer={footer}
+          previous={previous}
+          indented={indented}
+          grouped={grouped}
+          noFollow
+        />
+      </InlineMediaRow>
+    );
+  }
   if (block.type === "title") {
     return (
       <h1 className={`${display} max-w-6xl text-6xl leading-[0.9] tracking-wide sm:text-8xl${weight(block)}`}>
@@ -88,7 +119,7 @@ function Block({
   }
   if (block.type === "heading3") {
     return (
-      <h4 className={`${follow} flex max-w-5xl items-start gap-4 pl-8 text-3xl leading-snug tracking-wide sm:pl-12 sm:text-4xl lg:text-5xl${weight(block)}`}>
+      <h4 className={`${follow} flex max-w-5xl items-start gap-4 ${noFollow ? "pl-1" : "pl-8 sm:pl-12"} text-3xl leading-snug tracking-wide sm:text-4xl lg:text-5xl${weight(block)}`}>
         <span aria-hidden="true" className="mt-[0.45em] h-[0.28em] w-[0.28em] shrink-0 rounded-full bg-[#CFFF81]" />
         <span>
           <PitchText text={block.text} />
@@ -98,7 +129,7 @@ function Block({
   }
   if (block.type === "kicker") {
     return (
-      <p className="mt-4 text-xs font-bold uppercase tracking-[0.28em] text-[#CFFF81] sm:text-sm">
+      <p className={`${noFollow ? "" : "mt-4 "}text-xs font-bold uppercase tracking-[0.28em] text-[#CFFF81] sm:text-sm`}>
         <PitchText text={block.text} />
       </p>
     );
@@ -107,7 +138,7 @@ function Block({
     const cycle = block.text.includes("PLANT AGAIN");
     return (
       <p
-        className={`${display} mt-8 text-[#CFFF81]${weight(block)} ${
+        className={`${display} ${noFollow ? "" : "mt-8 "}text-[#CFFF81]${weight(block)} ${
           cycle
             ? "max-w-none text-[clamp(1.35rem,2.35vw,3rem)] leading-none tracking-wide max-lg:whitespace-normal lg:whitespace-nowrap"
             : footer
@@ -143,13 +174,52 @@ function Block({
     );
   }
   if (block.type === "list") {
+    const hasMedia = Boolean(block.itemMedia?.some((media) => Boolean(media?.src)));
     return (
-      <ul className="mt-6 max-w-3xl space-y-2 text-base leading-relaxed sm:text-lg">
-        {block.items.map((item) => (
-          <li key={item} className="border-l-2 border-[#CFFF81] pl-4">
-            {item}
-          </li>
-        ))}
+      <ul
+        className={`mt-6 ${
+          hasMedia
+            ? "max-w-5xl space-y-5 text-base leading-snug sm:text-xl lg:text-2xl"
+            : "max-w-3xl space-y-2 text-base leading-relaxed sm:text-lg"
+        }`}
+      >
+        {block.items.map((item, index) => {
+          const media = block.itemMedia?.[index];
+          if (!media?.src) {
+            return (
+              <li key={`${index}-${item}`} className="border-l-2 border-[#CFFF81] pl-4">
+                <PitchText text={item} />
+              </li>
+            );
+          }
+          const copy = (
+            <span className="min-w-0 border-l-2 border-[#CFFF81] pl-4 font-medium [text-shadow:0_2px_14px_rgba(0,0,0,0.85),0_1px_3px_rgba(0,0,0,0.9)]">
+              <PitchText text={item} />
+            </span>
+          );
+          return (
+            <li
+              key={`${index}-${item}`}
+              className={
+                media.side === "right"
+                  ? "grid max-w-5xl grid-cols-[minmax(0,1fr)_auto] items-center gap-4 sm:gap-7"
+                  : "flex max-w-5xl items-center gap-4 sm:gap-7"
+              }
+            >
+              {media.side === "right" ? (
+                <>
+                  {copy}
+                  <InlinePitchImage src={media.src} alt={media.alt ?? ""} />
+                </>
+              ) : (
+                <>
+                  <InlinePitchImage src={media.src} alt={media.alt ?? ""} />
+                  {copy}
+                </>
+              )}
+            </li>
+          );
+        })}
       </ul>
     );
   }
