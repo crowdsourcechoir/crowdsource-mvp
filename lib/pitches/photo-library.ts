@@ -33,6 +33,24 @@ export const PHOTO_LIBRARY: readonly LibraryPhoto[] = [
     source: "story",
   },
   {
+    id: "fan-chant-celebrates-the-fan",
+    src: "/pitch/library/fan-chant-celebrates-the-fan.jpg",
+    alt: "Purple-lit arena Jumbotron spotlighting the fan creator alongside their original smartphone chant video",
+    source: "story",
+  },
+  {
+    id: "fan-chant-fan-leads-chant",
+    src: "/pitch/library/fan-chant-fan-leads-chant.jpg",
+    alt: "The fan creator standing at center court in a purple-lit arena with a microphone hyping the roaring crowd",
+    source: "story",
+  },
+  {
+    id: "fan-chant-crowd-goes-nuts",
+    src: "/pitch/library/fan-chant-crowd-goes-nuts.jpg",
+    alt: "Packed purple-lit arena going wild with hands raised as the Jumbotron decibel meter maxes out at 118 dB",
+    source: "story",
+  },
+  {
     id: "fenway-chant-garden-phone",
     src: "/pitch/library/fenway-chant-garden-phone.jpg",
     alt: "Phone screen with the Fan Chant logo showing a baseball fan at Fenway recording a selfie video singing a chant",
@@ -48,6 +66,24 @@ export const PHOTO_LIBRARY: readonly LibraryPhoto[] = [
     id: "fenway-in-game-moment",
     src: "/pitch/library/fenway-in-game-moment.jpg",
     alt: "Packed night game at Fenway with Red Sox fans raising their fists and singing beneath a glowing soundwave scoreboard",
+    source: "story",
+  },
+  {
+    id: "fenway-celebrates-the-fan",
+    src: "/pitch/library/fenway-celebrates-the-fan.jpg",
+    alt: "Fenway ballpark Jumbotron spotlighting the smiling fan creator alongside their original smartphone chant video",
+    source: "story",
+  },
+  {
+    id: "fenway-fan-leads-chant",
+    src: "/pitch/library/fenway-fan-leads-chant.jpg",
+    alt: "Baseball fan standing in the middle of the Fenway infield with a microphone hyping the roaring ballpark crowd",
+    source: "story",
+  },
+  {
+    id: "fenway-ballpark-goes-nuts",
+    src: "/pitch/library/fenway-ballpark-goes-nuts.jpg",
+    alt: "Fenway fans with hands raised roaring as the ballpark Jumbotron decibel meter maxes out at 118 dB",
     source: "story",
   },
   {
