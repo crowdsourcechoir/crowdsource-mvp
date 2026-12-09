@@ -17,13 +17,13 @@ export const PHOTO_LIBRARY: readonly LibraryPhoto[] = [
   {
     id: "chant-garden-phone-selfie",
     src: "/pitch/library/chant-garden-phone-selfie.jpg",
-    alt: "Phone screen with the Chant Garden logo showing a fan recording a selfie video singing a chant",
+    alt: "Phone screen with the Fan Chant logo showing a fan recording a selfie video singing a chant",
     source: "story",
   },
   {
     id: "composing-the-chant",
     src: "/pitch/library/composing-the-chant.jpg",
-    alt: "Composing the chant in the Chant Garden studio from fan vocal submissions and stadium beats",
+    alt: "Composing the chant in the Fan Chant studio from fan vocal submissions and stadium beats",
     source: "story",
   },
   {
