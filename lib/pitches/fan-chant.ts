@@ -8,6 +8,54 @@ export const FAN_CHANT_PROMPT =
 
 const wash = 0.42;
 
+export const fanChantGameDaySlide: PitchSlide = {
+  id: "game-day",
+  image: "/fan-chant/stands.jpg",
+  imageAlt: "The bowl of the arena under purple light, hands beginning to rise.",
+  wash: 0.52,
+  blocks: [
+    { type: "kicker", text: "Game day" },
+    { type: "heading", text: "The Undeniable Moment" },
+    {
+      type: "heading2",
+      text: "Fenway celebrates the fan",
+      image: "/pitch/library/fan-chant-celebrates-the-fan.jpg",
+      imageAlt:
+        "Purple-lit arena Jumbotron spotlighting the fan creator alongside their original smartphone chant video",
+    },
+    {
+      type: "paragraph",
+      text: "Invite the fan who wrote the chant to the game. Their original phone video plays on the jumbotron, and the crowd gets to cheer for the person behind it.",
+    },
+    {
+      type: "heading2",
+      text: "The fan leads the chant",
+      image: "/pitch/library/fan-chant-fan-leads-chant.jpg",
+      imageAlt:
+        "The fan creator standing at center court in a purple-lit arena with a microphone hyping the roaring crowd",
+    },
+    {
+      type: "paragraph",
+      text: "The beat kicks in, the lyrics go up, and the fan directs the whole arena in singing it.",
+    },
+    {
+      type: "heading2",
+      text: "The ballpark goes nuts",
+      image: "/pitch/library/fan-chant-crowd-goes-nuts.jpg",
+      imageAlt:
+        "Packed purple-lit arena going wild with hands raised as the Jumbotron decibel meter maxes out at 118 dB",
+    },
+    {
+      type: "paragraph",
+      text: "The crowd-volume meter maxes out.",
+    },
+    {
+      type: "line",
+      text: "It's a moment of collective effervescence.",
+    },
+  ],
+};
+
 /** The postcard lines, told as a deck. One idea on each slide. */
 export const fanChantSlides: PitchSlide[] = [
   {
@@ -29,6 +77,7 @@ export const fanChantSlides: PitchSlide[] = [
     reveal: "steps",
     blocks: [{ type: "heading", text: "Your fans create it." }],
   },
+  fanChantGameDaySlide,
   {
     id: "partnership",
     image: "/fan-chant/stands.jpg",

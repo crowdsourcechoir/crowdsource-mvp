@@ -841,10 +841,37 @@ assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[0]?.src : "", 
 assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[1] : "bad", null);
 assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[2]?.side : undefined, "right");
 
-// Fenway stored deck with un-illustrated `idea` slide upgrades with the 3 Fenway Chant Garden story images,
+// Fenway stored deck with un-illustrated `idea` and `game-day` slides upgrades with all 6 Fenway story images,
 // while honoring subsequent edits saved after the seed cutoff.
 const fenwayStoredIdea = normalizeWebPitches({
-  overrides: {},
+  overrides: {
+    [FAN_CHANT_ID]: {
+      name: "Fan Chant",
+      slug: "fan-chant",
+      live: true,
+      updatedAt: "2026-12-09T20:08:07.107Z",
+      slides: [
+        {
+          id: "title",
+          image: "/fan-chant/arena.jpg",
+          imageAlt: "Arena",
+          blocks: [{ type: "title", text: "Your fans create it. Your crowd sings it." }],
+        },
+        {
+          id: "create",
+          image: "/fan-chant/phone.jpg",
+          imageAlt: "Phone",
+          blocks: [{ type: "heading", text: "Fansourced Creativity" }],
+        },
+        {
+          id: "close",
+          image: "/fan-chant/arena.jpg",
+          imageAlt: "Arena",
+          blocks: [{ type: "heading", text: "Let’s make some noise." }],
+        },
+      ],
+    },
+  },
   custom: [
     {
       id: FENWAY_PITCH_ID,
@@ -888,6 +915,33 @@ const fenwayStoredIdea = normalizeWebPitches({
             { type: "line", text: "Throughout the season, fans shape Fenway’s soundtrack. " },
           ],
         },
+        {
+          id: "game-day",
+          image: "/pitch/fenway/crowd-chant.jpg",
+          imageAlt: "Fans in the stands singing with their mouths open.",
+          wash: 0.58,
+          copyColor: "#F4EFE4",
+          blocks: [
+            { type: "kicker", text: "Game day" },
+            { type: "heading", text: "The Undeniable Moment" },
+            { type: "heading2", text: "Fenway celebrates the fan" },
+            {
+              type: "paragraph",
+              text: "The Red Sox invite the fan who wrote the chant to the game.",
+            },
+            { type: "heading2", text: "The fan leads the chant" },
+            {
+              type: "paragraph",
+              text: "The beat kicks in, the lyrics go up, and the fan directs the whole ballpark in singing it.",
+            },
+            { type: "heading2", text: "The ballpark goes nuts" },
+            {
+              type: "paragraph",
+              text: "The crowd-volume meter maxes out.",
+            },
+            { type: "line", text: "It's a moment of collective effervescence at Fenway." },
+          ],
+        },
       ],
       createdAt: "2026-12-04T05:46:57.838Z",
       updatedAt: "2026-12-04T18:05:36.097Z",
@@ -912,13 +966,48 @@ assert.equal(
 );
 assert.equal(ideaBlocks[5]?.type, "line");
 
-// Once edited after the seed cutoff, operator slide changes stay untouched on re-read.
+const gameDayBlocks = upgradedFenway?.slides[2]?.blocks ?? [];
+assert.equal(
+  gameDayBlocks[2] && "image" in gameDayBlocks[2] ? gameDayBlocks[2].image : "",
+  "/pitch/library/fenway-celebrates-the-fan.jpg"
+);
+assert.equal(
+  gameDayBlocks[4] && "image" in gameDayBlocks[4] ? gameDayBlocks[4].image : "",
+  "/pitch/library/fenway-fan-leads-chant.jpg"
+);
+assert.equal(
+  gameDayBlocks[6] && "image" in gameDayBlocks[6] ? gameDayBlocks[6].image : "",
+  "/pitch/library/fenway-ballpark-goes-nuts.jpg"
+);
+
+// Fan Chant pre-cutoff override keeps custom slides and inserts the new `game-day` Undeniable Moment slide after `create`.
+const upgradedFanChant = findLoadedPitch(fenwayStoredIdea, FAN_CHANT_ID, sobeca);
+assert.ok(upgradedFanChant);
+assert.deepEqual(
+  upgradedFanChant?.slides.map((slide) => slide.id),
+  ["title", "create", "game-day", "close"]
+);
+const fcGameDayBlocks = upgradedFanChant?.slides[2]?.blocks ?? [];
+assert.equal(
+  fcGameDayBlocks[2] && "image" in fcGameDayBlocks[2] ? fcGameDayBlocks[2].image : "",
+  "/pitch/library/fan-chant-celebrates-the-fan.jpg"
+);
+assert.equal(
+  fcGameDayBlocks[4] && "image" in fcGameDayBlocks[4] ? fcGameDayBlocks[4].image : "",
+  "/pitch/library/fan-chant-fan-leads-chant.jpg"
+);
+assert.equal(
+  fcGameDayBlocks[6] && "image" in fcGameDayBlocks[6] ? fcGameDayBlocks[6].image : "",
+  "/pitch/library/fan-chant-crowd-goes-nuts.jpg"
+);
+
+// Once edited after the seed cutoff, operator slide changes on both Fenway and Fan Chant stay untouched on re-read.
 const editedSlides = upgradedFenway!.slides.map((slide) =>
-  slide.id === "idea"
+  slide.id === "idea" || slide.id === "game-day"
     ? {
         ...slide,
         blocks: slide.blocks.map((block) =>
-          block.type === "paragraph" ? { ...block, image: undefined, imageAlt: undefined } : block
+          "image" in block ? { ...block, image: undefined, imageAlt: undefined } : block
         ),
       }
     : slide
@@ -931,9 +1020,21 @@ const postCutoffPatch = applyPitchPatch(
 );
 assert.ok(!("error" in postCutoffPatch));
 if ("error" in postCutoffPatch) throw new Error("post-cutoff fenway patch failed");
-const reNormalized = normalizeWebPitches(postCutoffPatch.state);
+const postCutoffFanChant = applyPitchPatch(
+  postCutoffPatch.state,
+  upgradedFanChant!,
+  { slides: upgradedFanChant!.slides.filter((slide) => slide.id !== "game-day") },
+  "2026-12-10T00:01:00.000Z"
+);
+assert.ok(!("error" in postCutoffFanChant));
+if ("error" in postCutoffFanChant) throw new Error("post-cutoff fan-chant patch failed");
+const reNormalized = normalizeWebPitches(postCutoffFanChant.state);
 const reLoadedFenway = findLoadedPitch(reNormalized, FENWAY_PITCH_SLUG, sobeca);
 const postEditIdeaBlocks = reLoadedFenway?.slides[1]?.blocks ?? [];
 assert.equal(postEditIdeaBlocks[2] && "image" in postEditIdeaBlocks[2] ? postEditIdeaBlocks[2].image : undefined, undefined);
+const postEditGameDayBlocks = reLoadedFenway?.slides[2]?.blocks ?? [];
+assert.equal(postEditGameDayBlocks[2] && "image" in postEditGameDayBlocks[2] ? postEditGameDayBlocks[2].image : undefined, undefined);
+const reLoadedFanChant = findLoadedPitch(reNormalized, FAN_CHANT_ID, sobeca);
+assert.equal(reLoadedFanChant?.slides.some((slide) => slide.id === "game-day"), false);
 
 console.log("pitch model tests ok");

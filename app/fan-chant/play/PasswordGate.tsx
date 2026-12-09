@@ -32,8 +32,11 @@ export default function PasswordGate() {
   return (
     <main className="flex min-h-[100dvh] items-center justify-center bg-black px-6 text-white">
       <form onSubmit={submit} className="w-full max-w-sm text-center">
-        <p className="text-xs font-semibold uppercase tracking-[0.28em] text-white/60">Crowdsource Choir</p>
-        <h1 className="mt-3 text-3xl font-semibold">Fan Chant demo</h1>
+        <div className="mb-8 flex flex-col items-center gap-4">
+          <img src="/brand/crowdsource-choir-logo.png" alt="Crowdsource Choir" className="h-8 w-auto" />
+          <img src="/brand/fan-chant/retro-white.png" alt="Fan Chant" className="h-16 w-auto" />
+        </div>
+        <h1 className="text-3xl font-semibold">Fan Chant demo</h1>
         <p className="mt-3 text-sm text-white/70">Enter the password to watch, heart, and record chants.</p>
         <input
           type="password"
