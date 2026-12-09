@@ -15,10 +15,10 @@ export default function PitchUnavailable({
       <div>
         {coBranded ? (
           <div className="mb-8 flex flex-col items-center gap-3">
+            <img src={CROWDSOURCE_CHOIR_LOGO.src} alt={CROWDSOURCE_CHOIR_LOGO.alt} className="mx-auto h-6 w-auto opacity-85" />
             <span className={activeLogo.tone === "dark" ? "inline-block bg-white px-4 py-2" : "inline-block"}>
               <img src={activeLogo.src} alt={activeLogo.alt} className="mx-auto h-16 w-auto sm:h-20" />
             </span>
-            <img src={CROWDSOURCE_CHOIR_LOGO.src} alt={CROWDSOURCE_CHOIR_LOGO.alt} className="mx-auto h-6 w-auto opacity-85" />
           </div>
         ) : (
           <img src={CROWDSOURCE_CHOIR_LOGO.src} alt={CROWDSOURCE_CHOIR_LOGO.alt} className="mx-auto mb-8 h-10 w-auto" />
