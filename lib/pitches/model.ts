@@ -11,6 +11,8 @@ import { pitchCategoryFrom, pitchWorkFrom } from "@/lib/pitches/library";
 import {
   allPitchLogos,
   defaultPitchLogoId,
+  FENWAY_PITCH_ID,
+  FENWAY_PITCH_SLUG,
   logoLabelFromFilename,
   resolvePitchLogo,
   sanitizeCustomPitchLogos,
@@ -693,6 +695,86 @@ function sanitizeOverride(value: unknown, logos?: readonly CustomPitchLogo[]): P
   return Object.keys(override).length ? override : null;
 }
 
+const FENWAY_STORY_IMAGES_SEEDED_AT = "2026-12-09T20:20:00.000Z";
+
+function upgradeFenwayPitch(pitch: CustomPitch): CustomPitch {
+  if (pitch.id !== FENWAY_PITCH_ID && pitch.slug !== FENWAY_PITCH_SLUG) return pitch;
+  const updatedMs = Date.parse(pitch.updatedAt);
+  if (Number.isFinite(updatedMs) && updatedMs >= Date.parse(FENWAY_STORY_IMAGES_SEEDED_AT)) {
+    return pitch;
+  }
+  const ideaIndex = pitch.slides.findIndex((slide) => slide.id === "idea");
+  if (ideaIndex === -1) return pitch;
+  const idea = pitch.slides[ideaIndex]!;
+  const alreadyIllustrated = idea.blocks.some(
+    (block) =>
+      ("image" in block && Boolean(block.image)) ||
+      (block.type === "list" && Boolean(block.itemMedia?.some(Boolean))) ||
+      block.type === "image"
+  );
+  if (alreadyIllustrated) return pitch;
+
+  const paragraphIndexes = idea.blocks
+    .map((block, index) => (block.type === "paragraph" ? index : -1))
+    .filter((index) => index !== -1);
+  if (paragraphIndexes.length < 2) return pitch;
+
+  const firstIdx = paragraphIndexes[0]!;
+  const secondIdx = paragraphIndexes[1]!;
+  const thirdIdx = paragraphIndexes[2];
+  const nextBlocks: CopyBlock[] = [];
+
+  for (let i = 0; i < idea.blocks.length; i += 1) {
+    const block = idea.blocks[i]!;
+    if (i === firstIdx && block.type === "paragraph") {
+      nextBlocks.push({
+        ...block,
+        text: block.text.trim(),
+        image: "/pitch/library/fenway-chant-garden-phone.jpg",
+        imageAlt:
+          "Phone screen with the Fan Chant logo showing a baseball fan at Fenway recording a selfie video singing a chant",
+      });
+      continue;
+    }
+    if (i === secondIdx && block.type === "paragraph") {
+      nextBlocks.push({
+        ...block,
+        text: block.text.trim(),
+        image: "/pitch/library/fenway-composing-the-chant.jpg",
+        imageAlt:
+          "Composing the chant in the Fan Chant studio from Fenway fan vocal submissions and ballpark instrumentation",
+      });
+      if (thirdIdx === undefined) {
+        nextBlocks.push({
+          type: "paragraph",
+          text: "On game day, the winning chant lights up the board and the whole ballpark sings it together.",
+          rule: true,
+          image: "/pitch/library/fenway-in-game-moment.jpg",
+          imageAlt:
+            "Packed night game at Fenway with Red Sox fans raising their fists and singing beneath a glowing soundwave scoreboard",
+        });
+      }
+      continue;
+    }
+    if (thirdIdx !== undefined && i === thirdIdx && block.type === "paragraph") {
+      nextBlocks.push({
+        ...block,
+        text: block.text.trim(),
+        image: "/pitch/library/fenway-in-game-moment.jpg",
+        imageAlt:
+          "Packed night game at Fenway with Red Sox fans raising their fists and singing beneath a glowing soundwave scoreboard",
+      });
+      continue;
+    }
+    nextBlocks.push(block);
+  }
+
+  const nextSlides = pitch.slides.map((slide, index) =>
+    index === ideaIndex ? { ...slide, blocks: nextBlocks } : slide
+  );
+  return { ...pitch, slides: nextSlides };
+}
+
 function sanitizeCustom(value: unknown, logos?: readonly CustomPitchLogo[]): CustomPitch | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const source = value as CustomPitch;
@@ -704,7 +786,7 @@ function sanitizeCustom(value: unknown, logos?: readonly CustomPitchLogo[]): Cus
   if (!name || !prompt || !slides) return null;
   const explicitLogo =
     source.logo === null ? null : sanitizePitchLogoId(source.logo, logos);
-  return {
+  return upgradeFenwayPitch({
     id: source.id,
     slug,
     name,
@@ -718,7 +800,7 @@ function sanitizeCustom(value: unknown, logos?: readonly CustomPitchLogo[]): Cus
     slides,
     createdAt: typeof source.createdAt === "string" ? source.createdAt : new Date(0).toISOString(),
     updatedAt: typeof source.updatedAt === "string" ? source.updatedAt : new Date(0).toISOString(),
-  };
+  });
 }
 
 export function normalizeWebPitches(raw: unknown): WebPitchesState {

@@ -33,6 +33,24 @@ export const PHOTO_LIBRARY: readonly LibraryPhoto[] = [
     source: "story",
   },
   {
+    id: "fenway-chant-garden-phone",
+    src: "/pitch/library/fenway-chant-garden-phone.jpg",
+    alt: "Phone screen with the Fan Chant logo showing a baseball fan at Fenway recording a selfie video singing a chant",
+    source: "story",
+  },
+  {
+    id: "fenway-composing-the-chant",
+    src: "/pitch/library/fenway-composing-the-chant.jpg",
+    alt: "Composing the chant in the Fan Chant studio from Fenway fan vocal submissions and ballpark instrumentation",
+    source: "story",
+  },
+  {
+    id: "fenway-in-game-moment",
+    src: "/pitch/library/fenway-in-game-moment.jpg",
+    alt: "Packed night game at Fenway with Red Sox fans raising their fists and singing beneath a glowing soundwave scoreboard",
+    source: "story",
+  },
+  {
     id: "song-garden-phone-selfie",
     src: "/pitch/library/song-garden-phone-selfie.jpg",
     alt: "Phone screen with the Crowdsource Choir Song Garden logo showing a person recording a selfie video singing",
@@ -48,6 +66,12 @@ export const PHOTO_LIBRARY: readonly LibraryPhoto[] = [
     id: "anthem-undeniable-moment",
     src: "/pitch/library/anthem-undeniable-moment.jpg",
     alt: "The undeniable Anthem Experience moment with an audience singing together under a glowing soundwave halo",
+    source: "story",
+  },
+  {
+    id: "let-it-live-on",
+    src: "/pitch/library/let-it-live-on.jpg",
+    alt: "Someone listening to the anthem on headphones, the Song Garden player still glowing after the show",
     source: "story",
   },
   {
@@ -84,6 +108,24 @@ export const PHOTO_LIBRARY: readonly LibraryPhoto[] = [
     id: "fan-chant-screen",
     src: "/fan-chant/screen.jpg",
     alt: "The arena screen glows above a packed house, hands in the air",
+    source: "fan-chant",
+  },
+  {
+    id: "fenway-night-hero",
+    src: "/pitch/fenway/night-hero.jpg",
+    alt: "Night game at a brick baseball park with a tall green left-field wall and full stands",
+    source: "fan-chant",
+  },
+  {
+    id: "fenway-crowd-chant",
+    src: "/pitch/fenway/crowd-chant.jpg",
+    alt: "Baseball fans in navy and red singing and clapping together in the stands at night",
+    source: "fan-chant",
+  },
+  {
+    id: "fenway-diamond-dusk",
+    src: "/pitch/fenway/diamond-dusk.jpg",
+    alt: "Classic baseball diamond at dusk beside a tall green left-field wall and brick arches",
     source: "fan-chant",
   },
   {

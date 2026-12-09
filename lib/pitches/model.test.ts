@@ -841,4 +841,99 @@ assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[0]?.src : "", 
 assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[1] : "bad", null);
 assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[2]?.side : undefined, "right");
 
+// Fenway stored deck with un-illustrated `idea` slide upgrades with the 3 Fenway Chant Garden story images,
+// while honoring subsequent edits saved after the seed cutoff.
+const fenwayStoredIdea = normalizeWebPitches({
+  overrides: {},
+  custom: [
+    {
+      id: FENWAY_PITCH_ID,
+      slug: FENWAY_PITCH_SLUG,
+      name: "Fan Chant at Fenway",
+      prompt: "A season-long creative partnership between the Boston Red Sox and Crowdsource Choir.",
+      live: true,
+      passwordHash: null,
+      organizationId: "bdfa9944-2fd3-41df-9374-eae042b1a5e1",
+      slides: [
+        {
+          id: "title",
+          image: "/pitch/fenway/night-hero.jpg",
+          imageAlt: "Night game at a brick baseball park.",
+          wash: 0.58,
+          copyColor: "#F4EFE4",
+          blocks: [
+            { type: "kicker", text: "Boston Red Sox × Crowdsource Choir" },
+            { type: "title", text: "Fan Chant at Fenway" },
+          ],
+        },
+        {
+          id: "idea",
+          image: "/pitch/fenway/night-hero.jpg",
+          imageAlt: "The ballpark at night, seen from the stands.",
+          wash: 0.58,
+          copyColor: "#F4EFE4",
+          blocks: [
+            { type: "kicker", text: "The Concept" },
+            { type: "heading", text: "Fans make Fenway's next home game chant." },
+            {
+              type: "paragraph",
+              text: "Fans submit chant ideas in the Chant Garden and like their favorites. ",
+              rule: true,
+            },
+            {
+              type: "paragraph",
+              text: "Crowdsource Choir turns the top fan chant submissions into produced chants the whole ballpark can pick up quickly.",
+              rule: true,
+            },
+            { type: "line", text: "Throughout the season, fans shape Fenway’s soundtrack. " },
+          ],
+        },
+      ],
+      createdAt: "2026-12-04T05:46:57.838Z",
+      updatedAt: "2026-12-04T18:05:36.097Z",
+    },
+  ],
+});
+const upgradedFenway = findLoadedPitch(fenwayStoredIdea, FENWAY_PITCH_SLUG, sobeca);
+assert.ok(upgradedFenway);
+const ideaBlocks = upgradedFenway?.slides[1]?.blocks ?? [];
+assert.equal(ideaBlocks.length, 6);
+assert.equal(
+  ideaBlocks[2] && "image" in ideaBlocks[2] ? ideaBlocks[2].image : "",
+  "/pitch/library/fenway-chant-garden-phone.jpg"
+);
+assert.equal(
+  ideaBlocks[3] && "image" in ideaBlocks[3] ? ideaBlocks[3].image : "",
+  "/pitch/library/fenway-composing-the-chant.jpg"
+);
+assert.equal(
+  ideaBlocks[4] && "image" in ideaBlocks[4] ? ideaBlocks[4].image : "",
+  "/pitch/library/fenway-in-game-moment.jpg"
+);
+assert.equal(ideaBlocks[5]?.type, "line");
+
+// Once edited after the seed cutoff, operator slide changes stay untouched on re-read.
+const editedSlides = upgradedFenway!.slides.map((slide) =>
+  slide.id === "idea"
+    ? {
+        ...slide,
+        blocks: slide.blocks.map((block) =>
+          block.type === "paragraph" ? { ...block, image: undefined, imageAlt: undefined } : block
+        ),
+      }
+    : slide
+);
+const postCutoffPatch = applyPitchPatch(
+  fenwayStoredIdea,
+  upgradedFenway!,
+  { slides: editedSlides },
+  "2026-12-10T00:00:00.000Z"
+);
+assert.ok(!("error" in postCutoffPatch));
+if ("error" in postCutoffPatch) throw new Error("post-cutoff fenway patch failed");
+const reNormalized = normalizeWebPitches(postCutoffPatch.state);
+const reLoadedFenway = findLoadedPitch(reNormalized, FENWAY_PITCH_SLUG, sobeca);
+const postEditIdeaBlocks = reLoadedFenway?.slides[1]?.blocks ?? [];
+assert.equal(postEditIdeaBlocks[2] && "image" in postEditIdeaBlocks[2] ? postEditIdeaBlocks[2].image : undefined, undefined);
+
 console.log("pitch model tests ok");

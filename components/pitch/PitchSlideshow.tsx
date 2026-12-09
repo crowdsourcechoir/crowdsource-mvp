@@ -88,6 +88,9 @@ function blockOuterFollow(
   footer: boolean,
   grouped: boolean,
 ): string {
+  if ("image" in block && block.image) {
+    return previous ? "mt-3.5" : "";
+  }
   if (block.type === "kicker") return "mt-6";
   if (block.type === "line") return "mt-6 sm:mt-8";
   return pitchFollowMargin(block.type, previous, footer, grouped);
@@ -101,6 +104,7 @@ function Block({
   indented = false,
   grouped = false,
   noFollow = false,
+  compactHeading = false,
 }: {
   block: CopyBlock;
   display: string;
@@ -112,6 +116,8 @@ function Block({
   grouped?: boolean;
   /** Omit top margin when an outer inline-media row already supplies spacing. */
   noFollow?: boolean;
+  /** Slightly tighter heading size when 3+ inline story cards share the slide. */
+  compactHeading?: boolean;
 }) {
   const outerFollow = noFollow ? "" : blockOuterFollow(block, previous, footer, grouped);
   if ("image" in block && block.image) {
@@ -130,6 +136,7 @@ function Block({
           indented={indented}
           grouped={grouped}
           noFollow
+          compactHeading={compactHeading}
         />
       </InlineMediaRow>
     );
@@ -144,7 +151,11 @@ function Block({
   }
   if (block.type === "heading") {
     return (
-      <h2 className={`${display} max-w-5xl break-words text-4xl uppercase leading-[0.86] tracking-wide [overflow-wrap:anywhere] sm:text-7xl lg:text-8xl${weight(block)}`}>
+      <h2
+        className={`${display} max-w-5xl break-words text-4xl uppercase leading-[0.86] tracking-wide [overflow-wrap:anywhere] ${
+          compactHeading ? "sm:text-6xl lg:text-7xl" : "sm:text-7xl lg:text-8xl"
+        }${weight(block)}`}
+      >
         <PitchText text={block.text} />
       </h2>
     );
@@ -186,9 +197,11 @@ function Block({
   if (block.type === "paragraph") {
     return (
       <p
-        className={`max-w-none break-words text-[15px] sm:max-w-3xl sm:text-lg${weight(block)} ${
-          indented ? "pl-4 leading-snug" : "leading-relaxed"
-        } ${block.rule ? "flex items-start gap-3" : ""} ${footer ? "text-white/85" : follow}`}
+        className={`max-w-none break-words text-[15px] ${
+          noFollow
+            ? "font-medium leading-snug sm:max-w-4xl sm:text-xl lg:text-2xl"
+            : `sm:max-w-3xl sm:text-lg ${indented ? "pl-4 leading-snug" : "leading-relaxed"}`
+        }${weight(block)} ${block.rule ? "flex items-start gap-3" : ""} ${footer ? "text-white/85" : follow}`}
       >
         {block.rule ? <span aria-hidden="true" className="h-[1lh] w-0.5 shrink-0 bg-[#CFFF81]" /> : null}
         {block.rule ? (
@@ -210,7 +223,7 @@ function Block({
       <ul
         className={`mt-5 max-w-none ${
           hasMedia
-            ? "space-y-4 sm:max-w-5xl sm:space-y-5 sm:text-xl lg:text-2xl leading-snug"
+            ? "space-y-3.5 sm:max-w-5xl sm:text-xl lg:text-2xl leading-snug"
             : "space-y-2 sm:max-w-3xl sm:text-lg leading-relaxed"
         } text-[15px] sm:mt-6`}
       >
@@ -285,6 +298,17 @@ function Block({
   );
 }
 
+function countSlideInlineMedia(blocks: CopyBlock[]): number {
+  let count = 0;
+  for (const block of blocks) {
+    if ("image" in block && block.image) count += 1;
+    else if (block.type === "list" && block.itemMedia) {
+      count += block.itemMedia.filter((media) => Boolean(media?.src)).length;
+    }
+  }
+  return count;
+}
+
 function FitCopy({
   slide,
   display,
@@ -350,8 +374,9 @@ function FitCopy({
       onSplitRef.current(columns !== null);
       const fitted = columns === null ? box : measure;
       const rawScale = evenFitScale(width, height, fitted.scrollWidth, fitted.scrollHeight);
-      const scale = displayFitScale(rawScale, width, height);
-      const scroll = shouldScrollCopy(rawScale, width, height);
+      const fitOptions = countSlideInlineMedia(slide.blocks) > 0 ? { hasInlineMedia: true } : undefined;
+      const scale = displayFitScale(rawScale, width, height, fitOptions);
+      const scroll = shouldScrollCopy(rawScale, width, height, fitOptions);
       box.style.transformOrigin = "top left";
       box.style.transform = scale < 0.999 ? `scale(${scale})` : "none";
       box.style.width = "100%";
@@ -451,6 +476,7 @@ function SlideCopy({
   const opening = openingCount(flow.map((index) => slide.blocks[index]));
   const title = flow.slice(0, opening);
   const body = flow.slice(opening);
+  const compactHeading = countSlideInlineMedia(slide.blocks) >= 3;
 
   function hasInlineMedia(block: CopyBlock): boolean {
     if ("image" in block && Boolean(block.image)) return true;
@@ -475,6 +501,7 @@ function SlideCopy({
           previous={previous}
           indented={paragraphDrawsIndent(slide.blocks, blockIndex)}
           grouped={shown.type === "paragraph" && paragraphIndentChoice(slide.blocks, blockIndex)}
+          compactHeading={compactHeading}
         />
       </div>
     );

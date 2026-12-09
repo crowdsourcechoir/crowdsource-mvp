@@ -18,6 +18,9 @@ export const COPY_SPLIT_MIN_WIDTH = 900;
 export const COPY_SPLIT_MIN_HEIGHT = 560;
 /** Never shrink type below this — scroll the slide instead of making words unreadably small. */
 export const COPY_MIN_SCALE = 0.9;
+/** Desktop slides with inline story cards may scale slightly further so 3 story rows stay on one poster frame. */
+export const INLINE_MEDIA_MIN_SCALE = 0.72;
+export const INLINE_MEDIA_MIN_HEIGHT = 460;
 
 export function shouldSplitCopy(
   scale: number,
@@ -36,19 +39,23 @@ export function shouldSplitCopy(
 export function shouldScrollCopy(
   scale: number,
   frameWidth: number,
-  frameHeight: number = Number.POSITIVE_INFINITY
+  frameHeight: number = Number.POSITIVE_INFINITY,
+  options?: { hasInlineMedia?: boolean }
 ): boolean {
-  if (frameWidth < COPY_SPLIT_MIN_WIDTH || frameHeight < COPY_SPLIT_MIN_HEIGHT) return true;
-  return scale > 0 && scale < COPY_MIN_SCALE;
+  const minHeight = options?.hasInlineMedia ? INLINE_MEDIA_MIN_HEIGHT : COPY_SPLIT_MIN_HEIGHT;
+  const minScale = options?.hasInlineMedia ? INLINE_MEDIA_MIN_SCALE : COPY_MIN_SCALE;
+  if (frameWidth < COPY_SPLIT_MIN_WIDTH || frameHeight < minHeight) return true;
+  return scale > 0 && scale < minScale;
 }
 
 /** Scale applied to the visible copy box. 1 when we scroll instead of shrink. */
 export function displayFitScale(
   scale: number,
   frameWidth: number,
-  frameHeight: number = Number.POSITIVE_INFINITY
+  frameHeight: number = Number.POSITIVE_INFINITY,
+  options?: { hasInlineMedia?: boolean }
 ): number {
-  return shouldScrollCopy(scale, frameWidth, frameHeight) ? 1 : scale;
+  return shouldScrollCopy(scale, frameWidth, frameHeight, options) ? 1 : scale;
 }
 
 /**

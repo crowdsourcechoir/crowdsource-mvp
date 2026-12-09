@@ -153,9 +153,11 @@ function Block({
   if (block.type === "paragraph") {
     return (
       <p
-        className={`${footer ? "" : follow} max-w-3xl text-base sm:text-lg${weight(block)} ${
-          indented ? "pl-4 leading-snug" : "leading-relaxed"
-        } ${block.rule ? "flex items-start gap-3" : ""}`}
+        className={`${footer ? "" : follow} ${
+          noFollow
+            ? "max-w-4xl text-base font-medium leading-snug sm:text-xl lg:text-2xl"
+            : `max-w-3xl text-base sm:text-lg ${indented ? "pl-4 leading-snug" : "leading-relaxed"}`
+        }${weight(block)} ${block.rule ? "flex items-start gap-3" : ""}`}
       >
         {block.rule ? <span aria-hidden="true" className="h-[1lh] w-0.5 shrink-0 bg-[#CFFF81]" /> : null}
         {block.rule ? (
@@ -179,7 +181,7 @@ function Block({
       <ul
         className={`mt-6 ${
           hasMedia
-            ? "max-w-5xl space-y-5 text-base leading-snug sm:text-xl lg:text-2xl"
+            ? "max-w-5xl space-y-3.5 text-base leading-snug sm:text-xl lg:text-2xl"
             : "max-w-3xl space-y-2 text-base leading-relaxed sm:text-lg"
         }`}
       >
