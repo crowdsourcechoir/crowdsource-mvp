@@ -30,6 +30,7 @@ assert.deepEqual(
     "song-garden-phone-selfie",
     "composing-the-anthem",
     "anthem-undeniable-moment",
+    "let-it-live-on",
   ],
 );
 

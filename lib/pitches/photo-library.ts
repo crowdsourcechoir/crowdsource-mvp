@@ -51,6 +51,12 @@ export const PHOTO_LIBRARY: readonly LibraryPhoto[] = [
     source: "story",
   },
   {
+    id: "let-it-live-on",
+    src: "/pitch/library/let-it-live-on.jpg",
+    alt: "Someone listening to the anthem on headphones, the Song Garden player still glowing after the show",
+    source: "story",
+  },
+  {
     id: "fan-chant-arena",
     src: "/fan-chant/arena.jpg",
     alt: "A packed arena under purple light, hands up, the screen still dark",
