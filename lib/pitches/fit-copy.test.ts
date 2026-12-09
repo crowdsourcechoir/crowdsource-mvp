@@ -29,6 +29,9 @@ assert.equal(displayFitScale(0.5, 390, 700), 1);
 assert.equal(displayFitScale(0.5, 844, 390), 1);
 assert.equal(displayFitScale(0.5, 1000, 700), 1);
 assert.equal(displayFitScale(0.95, 1000, 700), 0.95);
+assert.equal(shouldScrollCopy(0.84, 1248, 548, { hasInlineMedia: true }), false);
+assert.equal(displayFitScale(0.84, 1248, 548, { hasInlineMedia: true }), 0.84);
+assert.equal(shouldScrollCopy(0.84, 390, 844, { hasInlineMedia: true }), true);
 
 const paragraphs = ["paragraph", "paragraph", "paragraph", "paragraph"];
 assert.equal(columnSplitIndex([10, 10, 10, 10], paragraphs), 2);

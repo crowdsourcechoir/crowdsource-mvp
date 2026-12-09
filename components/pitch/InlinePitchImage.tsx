@@ -12,7 +12,7 @@ export function InlinePitchImage({
 }) {
   return (
     <span
-      className={`block aspect-video w-32 shrink-0 overflow-hidden rounded-sm border border-white/25 bg-black/75 shadow-[0_10px_28px_rgba(0,0,0,0.55)] sm:w-48 lg:w-64 xl:w-72 ${className}`}
+      className={`block aspect-video w-28 shrink-0 overflow-hidden rounded-sm border border-white/25 bg-black/75 shadow-[0_10px_28px_rgba(0,0,0,0.55)] sm:w-44 lg:w-52 xl:w-56 ${className}`}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt={alt} className="h-full w-full object-cover" />
