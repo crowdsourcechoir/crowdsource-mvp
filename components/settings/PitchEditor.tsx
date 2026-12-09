@@ -35,11 +35,19 @@ import {
   type SlideEdit,
 } from "@/lib/pitches/structure";
 import { GradedPhoto } from "@/components/pitch/GradedPhoto";
+import { PitchLivePreview } from "@/components/pitch/PitchLivePreview";
 import {
+  CROWDSOURCE_CHOIR_LOGO,
   DEFAULT_PITCH_LOGO_ID,
   LOGO_LIBRARY,
   type PitchLogo,
 } from "@/lib/pitches/logo-library";
+import {
+  buildSlidePreviewFrames,
+  clampPreviewFrameIndex,
+  previewFrameIndexForTarget,
+  type PreviewEditTarget,
+} from "@/lib/pitches/preview-steps";
 import { SALMON_OVERLAY_COLOR } from "@/lib/pitches/photo-overlay";
 import PitchLogosSection from "@/components/settings/PitchLogosSection";
 import PitchOrgField from "@/components/settings/PitchOrgField";
@@ -318,6 +326,7 @@ function FormatToggle({
 function FitText({
   value,
   onChange,
+  onFocusField,
   label,
   styleName,
   onStyle,
@@ -335,6 +344,7 @@ function FitText({
 }: {
   value: string;
   onChange: (value: string) => void;
+  onFocusField?: () => void;
   label: string;
   styleName?: string;
   onStyle?: (style: (typeof TEXT_STYLES)[number]) => void;
@@ -396,6 +406,7 @@ function FitText({
       rows={1}
       value={value}
       aria-label={label}
+      onFocus={onFocusField}
       onChange={(event) => onChange(event.target.value)}
       placeholder={`Write ${label.toLowerCase()}…`}
       className={`min-w-0 flex-1 resize-none bg-transparent leading-relaxed text-white placeholder:text-white/25 focus:outline-none ${typographyClass} ${
@@ -608,9 +619,13 @@ function FitText({
 export default function PitchEditor({
   id,
   initialName = "",
+  displayClass = "",
+  monoClass = "",
 }: {
   id: string;
   initialName?: string;
+  displayClass?: string;
+  monoClass?: string;
 }) {
   const router = useRouter();
   const [pitch, setPitch] = useState<PitchPayload | null>(null);
@@ -619,6 +634,8 @@ export default function PitchEditor({
   const [slides, setSlides] = useState<PitchSlide[] | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<EditorViewMode>("single");
+  const [previewStepBySlide, setPreviewStepBySlide] = useState<Record<string, number>>({});
+  const [compactPreviewOpen, setCompactPreviewOpen] = useState(true);
   const [autosaveState, setAutosaveState] = useState<AutosaveState>("saved");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -1168,10 +1185,37 @@ export default function PitchEditor({
   });
 
   const activeLogoItem = logos.find((item) => item.id === logo);
+  const resolvedPreviewLogo = structureOpen
+    ? activeLogoItem ?? CROWDSOURCE_CHOIR_LOGO
+    : CROWDSOURCE_CHOIR_LOGO;
   const coBrandName =
     structureOpen && activeLogoItem?.coBrandCrowdsourceChoir && activeLogoItem.id !== DEFAULT_PITCH_LOGO_ID
       ? activeLogoItem.brand
       : null;
+
+  const previewSlideIndex = activeIndex >= 0 ? activeIndex : 0;
+  const previewSlide = deck[previewSlideIndex] ?? null;
+  const previewFrames = previewSlide ? buildSlidePreviewFrames(previewSlide) : [];
+  const previewFrameIndex = previewSlide
+    ? clampPreviewFrameIndex(previewStepBySlide[previewSlide.id] ?? 0, previewFrames.length)
+    : 0;
+
+  function syncPreviewTarget(nextSlide: PitchSlide, target: PreviewEditTarget) {
+    if (activeId !== nextSlide.id) {
+      setActiveId(nextSlide.id);
+    }
+    const frames = buildSlidePreviewFrames(nextSlide);
+    const matched = previewFrameIndexForTarget(frames, target);
+    if (matched !== null) {
+      setPreviewStepBySlide((current) =>
+        current[nextSlide.id] === matched ? current : { ...current, [nextSlide.id]: matched }
+      );
+    }
+  }
+
+  function setPreviewFrameForSlide(slideId: string, nextFrame: number) {
+    setPreviewStepBySlide((current) => ({ ...current, [slideId]: nextFrame }));
+  }
 
   function selectSlide(sectionId: string) {
     setActiveId(sectionId);
@@ -1181,12 +1225,23 @@ export default function PitchEditor({
     }
   }
 
-  function patchSlide(sectionId: string, recipe: (slide: PitchSlide) => PitchSlide) {
-    setSlides((current) => {
-      const next = current?.map((item) => (item.id === sectionId ? recipe(item) : item)) ?? current;
-      slidesRef.current = next;
-      return next;
+  function patchSlide(
+    sectionId: string,
+    recipe: (slide: PitchSlide) => PitchSlide,
+    previewTarget?: PreviewEditTarget
+  ) {
+    const base = slidesRef.current ?? deck;
+    let updatedSlide: PitchSlide | null = null;
+    const next = base.map((item) => {
+      if (item.id !== sectionId) return item;
+      updatedSlide = recipe(item);
+      return updatedSlide;
     });
+    slidesRef.current = next;
+    setSlides(next);
+    if (previewTarget && updatedSlide) {
+      syncPreviewTarget(updatedSlide, previewTarget);
+    }
   }
 
   function commit(result: SlideEdit) {
@@ -1616,8 +1671,8 @@ export default function PitchEditor({
           </div>
         </div>
 
-        {/* Persistent desktop slide sidebar + focused content workspace (#1, #17, #18) */}
-        <div className="mt-5 lg:grid lg:grid-cols-[248px_minmax(0,1fr)] lg:gap-8">
+        {/* Persistent desktop 3-pane workspace: Slide outline · Editor · 16:9 Live stage preview (#1, #6, #7, #17, #18) */}
+        <div className="mt-5 lg:grid lg:grid-cols-[224px_minmax(0,1fr)] lg:gap-6 xl:grid-cols-[220px_minmax(0,1fr)_minmax(352px,420px)] xl:gap-7">
           <aside className="sticky top-16 hidden max-h-[calc(100dvh-5rem)] lg:flex lg:flex-col">
             <div className="mb-2.5 flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-white/60">
@@ -1665,6 +1720,48 @@ export default function PitchEditor({
           </aside>
 
           <div className="min-w-0 space-y-8">
+            {/* Compact viewport live preview card (<1280px) */}
+            {previewSlide ? (
+              <div className="xl:hidden">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-xs font-medium text-white/55">Stage preview</span>
+                  <button
+                    type="button"
+                    onClick={() => setCompactPreviewOpen((open) => !open)}
+                    className="text-xs text-white/60 hover:text-white"
+                  >
+                    {compactPreviewOpen ? "Hide preview" : "Show preview"}
+                  </button>
+                </div>
+                {compactPreviewOpen ? (
+                  <PitchLivePreview
+                    slide={previewSlide}
+                    slideIndex={previewSlideIndex}
+                    slides={deck}
+                    frames={previewFrames}
+                    frameIndex={previewFrameIndex}
+                    onFrameChange={(nextIdx) => setPreviewFrameForSlide(previewSlide.id, nextIdx)}
+                    onSelectSlide={(dotIdx) => {
+                      const target = deck[dotIdx];
+                      if (target) selectSlide(target.id);
+                    }}
+                    structureOpen={structureOpen}
+                    onRevealModeChange={(mode) => {
+                      patchSlide(previewSlide.id, (current) => ({
+                        ...current,
+                        reveal: mode === "steps" ? "steps" : undefined,
+                      }));
+                      setPreviewFrameForSlide(previewSlide.id, 0);
+                    }}
+                    displayClass={displayClass}
+                    monoClass={monoClass}
+                    logo={resolvedPreviewLogo}
+                    sobeca={sobeca}
+                  />
+                ) : null}
+              </div>
+            ) : null}
+
             {visibleEntries.map(({ slide, index }) => {
               const mediaOpen = Boolean(mediaOpenBySlide[slide.id]);
               const closingOpen = Boolean(slide.bottom) || Boolean(closingOpenBySlide[slide.id]);
@@ -1674,6 +1771,11 @@ export default function PitchEditor({
                 <section
                   key={slide.id}
                   id={`pitch-${slide.id}`}
+                  onClick={() => {
+                    if (viewMode === "all" && activeId !== slide.id) {
+                      setActiveId(slide.id);
+                    }
+                  }}
                   className={`scroll-mt-20 ${
                     viewMode === "all" ? "border-b border-[var(--csc-row-divider)] pb-8" : ""
                   }`}
@@ -1690,29 +1792,10 @@ export default function PitchEditor({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2.5">
-                      {structureOpen ? (
-                        <SegmentedSwitch<"all" | "steps">
-                          ariaLabel={`Playback mode for ${slideLabel(slide)}`}
-                          value={slide.reveal === "steps" ? "steps" : "all"}
-                          options={[
-                            {
-                              key: "all",
-                              label: "Show all",
-                              title: "Show all blocks immediately when arriving on this slide",
-                            },
-                            {
-                              key: "steps",
-                              label: "Step by step",
-                              title: "Reveal each block, bullet, or table row one click at a time",
-                            },
-                          ]}
-                          onChange={(mode) =>
-                            patchSlide(slide.id, (current) => ({
-                              ...current,
-                              reveal: mode === "steps" ? "steps" : undefined,
-                            }))
-                          }
-                        />
+                      {structureOpen && slide.reveal === "steps" ? (
+                        <span className="rounded border border-white/15 px-2 py-0.5 text-[11px] text-white/55">
+                          Step by step
+                        </span>
                       ) : null}
 
                       <label
@@ -2162,6 +2245,13 @@ export default function PitchEditor({
                                     key={itemIndex}
                                     label={`Bullet ${itemIndex + 1}`}
                                     value={item}
+                                    onFocusField={() =>
+                                      syncPreviewTarget(slide, {
+                                        kind: "list-item",
+                                        blockIndex,
+                                        itemIndex,
+                                      })
+                                    }
                                     inlineMedia={currentItemMedia}
                                     onInlineMedia={applyListItemMedia}
                                     uploadingInline={uploadingInlineKey === itemKey}
@@ -2194,13 +2284,20 @@ export default function PitchEditor({
                                       ) : undefined
                                     }
                                     onChange={(value) =>
-                                      patchSlide(slide.id, (current) => {
-                                        const existing = current.blocks[blockIndex];
-                                        if (existing?.type !== "list") return current;
-                                        const items = existing.items.slice();
-                                        items[itemIndex] = value;
-                                        return updateBlock(current, blockIndex, { ...existing, items });
-                                      })
+                                      patchSlide(
+                                        slide.id,
+                                        (current) => {
+                                          const existing = current.blocks[blockIndex];
+                                          if (existing?.type !== "list") return current;
+                                          const items = existing.items.slice();
+                                          items[itemIndex] = value;
+                                          return updateBlock(current, blockIndex, {
+                                            ...existing,
+                                            items,
+                                          });
+                                        },
+                                        { kind: "list-item", blockIndex, itemIndex }
+                                      )
                                     }
                                   />
                                 );
@@ -2268,16 +2365,30 @@ export default function PitchEditor({
                                       key={cellIndex}
                                       label={block.headers[cellIndex]?.trim() || `Column ${cellIndex + 1}`}
                                       value={cell}
-                                      onChange={(value) =>
-                                        patchSlide(slide.id, (current) => {
-                                          const existing = current.blocks[blockIndex];
-                                          if (existing?.type !== "table") return current;
-                                          const rows = existing.rows.map((currentRow) =>
-                                            currentRow.slice()
-                                          );
-                                          rows[rowIndex][cellIndex] = value;
-                                          return updateBlock(current, blockIndex, { ...existing, rows });
+                                      onFocusField={() =>
+                                        syncPreviewTarget(slide, {
+                                          kind: "table-row",
+                                          blockIndex,
+                                          rowIndex,
                                         })
+                                      }
+                                      onChange={(value) =>
+                                        patchSlide(
+                                          slide.id,
+                                          (current) => {
+                                            const existing = current.blocks[blockIndex];
+                                            if (existing?.type !== "table") return current;
+                                            const rows = existing.rows.map((currentRow) =>
+                                              currentRow.slice()
+                                            );
+                                            rows[rowIndex][cellIndex] = value;
+                                            return updateBlock(current, blockIndex, {
+                                              ...existing,
+                                              rows,
+                                            });
+                                          },
+                                          { kind: "table-row", blockIndex, rowIndex }
+                                        )
                                       }
                                     />
                                   ))}
@@ -2415,6 +2526,9 @@ export default function PitchEditor({
                             }
                             tools={order}
                             value={block.text}
+                            onFocusField={() =>
+                              syncPreviewTarget(slide, { kind: "block", blockIndex })
+                            }
                             onToggleBold={() =>
                               patchSlide(slide.id, (current) => {
                                 const existing = current.blocks[blockIndex];
@@ -2458,11 +2572,18 @@ export default function PitchEditor({
                               })
                             }
                             onChange={(value) =>
-                              patchSlide(slide.id, (current) => {
-                                const existing = current.blocks[blockIndex];
-                                if (!existing || !("text" in existing)) return current;
-                                return updateBlock(current, blockIndex, { ...existing, text: value });
-                              })
+                              patchSlide(
+                                slide.id,
+                                (current) => {
+                                  const existing = current.blocks[blockIndex];
+                                  if (!existing || !("text" in existing)) return current;
+                                  return updateBlock(current, blockIndex, {
+                                    ...existing,
+                                    text: value,
+                                  });
+                                },
+                                { kind: "block", blockIndex }
+                              )
                             }
                           />
                         </div>
@@ -2560,12 +2681,17 @@ export default function PitchEditor({
                           value={slide.bottom ?? ""}
                           aria-label={`Closing reveal for ${unitNoun.toLowerCase()} ${index + 1}`}
                           placeholder="Write the closing punchline revealed on the final click…"
+                          onFocus={() => syncPreviewTarget(slide, { kind: "closing" })}
                           onChange={(event) => {
                             const value = event.target.value;
-                            patchSlide(slide.id, (current) => ({
-                              ...current,
-                              bottom: value ? value : undefined,
-                            }));
+                            patchSlide(
+                              slide.id,
+                              (current) => ({
+                                ...current,
+                                bottom: value ? value : undefined,
+                              }),
+                              { kind: "closing" }
+                            );
                           }}
                           className="mt-2 w-full resize-y bg-transparent text-sm leading-snug text-white placeholder:text-white/30 focus:outline-none"
                         />
@@ -2620,6 +2746,38 @@ export default function PitchEditor({
               );
             })}
           </div>
+
+          {previewSlide ? (
+            <aside
+              aria-label="Live stage preview"
+              className="sticky top-16 hidden self-start xl:block"
+            >
+              <PitchLivePreview
+                slide={previewSlide}
+                slideIndex={previewSlideIndex}
+                slides={deck}
+                frames={previewFrames}
+                frameIndex={previewFrameIndex}
+                onFrameChange={(nextIdx) => setPreviewFrameForSlide(previewSlide.id, nextIdx)}
+                onSelectSlide={(dotIdx) => {
+                  const target = deck[dotIdx];
+                  if (target) selectSlide(target.id);
+                }}
+                structureOpen={structureOpen}
+                onRevealModeChange={(mode) => {
+                  patchSlide(previewSlide.id, (current) => ({
+                    ...current,
+                    reveal: mode === "steps" ? "steps" : undefined,
+                  }));
+                  setPreviewFrameForSlide(previewSlide.id, 0);
+                }}
+                displayClass={displayClass}
+                monoClass={monoClass}
+                logo={resolvedPreviewLogo}
+                sobeca={sobeca}
+              />
+            </aside>
+          ) : null}
         </div>
 
         {/* Pitch settings slide-over drawer (#8, #18) */}
