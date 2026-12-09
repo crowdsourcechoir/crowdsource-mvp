@@ -1,16 +1,91 @@
+export type LibraryPhotoSource = "story" | "fan-chant" | "site" | "book" | "event";
+
 export type LibraryPhoto = {
   id: string;
   src: string;
   alt: string;
   /** Where the original frame came from. */
-  source: "site" | "book" | "event";
+  source: LibraryPhotoSource;
 };
 
 /**
- * Real Crowdsource Choir photos shared by every pitch.
- * Picking one sets the slide image. It does not upload a new file.
+ * Shared Crowdsource Choir photo & visual library available across every pitch
+ * as both full-bleed slide backgrounds and inline supporting images beside text.
+ * Picking one references the static asset directly without uploading a new file.
  */
 export const PHOTO_LIBRARY: readonly LibraryPhoto[] = [
+  {
+    id: "chant-garden-phone-selfie",
+    src: "/pitch/library/chant-garden-phone-selfie.jpg",
+    alt: "Phone screen with the Chant Garden logo showing a fan recording a selfie video singing a chant",
+    source: "story",
+  },
+  {
+    id: "composing-the-chant",
+    src: "/pitch/library/composing-the-chant.jpg",
+    alt: "Composing the chant in the Chant Garden studio from fan vocal submissions and stadium beats",
+    source: "story",
+  },
+  {
+    id: "fan-chant-in-game-moment",
+    src: "/pitch/library/fan-chant-in-game-moment.jpg",
+    alt: "The undeniable Fan Chant in-game moment in a purple-lit arena with hands raised beneath a glowing soundwave screen",
+    source: "story",
+  },
+  {
+    id: "song-garden-phone-selfie",
+    src: "/pitch/library/song-garden-phone-selfie.jpg",
+    alt: "Phone screen with the Crowdsource Choir Song Garden logo showing a person recording a selfie video singing",
+    source: "story",
+  },
+  {
+    id: "composing-the-anthem",
+    src: "/pitch/library/composing-the-anthem.jpg",
+    alt: "Composing the Anthem in the Crowdsource Choir studio from Song Garden community voices",
+    source: "story",
+  },
+  {
+    id: "anthem-undeniable-moment",
+    src: "/pitch/library/anthem-undeniable-moment.jpg",
+    alt: "The undeniable Anthem Experience moment with an audience singing together under a glowing soundwave halo",
+    source: "story",
+  },
+  {
+    id: "fan-chant-arena",
+    src: "/fan-chant/arena.jpg",
+    alt: "A packed arena under purple light, hands up, the screen still dark",
+    source: "fan-chant",
+  },
+  {
+    id: "fan-chant-phone",
+    src: "/fan-chant/phone.jpg",
+    alt: "A fan in the stands records a video on their phone, purple light on their face",
+    source: "fan-chant",
+  },
+  {
+    id: "fan-chant-stands",
+    src: "/fan-chant/stands.jpg",
+    alt: "The bowl of the arena under purple light, hands beginning to rise",
+    source: "fan-chant",
+  },
+  {
+    id: "fan-chant-roar",
+    src: "/fan-chant/roar.jpg",
+    alt: "A section of fans with their fists up under the dark arena screen",
+    source: "fan-chant",
+  },
+  {
+    id: "fan-chant-crowd",
+    src: "/fan-chant/crowd.jpg",
+    alt: "A crowd with their hands up, facing the dark arena screen",
+    source: "fan-chant",
+  },
+  {
+    id: "fan-chant-screen",
+    src: "/fan-chant/screen.jpg",
+    alt: "The arena screen glows above a packed house, hands in the air",
+    source: "fan-chant",
+  },
   {
     id: "conductor",
     src: "/pitch/library/conductor.jpg",
