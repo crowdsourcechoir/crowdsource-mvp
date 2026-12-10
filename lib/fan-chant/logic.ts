@@ -42,6 +42,19 @@ function clampInt(value: unknown, min: number, max: number, fallback: number): n
   return Math.min(max, Math.max(min, Math.round(number)));
 }
 
+/**
+ * Video and audio rates for one take.
+ * A full take stays near 3.2MB so it fits the 4MB upload, and a 10 second chant
+ * still gets a clear 720p picture plus 128kbps sound.
+ */
+export function fanChantCaptureRates(recordSeconds: number): { videoBitsPerSecond: number; audioBitsPerSecond: number } {
+  const seconds = clampInt(recordSeconds, 3, 20, DEFAULT_FAN_CHANT_TIMING.recordSeconds);
+  const audioBitsPerSecond = 128_000;
+  const budgetBits = 3_200_000 * 8;
+  const videoBitsPerSecond = Math.min(2_500_000, Math.max(900_000, Math.floor(budgetBits / seconds) - audioBitsPerSecond));
+  return { videoBitsPerSecond, audioBitsPerSecond };
+}
+
 /** Countdown is the get-ready beat. Record length is the take. Both are set in Settings. */
 export function fanChantTimingFrom(raw: unknown): FanChantTiming {
   const source = (raw ?? {}) as { countdownSeconds?: unknown; recordSeconds?: unknown };

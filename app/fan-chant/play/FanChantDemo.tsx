@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEFAULT_FAN_CHANT_TIMING, type FanChantTiming, type PublicChant } from "@/lib/fan-chant/logic";
+import { DEFAULT_FAN_CHANT_TIMING, fanChantCaptureRates, MAX_VIDEO_BYTES, type FanChantTiming, type PublicChant } from "@/lib/fan-chant/logic";
 
 function deviceId(): string {
   const key = "fan-chant-device";
@@ -13,11 +13,57 @@ function deviceId(): string {
 }
 
 function pickMime(): string {
-  const options = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"];
+  const options = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/mp4", "video/webm"];
   for (const mime of options) {
     if (typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(mime)) return mime;
   }
   return "video/webm";
+}
+
+/** Front camera at 720p, and a full mic take with the chant left intact. */
+async function openChantCamera(): Promise<MediaStream> {
+  const video: MediaTrackConstraints = {
+    facingMode: "user",
+    width: { ideal: 1280 },
+    height: { ideal: 720 },
+    frameRate: { ideal: 30 },
+  };
+  const audio: MediaTrackConstraints = {
+    echoCancellation: { ideal: false },
+    noiseSuppression: { ideal: false },
+    autoGainControl: { ideal: true },
+    channelCount: { ideal: 1 },
+    sampleRate: { ideal: 48000 },
+  };
+  try {
+    return await navigator.mediaDevices.getUserMedia({ audio, video });
+  } catch {
+    return navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: "user" } });
+  }
+}
+
+function openRecorder(stream: MediaStream, mime: string, videoBitsPerSecond: number, audioBitsPerSecond: number): MediaRecorder {
+  const attempts: MediaRecorderOptions[] = [
+    { mimeType: mime, videoBitsPerSecond, audioBitsPerSecond },
+    { mimeType: mime, videoBitsPerSecond },
+    { mimeType: mime },
+  ];
+  let last: unknown;
+  for (const options of attempts) {
+    try {
+      return new MediaRecorder(stream, options);
+    } catch (err) {
+      last = err;
+    }
+  }
+  if (last) throw last;
+  return new MediaRecorder(stream);
+}
+
+/** A silent tap during the button press lets the next video play out loud. */
+function unlockSound() {
+  const audio = new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=");
+  void audio.play().catch(() => undefined);
 }
 
 function wait(ms: number, cancelled: () => boolean): Promise<boolean> {
@@ -93,6 +139,7 @@ export default function FanChantDemo() {
   const [previewFile, setPreviewFile] = useState<Blob | null>(null);
   const [saving, setSaving] = useState(false);
   const [bloop, setBloop] = useState(0);
+  const [soundOn, setSoundOn] = useState(false);
   const [frame, setFrame] = useState({ left: 0, top: 0, width: 390, height: 693 });
   const [viewport, setViewport] = useState({ w: 390, h: 844 });
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -104,7 +151,10 @@ export default function FanChantDemo() {
   const scrollArmed = useRef(true);
   const hintTimers = useRef<number[]>([]);
   const liveVideo = useRef<HTMLVideoElement | null>(null);
+  const reviewVideo = useRef<HTMLVideoElement | null>(null);
+  const activeVideo = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const stopTake = useRef(false);
   const phone = useRef("");
   const timingRef = useRef(timing);
   const wheelAt = useRef(0);
@@ -174,6 +224,11 @@ export default function FanChantDemo() {
     };
   }, [previewUrl]);
 
+  useEffect(() => {
+    if (!soundOn || phase === "take") return;
+    playOutLoud(phase === "review" ? reviewVideo.current : activeVideo.current);
+  }, [soundOn, phase, previewUrl, selectedId]);
+
   const selectedIndex = Math.max(0, chants.findIndex((chant) => chant.id === selectedId));
   const selected = chants[selectedIndex] ?? null;
 
@@ -183,7 +238,18 @@ export default function FanChantDemo() {
     setSelectedId(chants[next].id);
   }
 
+  function playOutLoud(video: HTMLVideoElement | null) {
+    if (!video) return;
+    video.muted = false;
+    video.volume = 1;
+    void video.play().catch(() => {
+      video.muted = true;
+      void video.play().catch(() => undefined);
+    });
+  }
+
   async function runTake(cancelled: () => boolean) {
+    stopTake.current = false;
     setError(null);
     setBeat("countdown");
     const countdown = timingRef.current.countdownSeconds;
@@ -196,37 +262,79 @@ export default function FanChantDemo() {
     }
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-        video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
-      });
+      stream = await openChantCamera();
     } catch {
       if (!cancelled()) {
-        setError("The camera needs a yes before a face can go on the screen.");
+        setError("The camera and microphone need a yes before a chant can go on the screen.");
         setPhase("idle");
       }
       return;
     }
-    if (cancelled()) {
+    const mic = stream.getAudioTracks()[0];
+    if (!mic || mic.readyState === "ended") {
       stream.getTracks().forEach((track) => track.stop());
+      if (!cancelled()) {
+        setError("The microphone needs a yes so the chant has sound.");
+        setPhase("idle");
+      }
+      return;
+    }
+    mic.enabled = true;
+    const camera = stream.getVideoTracks()[0];
+    if (camera) {
+      await camera
+        .applyConstraints({ width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } })
+        .catch(() => undefined);
+    }
+    if (cancelled() || stopTake.current) {
+      stream.getTracks().forEach((track) => track.stop());
+      if (stopTake.current && !cancelled()) setPhase("idle");
       return;
     }
     streamRef.current = stream;
     if (liveVideo.current) {
       liveVideo.current.srcObject = stream;
+      liveVideo.current.muted = true;
       await liveVideo.current.play().catch(() => undefined);
     }
+    const halt = () => cancelled() || stopTake.current;
     for (let left = countdown; left >= 1; left -= 1) {
-      if (cancelled()) return;
+      if (halt()) {
+        if (stopTake.current && !cancelled()) {
+          stream.getTracks().forEach((track) => track.stop());
+          if (streamRef.current === stream) streamRef.current = null;
+          setPhase("idle");
+        }
+        return;
+      }
       setSecondsLeft(left);
-      const ok = await wait(1000, cancelled);
-      if (!ok) return;
+      const ok = await wait(1000, halt);
+      if (!ok) {
+        if (stopTake.current && !cancelled()) {
+          stream.getTracks().forEach((track) => track.stop());
+          if (streamRef.current === stream) streamRef.current = null;
+          setPhase("idle");
+        }
+        return;
+      }
     }
-    if (cancelled()) return;
+    if (halt()) return;
     setBeat("recording");
     setSecondsLeft(recordSeconds);
     const mime = pickMime();
-    const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 800_000 });
+    const rates = fanChantCaptureRates(recordSeconds);
+    let recorder: MediaRecorder;
+    try {
+      recorder = openRecorder(stream, mime, rates.videoBitsPerSecond, rates.audioBitsPerSecond);
+    } catch {
+      stream.getTracks().forEach((track) => track.stop());
+      if (streamRef.current === stream) streamRef.current = null;
+      if (!cancelled()) {
+        setError("This browser cannot record a video. Try the phone camera.");
+        setPhase("idle");
+      }
+      return;
+    }
     const chunks: Blob[] = [];
     recorder.ondataavailable = (event) => {
       if (event.data.size) chunks.push(event.data);
@@ -234,21 +342,35 @@ export default function FanChantDemo() {
     const stopped = new Promise<Blob>((resolve) => {
       recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType || mime }));
     });
-    recorder.start();
+    try {
+      try {
+        recorder.start(200);
+      } catch {
+        recorder.start();
+      }
+    } catch {
+      stream.getTracks().forEach((track) => track.stop());
+      if (streamRef.current === stream) streamRef.current = null;
+      if (!cancelled()) {
+        setError("This browser cannot record a video. Try the phone camera.");
+        setPhase("idle");
+      }
+      return;
+    }
     const started = Date.now();
     const recordMs = recordSeconds * 1000;
     const ticker = window.setInterval(() => {
       setSecondsLeft(Math.max(0, Math.ceil((recordMs - (Date.now() - started)) / 1000)));
     }, 200);
-    const finished = await wait(recordMs, cancelled);
+    await wait(recordMs, halt);
     window.clearInterval(ticker);
     if (recorder.state !== "inactive") recorder.stop();
     const blob = await stopped;
     stream.getTracks().forEach((track) => track.stop());
     if (streamRef.current === stream) streamRef.current = null;
     if (liveVideo.current) liveVideo.current.srcObject = null;
-    if (cancelled() || !finished) return;
-    if (blob.size === 0) {
+    if (cancelled()) return;
+    if (blob.size < 1500) {
       setError("That take came out empty. Try again.");
       setPhase("idle");
       return;
@@ -263,6 +385,10 @@ export default function FanChantDemo() {
 
   async function keep() {
     if (!previewFile) return;
+    if (previewFile.size > MAX_VIDEO_BYTES) {
+      setError("That take is too big to keep. Record a shorter chant.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -346,7 +472,21 @@ export default function FanChantDemo() {
     phase === "take" ? (
       <video key="live" ref={liveVideo} muted playsInline className="h-full w-full object-cover" />
     ) : phase === "review" && previewUrl ? (
-      <video key="review" src={previewUrl} autoPlay loop muted playsInline className="h-full w-full object-cover" />
+      <video
+        key="review"
+        ref={reviewVideo}
+        src={previewUrl}
+        autoPlay
+        loop
+        playsInline
+        muted={!soundOn}
+        className="h-full w-full object-cover"
+        onClick={() => {
+          setSoundOn(true);
+          unlockSound();
+          playOutLoud(reviewVideo.current);
+        }}
+      />
     ) : (
       <div className="relative h-full w-full">
         {(chants.length > 1 ? [-1, 0, 1] : [0]).map((offset) => {
@@ -355,10 +495,11 @@ export default function FanChantDemo() {
           return (
             <video
               key={`${chant.id}:${offset}`}
+              ref={offset === 0 ? activeVideo : undefined}
               src={`/api/fan-chant/video/${chant.id}`}
               autoPlay
               loop
-              muted
+              muted={offset !== 0 || !soundOn}
               playsInline
               className="absolute inset-x-0 h-full w-full object-cover"
               style={{ top: `${offset * 100}%` }}
@@ -448,6 +589,14 @@ export default function FanChantDemo() {
             const start = pointer.current;
             if (!start || start.id !== event.pointerId) return;
             pointer.current = null;
+            if (phase === "idle") {
+              const video = event.currentTarget.querySelector("video");
+              if (video instanceof HTMLVideoElement) {
+                setSoundOn(true);
+                unlockSound();
+                playOutLoud(video);
+              }
+            }
             const box = event.currentTarget.getBoundingClientRect().height || frame.height * 0.84;
             releaseDrag(event.clientY - start.y, event.clientX - start.x, box);
           }}
@@ -507,6 +656,8 @@ export default function FanChantDemo() {
           <button
             type="button"
             onClick={() => {
+              setSoundOn(true);
+              unlockSound();
               setError(null);
               setBeat("countdown");
               setSecondsLeft(timing.countdownSeconds);
@@ -515,6 +666,20 @@ export default function FanChantDemo() {
             className={glassButton}
           >
             Record your chant
+          </button>
+        ) : null}
+        {phase === "take" && beat === "recording" ? (
+          <button
+            type="button"
+            aria-label="Stop recording"
+            onClick={() => {
+              stopTake.current = true;
+              setSoundOn(true);
+              unlockSound();
+            }}
+            className={glassButton}
+          >
+            Stop
           </button>
         ) : null}
         {phase === "review" ? (

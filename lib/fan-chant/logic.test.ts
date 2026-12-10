@@ -1,4 +1,4 @@
-import { fanChantTimingFrom, orderedChants, publicChants, toggleHeart, type FanChant } from "./logic";
+import { fanChantCaptureRates, fanChantTimingFrom, orderedChants, publicChants, toggleHeart, type FanChant } from "./logic";
 
 function chant(id: string, createdAt: string, hearts: string[] = []): FanChant {
   return {
@@ -47,6 +47,19 @@ if (timing.countdownSeconds !== 8 || timing.recordSeconds !== 3) {
 const defaults = fanChantTimingFrom(undefined);
 if (defaults.countdownSeconds !== 3 || defaults.recordSeconds !== 10) {
   throw new Error("a missing timing should use the 3 second countdown and 10 second take");
+}
+
+const ten = fanChantCaptureRates(10);
+if (ten.audioBitsPerSecond !== 128_000 || ten.videoBitsPerSecond !== 2_432_000) {
+  throw new Error(`a 10 second take should stay clear and under the upload cap, got ${ten.videoBitsPerSecond}/${ten.audioBitsPerSecond}`);
+}
+const twenty = fanChantCaptureRates(20);
+if (twenty.audioBitsPerSecond !== 128_000 || twenty.videoBitsPerSecond !== 1_152_000) {
+  throw new Error(`a 20 second take should still fit, got ${twenty.videoBitsPerSecond}`);
+}
+const short = fanChantCaptureRates(3);
+if (short.videoBitsPerSecond !== 2_500_000) {
+  throw new Error(`a short take should use the quality cap, got ${short.videoBitsPerSecond}`);
 }
 
 console.log("fan-chant logic tests: ok");
