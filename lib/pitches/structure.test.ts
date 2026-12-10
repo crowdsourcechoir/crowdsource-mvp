@@ -13,6 +13,7 @@ import {
   insertBlock,
   moveBlock,
   moveSlide,
+  reorderSlides,
   reorderBlocks,
   newSlide,
   removeBlock,
@@ -94,6 +95,10 @@ assert.deepEqual(
 assert.equal("error" in removeSlide([start[0]!], "title"), true);
 
 const moved = moveSlide(start, "close", -1);
+const reorderedSlides = reorderSlides(inserted.slides, 0, 2);
+if ("error" in reorderedSlides) throw new Error("slide reorder failed");
+assert.equal(reorderedSlides.slides[2]?.id, "title");
+assert.equal(reorderedSlides.slides[0]?.id, inserted.id);
 if ("error" in moved) throw new Error(moved.error);
 assert.deepEqual(
   moved.slides.map((slide) => slide.id),

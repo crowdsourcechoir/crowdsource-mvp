@@ -29,6 +29,7 @@ import {
   moveBlock,
   moveSlide,
   removeBlock,
+  reorderSlides,
   removeListItem,
   removeSlide,
   removeTableRow,
@@ -46,6 +47,7 @@ import {
   type PitchLogo,
 } from "@/lib/pitches/logo-library";
 import { ensureBlockKeys, insertBlockKey, moveBlockKey, removeBlockKey } from "@/lib/pitches/block-keys";
+import { insertionIndex, scrollDelta } from "@/lib/pitches/drag";
 import { pushEditorHistory, redoEditorHistory, undoEditorHistory } from "@/lib/pitches/editor-history";
 import {
   INLINE_PHOTO_WIDTH_DEFAULT,
@@ -263,6 +265,7 @@ function BlockOrder({
   onMove,
   onRemove,
   onDragStart,
+  onDragEnd,
 }: {
   label: string;
   index: number;
@@ -270,6 +273,7 @@ function BlockOrder({
   onMove: (direction: -1 | 1) => void;
   onRemove: () => void;
   onDragStart?: (event: DragEvent) => void;
+  onDragEnd?: (event: DragEvent) => void;
 }) {
   return (
     <span className="flex items-center gap-1">
@@ -279,6 +283,7 @@ function BlockOrder({
         aria-label={`Drag ${label}`}
         title={`Drag ${label}`}
         onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
         className="csc-btn-circle shrink-0 cursor-grab text-xs text-white/70 active:cursor-grabbing"
       >
         ⋮⋮
@@ -460,8 +465,8 @@ function FitText({
   ) : null;
 
   return (
-    <div className="group border-b border-[var(--csc-row-divider)] py-2.5">
-      <div className="flex max-h-0 flex-wrap items-center justify-between gap-2 overflow-hidden opacity-0 group-hover:max-h-24 group-hover:overflow-visible group-hover:opacity-100 group-focus-within:max-h-24 group-focus-within:overflow-visible group-focus-within:opacity-100">
+    <div className="group relative border-b border-[var(--csc-row-divider)] py-2.5">
+      <div className="pointer-events-none absolute right-0 top-0 z-10 flex max-w-full flex-wrap items-center justify-end gap-2 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-[.is-dragging]:pointer-events-auto group-[.is-dragging]:opacity-100">
         <div className="flex items-center gap-2">
           {onStyle && styleName ? (
             <select
@@ -628,6 +633,12 @@ export default function PitchEditor({
   const futureRef = useRef<Array<{ slides: PitchSlide[]; keys: Record<string, string[]> }>>([]);
   const historyArm = useRef<string | null>(null);
   const dragRef = useRef<{ slideId: string; index: number } | null>(null);
+  const slideDragRef = useRef<{ index: number } | null>(null);
+  const slideListRef = useRef<HTMLElement>(null);
+  const pointerRef = useRef<number | null>(null);
+  const scrollRaf = useRef<number | null>(null);
+  const dropLineRef = useRef<{ kind: "slide" | "block"; slideId: string | null; gap: number } | null>(null);
+  const lineEl = useRef<HTMLDivElement>(null);
   const focusRef = useRef<{ slideId: string; blockIndex: number; itemIndex?: number } | null>(null);
   const [mediaTarget, setMediaTarget] = useState<
     | { kind: "slide"; slideId: string }
@@ -1051,6 +1062,7 @@ export default function PitchEditor({
 
   async function confirmResetDeck() {
     const beforeSlides = slidesRef.current ? cloneSlides(slidesRef.current) : null;
+    const beforeHistory = historySnapshot();
     const beforeActiveId = activeId;
     setConfirmDialog(null);
     setSaving(true);
@@ -1061,6 +1073,11 @@ export default function PitchEditor({
     const ok = await saveDraft(true);
     setSaving(false);
     if (ok && beforeSlides) {
+      if (beforeHistory) {
+        pastRef.current = pushEditorHistory(pastRef.current, beforeHistory);
+        futureRef.current = [];
+        historyArm.current = null;
+      }
       setRecoverySnapshot({
         message: sobeca ? "Song Garden sections reset to defaults." : "Deck reset to starting template.",
         slides: beforeSlides,
@@ -1342,6 +1359,87 @@ export default function PitchEditor({
     return ensureBlockKeys(blockKeysRef.current[slideId], count);
   }
 
+  function showDropLine(
+    next: { kind: "slide" | "block"; slideId: string | null; gap: number } | null,
+    rect?: DOMRect,
+    before?: boolean
+  ) {
+    dropLineRef.current = next;
+    const el = lineEl.current;
+    if (!el) return;
+    if (!next || !rect) {
+      el.style.display = "none";
+      return;
+    }
+    const y = before ? rect.top : Math.max(rect.top, rect.bottom - 2);
+    el.style.display = "block";
+    el.style.top = `${y}px`;
+    el.style.left = `${rect.left}px`;
+    el.style.width = `${rect.width}px`;
+  }
+
+  function ensureScrollLoop() {
+    if (scrollRaf.current != null) return;
+    const tick = () => {
+      const y = pointerRef.current;
+      if (y != null) {
+        if (slideDragRef.current && slideListRef.current) {
+          const rect = slideListRef.current.getBoundingClientRect();
+          const delta = scrollDelta(y, rect.top, rect.bottom);
+          if (delta) slideListRef.current.scrollTop += delta;
+        }
+        if (dragRef.current) {
+          const delta = scrollDelta(y, 0, window.innerHeight);
+          if (delta) window.scrollBy(0, delta);
+        }
+      }
+      scrollRaf.current = requestAnimationFrame(tick);
+    };
+    scrollRaf.current = requestAnimationFrame(tick);
+  }
+
+  function clearDraggingMarks() {
+    document.querySelectorAll(".is-dragging").forEach((el) => el.classList.remove("is-dragging"));
+  }
+
+  function stopScrollLoop() {
+    if (scrollRaf.current != null) cancelAnimationFrame(scrollRaf.current);
+    scrollRaf.current = null;
+    pointerRef.current = null;
+  }
+
+  function finishBlockDrag() {
+    const drag = dragRef.current;
+    const line = dropLineRef.current;
+    dragRef.current = null;
+    showDropLine(null);
+    stopScrollLoop();
+    clearDraggingMarks();
+    if (!drag || !line || line.kind !== "block" || line.slideId !== drag.slideId) return;
+    const count = (slidesRef.current ?? []).find((item) => item.id === drag.slideId)?.blocks.length ?? 0;
+    const to = insertionIndex(drag.index, line.gap);
+    if (to === drag.index || to < 0 || to >= count) return;
+    rememberHistory();
+    const result = reorderBlocks(slidesRef.current ?? [], drag.slideId, drag.index, to);
+    if ("error" in result) return;
+    commit(result);
+    writeKeys(drag.slideId, moveBlockKey(keysFor(drag.slideId, count), drag.index, to));
+  }
+
+  function finishSlideDrag() {
+    const drag = slideDragRef.current;
+    const line = dropLineRef.current;
+    slideDragRef.current = null;
+    showDropLine(null);
+    stopScrollLoop();
+    if (!drag || !line || line.kind !== "slide") return;
+    const count = (slidesRef.current ?? []).length;
+    const to = insertionIndex(drag.index, line.gap);
+    if (to === drag.index || to < 0 || to >= count) return;
+    rememberHistory();
+    commit(reorderSlides(slidesRef.current ?? [], drag.index, to));
+  }
+
   function placeBlock(slideId: string, index: number, choice: AddBlockChoice) {
     const current = slidesRef.current ?? [];
     const result = insertBlock(current, slideId, index, blockForAddChoice(choice));
@@ -1424,6 +1522,7 @@ export default function PitchEditor({
 
   function addSlide(afterId: string | null) {
     const current = slidesRef.current ?? deck;
+    rememberHistory();
     const result = commit(insertSlide(current, afterId));
     if (!result?.id) return;
     setActiveId(result.id);
@@ -1437,6 +1536,7 @@ export default function PitchEditor({
 
   function handleDuplicateSlide(slideId: string) {
     const current = slidesRef.current ?? deck;
+    rememberHistory();
     const result = commit(duplicateSlide(current, slideId));
     if (!result?.id) return;
     setActiveId(result.id);
@@ -1501,6 +1601,11 @@ export default function PitchEditor({
       backLabel="← Pitches"
     >
       <div>
+        <div
+          ref={lineEl}
+          aria-hidden
+          className="pointer-events-none fixed z-[70] hidden h-0.5 bg-[var(--csc-accent)]"
+        />
         {/* Persistent compact workspace top bar */}
         <div className="sticky top-0 z-30 -mx-1 border-y border-[var(--csc-row-divider)] bg-[var(--csc-shell-bg)] px-1 py-2.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1855,38 +1960,84 @@ export default function PitchEditor({
                 <EditorButton onClick={() => addSlide(resolvedActiveId)}>+ Add slide</EditorButton>
               ) : null}
             </div>
-            <nav aria-label={sobeca ? "Pitch sections" : "Pitch slides"} className="csc-list min-h-0 overflow-y-auto">
+            <nav
+              ref={slideListRef}
+              aria-label={sobeca ? "Pitch sections" : "Pitch slides"}
+              className="csc-list min-h-0 overflow-y-auto"
+              onDragOver={(event) => {
+                if (!slideDragRef.current) return;
+                event.preventDefault();
+                pointerRef.current = event.clientY;
+              }}
+            >
               {deck.map((item, index) => {
                 const selected = item.id === resolvedActiveId;
-                return (
-                  <button
+                      return (
+                  <div
                     key={item.id}
-                    type="button"
-                    onClick={() => selectSlide(item.id)}
-                    className="csc-list-row w-full !flex-row !items-center !justify-between !gap-2.5 !py-2.5 !px-3 text-left"
+                    className="csc-list-row relative w-full !flex-row !items-center !justify-between !gap-2 !py-2 !px-2"
                     aria-current={selected ? "true" : undefined}
                     style={selected ? { outlineColor: "var(--csc-accent)" } : undefined}
+                    onDragOver={(event) => {
+                      if (!slideDragRef.current) return;
+                      event.preventDefault();
+                      pointerRef.current = event.clientY;
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      const before = event.clientY < rect.top + rect.height / 2;
+                      showDropLine({ kind: "slide", slideId: null, gap: before ? index : index + 1 }, rect, before);
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      finishSlideDrag();
+                    }}
                   >
-                    <span
-                      className={`w-5 shrink-0 text-xs tabular-nums ${
-                        selected ? "font-semibold text-[var(--csc-accent)]" : "text-white/45"
-                      }`}
+                    {structureOpen ? (
+                      <button
+                        type="button"
+                        draggable
+                        aria-label={`Drag slide ${index + 1}`}
+                        title={`Drag slide ${index + 1}`}
+                        className="csc-btn-circle shrink-0 cursor-grab text-xs text-white/70 active:cursor-grabbing"
+                        onDragStart={(event) => {
+                          event.dataTransfer.effectAllowed = "move";
+                          event.dataTransfer.setData("text/plain", `slide:${index}`);
+                          slideDragRef.current = { index };
+                          ensureScrollLoop();
+                        }}
+                        onDragEnd={() => {
+                          if (!slideDragRef.current) return;
+                          finishSlideDrag();
+                        }}
+                      >
+                        ⋮⋮
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => selectSlide(item.id)}
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
                     >
-                      {index + 1}
-                    </span>
-                    <span
-                      className={`min-w-0 flex-1 truncate text-sm ${
-                        selected ? "font-medium text-white" : "text-white/80"
-                      }`}
-                    >
-                      {slideLabel(item)}
-                    </span>
+                      <span
+                        className={`w-5 shrink-0 text-xs tabular-nums ${
+                          selected ? "font-semibold text-[var(--csc-accent)]" : "text-white/45"
+                        }`}
+                      >
+                        {index + 1}
+                      </span>
+                      <span
+                        className={`min-w-0 flex-1 truncate text-sm ${
+                          selected ? "font-medium text-white" : "text-white/80"
+                        }`}
+                      >
+                        {slideLabel(item)}
+                      </span>
+                    </button>
                     {item.reveal === "steps" ? (
                       <span className="shrink-0 text-[11px] text-white/40" title="Reveals step by step">
                         Steps
                       </span>
                     ) : null}
-                  </button>
+                  </div>
                 );
               })}
             </nav>
@@ -2028,6 +2179,7 @@ export default function PitchEditor({
                                 disabled={index === 0}
                                 onClick={() => {
                                   setOpenSlideMenuId(null);
+                                  rememberHistory();
                                   commit(moveSlide(slidesRef.current ?? deck, slide.id, -1));
                                 }}
                                 className="block w-full px-3.5 py-2 text-left text-xs text-white/85 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
@@ -2040,6 +2192,7 @@ export default function PitchEditor({
                                 disabled={index === deck.length - 1}
                                 onClick={() => {
                                   setOpenSlideMenuId(null);
+                                  rememberHistory();
                                   commit(moveSlide(slidesRef.current ?? deck, slide.id, 1));
                                 }}
                                 className="block w-full px-3.5 py-2 text-left text-xs text-white/85 hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
@@ -2117,29 +2270,42 @@ export default function PitchEditor({
 
 
                   {/* Content blocks */}
-                  <div className="mt-4">
+                  <div
+                    className="relative mt-4"
+                    onDragOver={(event) => {
+                      if (!dragRef.current || dragRef.current.slideId !== slide.id) return;
+                      event.preventDefault();
+                      pointerRef.current = event.clientY;
+                    }}
+                    onDrop={(event) => {
+                      if (!dragRef.current || dragRef.current.slideId !== slide.id) return;
+                      event.preventDefault();
+                      finishBlockDrag();
+                    }}
+                  >
                     {slide.blocks.map((block, blockIndex) => {
                       const blockKey = blockKeys[slide.id]?.[blockIndex] ?? `${slide.id}-${blockIndex}`;
                       const dragProps = structureOpen
                         ? {
                             onDragOver: (event: DragEvent<HTMLDivElement>) => {
+                              if (!dragRef.current || dragRef.current.slideId !== slide.id) return;
                               event.preventDefault();
-                              const drag = dragRef.current;
-                              if (!drag || drag.slideId !== slide.id || drag.index === blockIndex) return;
-                              const from = drag.index;
-                              commit(reorderBlocks(slidesRef.current ?? deck, slide.id, from, blockIndex));
-                              writeKeys(
-                                slide.id,
-                                moveBlockKey(keysFor(slide.id, slide.blocks.length), from, blockIndex)
+                              pointerRef.current = event.clientY;
+                              const rect = event.currentTarget.getBoundingClientRect();
+                              const before = event.clientY < rect.top + rect.height / 2;
+                              showDropLine(
+                                {
+                                  kind: "block",
+                                  slideId: slide.id,
+                                  gap: before ? blockIndex : blockIndex + 1,
+                                },
+                                rect,
+                                before
                               );
-                              dragRef.current = { slideId: slide.id, index: blockIndex };
                             },
                             onDrop: (event: DragEvent<HTMLDivElement>) => {
                               event.preventDefault();
-                              dragRef.current = null;
-                            },
-                            onDragEnd: () => {
-                              dragRef.current = null;
+                              finishBlockDrag();
                             },
                           }
                         : {};
@@ -2150,9 +2316,14 @@ export default function PitchEditor({
                           count={slide.blocks.length}
                           onDragStart={(event) => {
                             event.dataTransfer.effectAllowed = "move";
-                            event.dataTransfer.setData("text/plain", String(blockIndex));
-                            if (!dragRef.current) rememberHistory();
+                            event.dataTransfer.setData("text/plain", `block:${slide.id}:${blockIndex}`);
+                            event.currentTarget.closest(".group")?.classList.add("is-dragging");
                             dragRef.current = { slideId: slide.id, index: blockIndex };
+                            ensureScrollLoop();
+                          }}
+                          onDragEnd={() => {
+                            if (!dragRef.current) return;
+                            finishBlockDrag();
                           }}
                           onMove={(direction) => {
                             const from = blockIndex;
@@ -2168,14 +2339,13 @@ export default function PitchEditor({
                           }}
                         />
                       ) : null;
-
                       if (block.type === "image") {
                         if (!structureOpen) return null;
                         return (
                           <div
                             key={blockKey}
                             id={`block-${slide.id}-${blockIndex}`}
-                            className="group flex items-center justify-between gap-3 border-b border-[var(--csc-row-divider)] py-2.5"
+                            className="group relative flex items-center justify-between gap-3 border-b border-[var(--csc-row-divider)] py-2.5"
                             {...dragProps}
                           >
                             <span className="min-w-0">
@@ -2201,10 +2371,10 @@ export default function PitchEditor({
                             ) : null}
                           <div
                             id={`block-${slide.id}-${blockIndex}`}
-                            className="group border-b border-[var(--csc-row-divider)] py-3"
+                            className="group relative border-b border-[var(--csc-row-divider)] py-3"
                             {...dragProps}
                           >
-                            <div className="flex max-h-0 flex-wrap items-center justify-between gap-3 overflow-hidden opacity-0 group-hover:max-h-16 group-hover:overflow-visible group-hover:opacity-100 group-focus-within:max-h-16 group-focus-within:overflow-visible group-focus-within:opacity-100">
+                            <div className="pointer-events-none absolute right-0 top-0 z-10 flex flex-wrap items-center justify-end gap-2 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-[.is-dragging]:pointer-events-auto group-[.is-dragging]:opacity-100">
                               <span className="text-xs font-medium text-white/55">
                                 List ({block.items.length})
                               </span>
@@ -2353,10 +2523,10 @@ export default function PitchEditor({
                             ) : null}
                           <div
                             id={`block-${slide.id}-${blockIndex}`}
-                            className="group border-b border-[var(--csc-row-divider)] py-3"
+                            className="group relative border-b border-[var(--csc-row-divider)] py-3"
                             {...dragProps}
                           >
-                            <div className="flex max-h-0 flex-wrap items-center justify-between gap-3 overflow-hidden opacity-0 group-hover:max-h-16 group-hover:overflow-visible group-hover:opacity-100 group-focus-within:max-h-16 group-focus-within:overflow-visible group-focus-within:opacity-100">
+                            <div className="pointer-events-none absolute right-0 top-0 z-10 flex flex-wrap items-center justify-end gap-2 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-[.is-dragging]:pointer-events-auto group-[.is-dragging]:opacity-100">
                               <span className="text-xs font-medium text-white/55">Table</span>
                               {order}
                             </div>
@@ -2497,7 +2667,7 @@ export default function PitchEditor({
                           ) : null}
                         <div
                           id={`block-${slide.id}-${blockIndex}`}
-                          className="group"
+                          className="group relative"
                           {...dragProps}
                         >
                           <FitText

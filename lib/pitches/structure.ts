@@ -88,9 +88,14 @@ export function moveSlide(slides: PitchSlide[], id: string, direction: -1 | 1): 
   const index = slides.findIndex((slide) => slide.id === id);
   const target = index + direction;
   if (index < 0 || target < 0 || target >= slides.length) return { slides };
+  return reorderSlides(slides, index, target);
+}
+
+export function reorderSlides(slides: PitchSlide[], from: number, to: number): SlideEdit {
+  if (from === to || from < 0 || to < 0 || from >= slides.length || to >= slides.length) return { slides };
   const next = slides.slice();
-  const [slide] = next.splice(index, 1);
-  next.splice(target, 0, slide);
+  const [slide] = next.splice(from, 1);
+  next.splice(to, 0, slide!);
   return { slides: next };
 }
 
