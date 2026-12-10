@@ -2,12 +2,14 @@
 
 import { useContext, type ReactNode } from "react";
 import type { CopyBlock, ListItemMedia, PitchSlide } from "@/app/sobeca-song-garden/content";
+import { HeadingMark } from "@/components/pitch/HeadingMark";
 import { InlineMediaRow, InlinePitchImage } from "@/components/pitch/InlinePitchImage";
 import { PitchText } from "@/components/pitch/PitchText";
 import { StageText } from "@/components/pitch/StageText";
 import { StageEditContext, stageFieldKey, type StageField, type StageSession } from "@/components/pitch/stage-edit";
 import { SlideBackground } from "@/components/pitch/SlideBackground";
 import { pitchFollowMargin } from "@/lib/pitches/block-space";
+import { headingMarkFor, paragraphUsesHeadingMark } from "@/lib/pitches/heading-marks";
 import {
   PAGE_PHOTO_WIDTH_MAX,
   PAGE_PHOTO_WIDTH_MIN,
@@ -138,6 +140,7 @@ function Block({
   footer = false,
   previous,
   indented = false,
+  markIndent = false,
   grouped = false,
   noFollow = false,
   compactHeading = false,
@@ -149,6 +152,8 @@ function Block({
   footer?: boolean;
   previous?: CopyBlock["type"];
   indented?: boolean;
+  /** Body under a marked heading clears the icon, not only the thin bar. */
+  markIndent?: boolean;
   grouped?: boolean;
   noFollow?: boolean;
   compactHeading?: boolean;
@@ -174,6 +179,7 @@ function Block({
           footer={footer}
           previous={previous}
           indented={indented}
+          markIndent={markIndent}
           grouped={grouped}
           noFollow
           compactHeading={compactHeading}
@@ -203,13 +209,18 @@ function Block({
     );
   }
   if (block.type === "heading2") {
+    const mark = headingMarkFor(block.text);
     return (
       <h3
-        className={`${display} ${follow} flex w-full items-start gap-3 text-2xl leading-[0.9] tracking-wide ${
-          compactHeading ? "sm:text-3xl lg:text-4xl" : "sm:text-4xl lg:text-5xl"
-        }${weight(block)}`}
+        className={`${display} ${follow} flex w-full items-start text-2xl leading-[0.9] tracking-wide ${
+          mark ? "gap-3 sm:gap-4" : "gap-3"
+        } ${compactHeading ? "sm:text-3xl lg:text-4xl" : "sm:text-4xl lg:text-5xl"}${weight(block)}`}
       >
-        <span aria-hidden="true" className="h-[1lh] w-0.5 shrink-0 bg-[#CFFF81]" />
+        {mark ? (
+          <HeadingMark name={mark} />
+        ) : (
+          <span aria-hidden="true" className="h-[1lh] w-0.5 shrink-0 bg-[#CFFF81]" />
+        )}
         <span className="min-w-0 break-words [overflow-wrap:anywhere]">
           <CopySlot text={block.text} field={{ kind: "text", blockIndex }} interactive={interactive} label={block.type} />
         </span>
@@ -246,7 +257,7 @@ function Block({
         className={`w-full break-words text-[15px] ${
           noFollow
             ? "font-medium leading-snug sm:text-xl lg:text-2xl"
-            : `sm:text-lg ${indented ? "pl-4 leading-snug" : "leading-relaxed"}`
+            : `sm:text-lg ${indented ? (markIndent ? "pl-10 leading-snug sm:pl-12" : "pl-4 leading-snug") : "leading-relaxed"}`
         }${weight(block)} ${block.rule ? "flex items-start gap-3" : ""} ${footer ? "text-white/85" : follow}`}
       >
         {block.rule ? <span aria-hidden="true" className="h-[1lh] w-0.5 shrink-0 bg-[#CFFF81]" /> : null}
@@ -581,6 +592,7 @@ function SlideCopy({
           display={display}
           previous={previous}
           indented={paragraphDrawsIndent(slide.blocks, blockIndex)}
+          markIndent={paragraphUsesHeadingMark(slide.blocks, blockIndex)}
           grouped={shown.type === "paragraph" && paragraphIndentChoice(slide.blocks, blockIndex)}
           compactHeading={compactHeading}
           blockIndex={blockIndex}
@@ -696,6 +708,7 @@ function SlideCopy({
                         display={display}
                         previous={prevType}
                         indented={paragraphDrawsIndent(slide.blocks, childIdx)}
+                        markIndent={paragraphUsesHeadingMark(slide.blocks, childIdx)}
                         grouped={shown.type === "paragraph" && paragraphIndentChoice(slide.blocks, childIdx)}
                         blockIndex={childIdx}
                         interactive={Boolean(edit)}
