@@ -1,4 +1,4 @@
-import { fanChantCaptureRates, fanChantTimingFrom, orderedChants, publicChants, toggleHeart, type FanChant } from "./logic";
+import { fanChantCaptureRates, fanChantTimingFrom, formatChantCount, noteForward, orderedChants, publicChants, toggleHeart, type FanChant } from "./logic";
 
 function chant(id: string, createdAt: string, hearts: string[] = []): FanChant {
   return {
@@ -8,6 +8,7 @@ function chant(id: string, createdAt: string, hearts: string[] = []): FanChant {
     label: id,
     mimeType: "video/webm",
     hearts,
+    forwards: 0,
     consentText: "ok",
     consentAt: createdAt,
   };
@@ -61,5 +62,13 @@ const short = fanChantCaptureRates(3);
 if (short.videoBitsPerSecond !== 2_500_000) {
   throw new Error(`a short take should use the quality cap, got ${short.videoBitsPerSecond}`);
 }
+
+if (formatChantCount(1438) !== "1,438" || formatChantCount(5) !== "5") {
+  throw new Error("a rail count should read like 1,438");
+}
+const forwarded = noteForward(chant("a", "2026-01-01T00:00:00.000Z"));
+if (forwarded.forwards !== 1) throw new Error("forwarding should count that video");
+const shownForward = publicChants([forwarded], "phone-1");
+if (shownForward[0].forwards !== 1) throw new Error("the public chant should show how many times it was forwarded");
 
 console.log("fan-chant logic tests: ok");

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEFAULT_FAN_CHANT_TIMING, fanChantCaptureRates, MAX_VIDEO_BYTES, type FanChantTiming, type PublicChant } from "@/lib/fan-chant/logic";
+import { DEFAULT_FAN_CHANT_TIMING, fanChantCaptureRates, formatChantCount, MAX_VIDEO_BYTES, type FanChantTiming, type PublicChant } from "@/lib/fan-chant/logic";
 
 function deviceId(): string {
   const key = "fan-chant-device";
@@ -116,13 +116,29 @@ function HeartIcon({ filled, className = "h-9 w-9" }: { filled: boolean; classNa
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden>
       <path
-        d="M12 20.2s-6.8-4.2-6.8-8.8C5.2 8.4 7 6.6 9.3 6.6c1.3 0 2.3.7 2.7 1.7.4-1 1.4-1.7 2.7-1.7 2.3 0 4.1 1.8 4.1 4.8 0 4.6-6.8 8.8-6.8 8.8z"
-        fill={filled ? "#ff2d55" : "rgba(0,0,0,0.25)"}
-        stroke={filled ? "#ff2d55" : "white"}
-        strokeWidth="1.6"
+        d="M12.1 20.4c-.2.1-.4.1-.6 0C6.2 17.2 3.2 14.2 3.2 10.4 3.2 8 5 6.2 7.4 6.2c1.4 0 2.6.7 3.3 1.8.7-1.1 1.9-1.8 3.3-1.8 2.4 0 4.2 1.8 4.2 4.2 0 3.8-3 6.8-6.1 10z"
+        fill={filled ? "#fe2c55" : "white"}
       />
     </svg>
   );
+}
+
+/** The forward arrow from the rail: a right-pointing head with a hooked tail. */
+function ForwardIcon({ className = "h-9 w-9" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden>
+      <path
+        d="M14.2 4.4c.4-.4 1.1-.4 1.5 0l5.6 5.5c.4.4.4 1.1 0 1.5l-5.6 5.5c-.4.4-1.1.4-1.5 0-.4-.4-.4-1.1 0-1.5l3.8-3.7H9.4c-2.5 0-4.6 2-4.6 4.6v1.6c0 .6-.5 1.1-1.1 1.1s-1.1-.5-1.1-1.1v-1.6c0-3.7 3-6.8 6.8-6.8h8.6l-3.8-3.7c-.4-.4-.4-1.1 0-1.4z"
+        fill="white"
+      />
+    </svg>
+  );
+}
+
+function chantLink(id: string): string {
+  const url = new URL("/fan-chant/play", window.location.origin);
+  url.searchParams.set("v", id);
+  return url.toString();
 }
 
 function SpeakerIcon({ muted }: { muted: boolean }) {
@@ -159,6 +175,7 @@ export default function FanChantDemo() {
   const [soundOn, setSoundOn] = useState(false);
   const [showHint, setShowHint] = useState(false);
   const [heartPop, setHeartPop] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
   const [frame, setFrame] = useState({ left: 0, top: 0, width: 390, height: 693 });
   const [viewport, setViewport] = useState({ w: 390, h: 844 });
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -181,6 +198,10 @@ export default function FanChantDemo() {
   const lastTap = useRef(0);
   const heartsAhead = useRef<Record<string, boolean>>({});
   const heartToken = useRef<Record<string, number>>({});
+  const forwardsAhead = useRef<Record<string, number>>({});
+  const clipRef = useRef<{ id: string; file: File } | null>(null);
+  const linkRead = useRef(false);
+  const linkedId = useRef<string | null>(null);
   const soundChosen = useRef(false);
   timingRef.current = timing;
 
@@ -189,20 +210,61 @@ export default function FanChantDemo() {
     const res = await fetch(`/api/fan-chant/chants?deviceId=${encodeURIComponent(phone.current)}`, { cache: "no-store" });
     if (!res.ok) return;
     const body = (await res.json()) as { chants: PublicChant[]; timing?: FanChantTiming };
+    if (!linkRead.current) {
+      linkRead.current = true;
+      const fromLink = new URLSearchParams(window.location.search).get("v");
+      linkedId.current = fromLink && /^[0-9a-zA-Z-]{8,80}$/.test(fromLink) ? fromLink : null;
+    }
     setChants(
       body.chants.map((chant) => {
+        let next = chant;
         const ahead = heartsAhead.current[chant.id];
-        if (ahead === undefined) return chant;
-        if (ahead === chant.mine) {
-          delete heartsAhead.current[chant.id];
-          return chant;
+        if (ahead !== undefined) {
+          if (ahead === chant.mine) delete heartsAhead.current[chant.id];
+          else next = { ...next, mine: ahead, hearts: Math.max(0, next.hearts + (ahead ? 1 : -1)) };
         }
-        return { ...chant, mine: ahead, hearts: Math.max(0, chant.hearts + (ahead ? 1 : -1)) };
+        const forwarded = forwardsAhead.current[chant.id];
+        if (forwarded !== undefined) {
+          if (chant.forwards >= forwarded) delete forwardsAhead.current[chant.id];
+          else next = { ...next, forwards: forwarded };
+        }
+        return next;
       }),
     );
     if (body.timing) setTiming(body.timing);
-    setSelectedId((current) => (current && body.chants.some((chant) => chant.id === current) ? current : body.chants[0]?.id ?? null));
+    setSelectedId((current) => {
+      if (current && body.chants.some((chant) => chant.id === current)) return current;
+      const linked = linkedId.current;
+      if (linked && body.chants.some((chant) => chant.id === linked)) return linked;
+      return body.chants[0]?.id ?? null;
+    });
   }, []);
+
+  useEffect(() => {
+    if (!selectedId || phase !== "idle") return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("v") === selectedId) return;
+    url.searchParams.set("v", selectedId);
+    window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+  }, [selectedId, phase]);
+
+  useEffect(() => {
+    if (!selectedId || phase !== "idle") return;
+    let cancel = false;
+    void fetch(`/api/fan-chant/video/${selectedId}`)
+      .then(async (res) => {
+        if (!res.ok || cancel) return;
+        const blob = await res.blob();
+        if (cancel || blob.size === 0) return;
+        const type = blob.type || "video/webm";
+        const ext = type.includes("mp4") ? "mp4" : "webm";
+        clipRef.current = { id: selectedId, file: new File([blob], `fan-chant.${ext}`, { type }) };
+      })
+      .catch(() => undefined);
+    return () => {
+      cancel = true;
+    };
+  }, [selectedId, phase]);
 
   useEffect(() => {
     phone.current = deviceId();
@@ -269,7 +331,7 @@ export default function FanChantDemo() {
 
   useEffect(() => {
     try {
-      if (window.localStorage.getItem("fan-chant-hint")) return;
+      if (window.localStorage.getItem("fan-chant-hint-arrow")) return;
     } catch {
       return;
     }
@@ -277,7 +339,7 @@ export default function FanChantDemo() {
     const hide = window.setTimeout(() => {
       setShowHint(false);
       try {
-        window.localStorage.setItem("fan-chant-hint", "1");
+        window.localStorage.setItem("fan-chant-hint-arrow", "1");
       } catch {
         /* the hint can simply fade */
       }
@@ -491,7 +553,7 @@ export default function FanChantDemo() {
   function dismissHint() {
     setShowHint(false);
     try {
-      window.localStorage.setItem("fan-chant-hint", "1");
+      window.localStorage.setItem("fan-chant-hint-arrow", "1");
     } catch {
       /* the hint can simply fade */
     }
@@ -542,6 +604,48 @@ export default function FanChantDemo() {
           item.id === chant.id ? { ...item, mine: !nextMine, hearts: Math.max(0, item.hearts + (nextMine ? -1 : 1)) } : item,
         ),
       );
+    });
+  }
+
+  function flash(message: string) {
+    setNotice(message);
+    window.setTimeout(() => setNotice((current) => (current === message ? null : current)), 1600);
+  }
+
+  async function forward(chant: PublicChant) {
+    const url = chantLink(chant.id);
+    const cached = clipRef.current?.id === chant.id ? clipRef.current.file : null;
+    const payload: ShareData = { title: "Fan Chant", text: "Watch this chant", url };
+    let sent = false;
+    try {
+      if (typeof navigator.share === "function") {
+        const withFile = Boolean(cached && navigator.canShare?.({ files: [cached] }));
+        await navigator.share(withFile ? { ...payload, files: [cached!] } : payload);
+        sent = true;
+      } else {
+        await navigator.clipboard.writeText(url);
+        flash("Link copied");
+        sent = true;
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      try {
+        await navigator.clipboard.writeText(url);
+        flash("Link copied");
+        sent = true;
+      } catch {
+        setError("Could not forward that chant.");
+      }
+    }
+    if (!sent) return;
+    const nextCount = chant.forwards + 1;
+    forwardsAhead.current[chant.id] = nextCount;
+    setChants((list) => list.map((item) => (item.id === chant.id ? { ...item, forwards: nextCount } : item)));
+    void fetch(`/api/fan-chant/chants/${chant.id}/forward`, { method: "POST" }).then((res) => {
+      if (res.ok) return;
+      if (forwardsAhead.current[chant.id] !== nextCount) return;
+      delete forwardsAhead.current[chant.id];
+      setChants((list) => list.map((item) => (item.id === chant.id ? { ...item, forwards: Math.max(0, item.forwards - 1) } : item)));
     });
   }
 
@@ -763,7 +867,19 @@ export default function FanChantDemo() {
               <span key={heartPop} style={heartPop ? { animation: "fan-heart-pop 280ms ease" } : undefined}>
                 <HeartIcon filled={selected.mine} />
               </span>
-              <span className="mt-0.5 text-xs font-semibold tabular-nums">{selected.hearts}</span>
+              <span className="mt-1 text-[13px] font-semibold leading-none tabular-nums">{formatChantCount(selected.hearts)}</span>
+            </button>
+          ) : null}
+          {selected && phase === "idle" ? (
+            <button
+              type="button"
+              aria-label="Forward this chant"
+              onClick={() => void forward(selected)}
+              className="flex min-h-11 min-w-11 flex-col items-center justify-center"
+              style={{ filter: "drop-shadow(0 1px 4px rgba(0,0,0,0.8))" }}
+            >
+              <ForwardIcon />
+              <span className="mt-1 text-[13px] font-semibold leading-none tabular-nums">{formatChantCount(selected.forwards)}</span>
             </button>
           ) : null}
         </div>
@@ -786,6 +902,9 @@ export default function FanChantDemo() {
               Double-tap to heart
             </p>
           ) : null}
+          <p className="mt-1 text-sm font-semibold" style={{ textShadow: "0 1px 8px #000" }}>
+            The arrow forwards this chant
+          </p>
         </div>
       ) : null}
 
@@ -831,6 +950,11 @@ export default function FanChantDemo() {
           </div>
         ) : null}
       </div>
+      {notice ? (
+        <p className="absolute inset-x-4 bottom-24 z-30 text-center text-sm font-semibold text-white" style={{ textShadow: "0 1px 8px #000" }}>
+          {notice}
+        </p>
+      ) : null}
       {error ? (
         <p className="absolute inset-x-4 bottom-20 z-30 text-center text-sm text-white" style={{ textShadow: "0 1px 8px #000" }}>
           {error}

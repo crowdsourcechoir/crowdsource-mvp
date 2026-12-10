@@ -6,9 +6,11 @@ import {
   DEFAULT_FAN_CHANT_TIMING,
   fanChantTimingFrom,
   MAX_VIDEO_BYTES,
+  noteForward,
   orderedChants,
   publicChants,
   safeLabel,
+  toPublicChant,
   toggleHeart,
   videoExtension,
   type FanChant,
@@ -94,6 +96,7 @@ function normalizeChant(raw: unknown): FanChant | null {
     label: safeLabel(row.label),
     mimeType: String(row.mimeType),
     hearts: Array.isArray(row.hearts) ? row.hearts.map(String) : [],
+    forwards: Number.isFinite(Number(row.forwards)) ? Math.max(0, Math.round(Number(row.forwards))) : 0,
     consentText: String(row.consentText ?? CONSENT_TEXT),
     consentAt: String(row.consentAt ?? row.createdAt),
   };
@@ -153,6 +156,7 @@ export async function addChant(input: {
     label: safeLabel(input.label),
     mimeType: input.mimeType,
     hearts: [],
+    forwards: 0,
     consentText: CONSENT_TEXT,
     consentAt: new Date().toISOString(),
   };
@@ -187,15 +191,21 @@ export async function heartChant(id: string, deviceId: string): Promise<PublicCh
     const ordered = orderedChants(state.chants);
     const top = ordered[0]?.hearts.length ?? 0;
     const next = ordered.find((chant) => chant.id === id);
-    if (!next) return null;
-    return {
-      id: next.id,
-      createdAt: next.createdAt,
-      label: next.label,
-      hearts: next.hearts.length,
-      mine: next.hearts.includes(deviceId),
-      leading: next.hearts.length > 0 && next.hearts.length === top,
-    };
+    return next ? toPublicChant(next, deviceId, top) : null;
+  });
+}
+
+export async function forwardChant(id: string): Promise<PublicChant | null> {
+  return locked(async () => {
+    const state = await readState();
+    const index = state.chants.findIndex((chant) => chant.id === id);
+    if (index < 0) return null;
+    state.chants[index] = noteForward(state.chants[index]);
+    await writeState(state);
+    const ordered = orderedChants(state.chants);
+    const top = ordered[0]?.hearts.length ?? 0;
+    const next = ordered.find((chant) => chant.id === id);
+    return next ? toPublicChant(next, "", top) : null;
   });
 }
 

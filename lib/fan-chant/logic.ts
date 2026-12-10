@@ -7,6 +7,8 @@ export type FanChant = {
   mimeType: string;
   /** Device ids that hearted this video. One heart per phone. */
   hearts: string[];
+  /** Times this exact video was forwarded. */
+  forwards: number;
   consentText: string;
   consentAt: string;
 };
@@ -16,6 +18,8 @@ export type PublicChant = {
   createdAt: string;
   label: string;
   hearts: number;
+  /** How many times this video has been forwarded. */
+  forwards: number;
   mine: boolean;
   leading: boolean;
 };
@@ -64,6 +68,16 @@ export function fanChantTimingFrom(raw: unknown): FanChantTiming {
   };
 }
 
+/** A count under a rail icon, with a comma once it passes a thousand. */
+export function formatChantCount(value: number): string {
+  const number = Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
+  return number.toLocaleString("en-US");
+}
+
+export function noteForward(chant: FanChant): FanChant {
+  return { ...chant, forwards: chant.forwards + 1 };
+}
+
 export function toggleHeart(chant: FanChant, deviceId: string): FanChant {
   const mine = chant.hearts.includes(deviceId);
   return {
@@ -88,6 +102,7 @@ export function toPublicChant(chant: FanChant, deviceId: string, topHearts: numb
     createdAt: chant.createdAt,
     label: chant.label,
     hearts,
+    forwards: chant.forwards,
     mine: Boolean(deviceId) && chant.hearts.includes(deviceId),
     leading: hearts > 0 && hearts === topHearts,
   };
