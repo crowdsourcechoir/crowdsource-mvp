@@ -38,7 +38,7 @@ function wait(ms: number, cancelled: () => boolean): Promise<boolean> {
 }
 
 const glassButton =
-  "rounded-full border border-white/80 bg-white/40 px-6 py-3 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_10px_28px_rgba(0,0,0,0.28)] backdrop-blur-md";
+  "rounded-full border border-[#e4c8ff]/70 bg-[#7c3aed]/40 px-6 py-3 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_10px_28px_rgba(40,0,80,0.35)] backdrop-blur-md";
 
 /** A wide window shows the stadium, with the chant inside a phone. */
 function desktopLayout(vw: number, vh: number): boolean {
@@ -99,6 +99,10 @@ export default function FanChantDemo() {
   const [drag, setDrag] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [glide, setGlide] = useState(true);
+  const [nudge, setNudge] = useState(0);
+  const [hinting, setHinting] = useState(false);
+  const scrollArmed = useRef(true);
+  const hintTimers = useRef<number[]>([]);
   const liveVideo = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const phone = useRef("");
@@ -134,6 +138,10 @@ export default function FanChantDemo() {
 
   const desktop = desktopLayout(viewport.w, viewport.h);
   const shell = phoneShell(viewport.w, viewport.h);
+
+  useEffect(() => {
+    return () => hintTimers.current.forEach((id) => window.clearTimeout(id));
+  }, []);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -354,6 +362,24 @@ export default function FanChantDemo() {
               playsInline
               className="absolute inset-x-0 h-full w-full object-cover"
               style={{ top: `${offset * 100}%` }}
+              onTimeUpdate={
+                offset === 0
+                  ? (event) => {
+                      if (phase !== "idle" || chants.length < 2 || dragging) return;
+                      const time = event.currentTarget.currentTime;
+                      if (time < 0.35) scrollArmed.current = true;
+                      if (!scrollArmed.current || time < 2.2) return;
+                      scrollArmed.current = false;
+                      hintTimers.current.forEach((id) => window.clearTimeout(id));
+                      setHinting(true);
+                      setNudge(-48);
+                      hintTimers.current = [
+                        window.setTimeout(() => setNudge(0), 680),
+                        window.setTimeout(() => setHinting(false), 1300),
+                      ];
+                    }
+                  : undefined
+              }
             />
           );
         })}
@@ -434,8 +460,8 @@ export default function FanChantDemo() {
           <div
             className="h-full w-full"
             style={{
-              transform: `translateY(${drag}px)`,
-              transition: dragging || !glide ? "none" : "transform 220ms ease",
+              transform: `translateY(${drag + (dragging ? 0 : nudge)}px)`,
+              transition: dragging || !glide ? "none" : hinting ? "transform 520ms ease" : "transform 220ms ease",
             }}
           >
             {screenVideo}
@@ -451,7 +477,7 @@ export default function FanChantDemo() {
             </span>
           ) : null}
         </div>
-        <img src="/fan-chant/hands.png" alt="" className="pointer-events-none absolute bottom-0 left-0 z-10 h-[30%] w-full" style={{ objectFit: "fill" }} />
+        <img src="/fan-chant/hands.png" alt="" className="pointer-events-none absolute bottom-0 left-0 z-10 h-auto w-full" />
       </div>
 
       <img
@@ -487,7 +513,7 @@ export default function FanChantDemo() {
             }}
             className={glassButton}
           >
-            Record your own
+            Record your chant
           </button>
         ) : null}
         {phase === "review" ? (
@@ -495,7 +521,7 @@ export default function FanChantDemo() {
             <button type="button" onClick={rerecord} className={`${glassButton} flex-1`}>
               Re-record
             </button>
-            <button type="button" disabled={saving} onClick={() => void keep()} className={`${glassButton} flex-1 bg-white/30 disabled:opacity-50`}>
+            <button type="button" disabled={saving} onClick={() => void keep()} className={`${glassButton} flex-1 disabled:opacity-50`}>
               {saving ? "Saving…" : "Keep"}
             </button>
           </div>
