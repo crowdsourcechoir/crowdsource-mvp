@@ -1,9 +1,11 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { CopyBlock, ListItemMedia, PitchSlide } from "@/app/sobeca-song-garden/content";
 import { InlineMediaRow, InlinePitchImage } from "@/components/pitch/InlinePitchImage";
 import { PitchText } from "@/components/pitch/PitchText";
+import { StageText } from "@/components/pitch/StageText";
+import { StageEditContext, stageFieldKey, type StageField, type StageSession } from "@/components/pitch/stage-edit";
 import { SlideBackground } from "@/components/pitch/SlideBackground";
 import { pitchFollowMargin } from "@/lib/pitches/block-space";
 import { columnSplitIndex, displayFitScale, evenFitScale, shouldScrollCopy, shouldSplitCopy } from "@/lib/pitches/fit-copy";
@@ -60,6 +62,7 @@ export const DECK_CSS = `
 .deck-still .slide-wash,
 .deck-still .slide-line,
 .deck-still .slide-rule { animation: none; }
+[data-stage-field][data-empty=""]:before { content: attr(data-placeholder); opacity: 0.4; }
 @media (prefers-reduced-motion: reduce) {
   .slide-photo, .slide-out, .slide-wash, .slide-line, .slide-rule, .punch-in { animation: none; }
 }
@@ -83,6 +86,47 @@ function blockOuterFollow(
   return pitchFollowMargin(block.type, previous, footer, grouped);
 }
 
+function CopySlot({
+  text,
+  field,
+  interactive,
+  label,
+  onEnter,
+}: {
+  text: string;
+  field: StageField;
+  interactive: boolean;
+  label: string;
+  onEnter?: () => void;
+}) {
+  const edit = useContext(StageEditContext);
+  if (!interactive || !edit) return <PitchText text={text} />;
+  return (
+    <StageText
+      text={text}
+      fieldKey={stageFieldKey(field)}
+      label={label}
+      onChange={(value) => edit.onText(field, value)}
+      onFocus={() => edit.onFocus(field)}
+      onBlur={() => edit.onBlur()}
+      onEnter={onEnter}
+      onSlash={
+        field.kind === "text" && edit.structureOpen ? () => edit.onSlash(field.blockIndex) : undefined
+      }
+    />
+  );
+}
+
+function photoEditing(edit: StageSession | null, target: { kind: "block"; blockIndex: number } | { kind: "list-item"; blockIndex: number; itemIndex: number }) {
+  if (!edit) return {};
+  return {
+    onOpen: () => edit.onOpenMedia(target),
+    onResize: (width: number) => edit.onPhotoWidth(target, width),
+    onResizeStart: () => edit.onGestureStart(),
+    onResizeEnd: () => edit.onGestureEnd(),
+  };
+}
+
 function Block({
   block,
   display,
@@ -92,6 +136,8 @@ function Block({
   grouped = false,
   noFollow = false,
   compactHeading = false,
+  blockIndex = 0,
+  interactive = false,
 }: {
   block: CopyBlock;
   display: string;
@@ -101,7 +147,11 @@ function Block({
   grouped?: boolean;
   noFollow?: boolean;
   compactHeading?: boolean;
+  blockIndex?: number;
+  interactive?: boolean;
 }) {
+  const edit = useContext(StageEditContext);
+  const session = interactive ? edit : null;
   const outerFollow = noFollow ? "" : blockOuterFollow(block, previous, footer, grouped);
   if ("image" in block && block.image) {
     return (
@@ -111,6 +161,7 @@ function Block({
         side={block.imageSide}
         width={block.imageWidth}
         follow={outerFollow}
+        {...photoEditing(session, { kind: "block", blockIndex })}
       >
         <Block
           block={{ ...block, image: undefined, imageAlt: undefined, imageSide: undefined, imageWidth: undefined }}
@@ -121,6 +172,8 @@ function Block({
           grouped={grouped}
           noFollow
           compactHeading={compactHeading}
+          blockIndex={blockIndex}
+          interactive={interactive}
         />
       </InlineMediaRow>
     );
@@ -129,7 +182,7 @@ function Block({
   if (block.type === "title") {
     return (
       <h1 className={`${display} max-w-5xl break-words text-5xl uppercase leading-[0.84] tracking-wide [overflow-wrap:anywhere] sm:text-8xl lg:text-9xl${weight(block)}`}>
-        <PitchText text={block.text} />
+        <CopySlot text={block.text} field={{ kind: "text", blockIndex }} interactive={interactive} label={block.type} />
       </h1>
     );
   }
@@ -140,7 +193,7 @@ function Block({
           compactHeading ? "sm:text-6xl lg:text-7xl" : "sm:text-7xl lg:text-8xl"
         }${weight(block)}`}
       >
-        <PitchText text={block.text} />
+        <CopySlot text={block.text} field={{ kind: "text", blockIndex }} interactive={interactive} label={block.type} />
       </h2>
     );
   }
@@ -153,7 +206,7 @@ function Block({
       >
         <span aria-hidden="true" className="h-[1lh] w-0.5 shrink-0 bg-[#CFFF81]" />
         <span className="min-w-0 break-words [overflow-wrap:anywhere]">
-          <PitchText text={block.text} />
+          <CopySlot text={block.text} field={{ kind: "text", blockIndex }} interactive={interactive} label={block.type} />
         </span>
       </h3>
     );
@@ -163,7 +216,7 @@ function Block({
       <h4 className={`${follow} flex max-w-5xl items-start gap-3 ${noFollow ? "pl-1" : "pl-1 sm:pl-12"} text-2xl leading-snug tracking-wide sm:gap-4 sm:text-4xl lg:text-5xl${weight(block)}`}>
         <span aria-hidden="true" className="mt-[0.45em] h-[0.28em] w-[0.28em] shrink-0 rounded-full bg-[#CFFF81]" />
         <span className="min-w-0 break-words [overflow-wrap:anywhere]">
-          <PitchText text={block.text} />
+          <CopySlot text={block.text} field={{ kind: "text", blockIndex }} interactive={interactive} label={block.type} />
         </span>
       </h4>
     );
@@ -171,14 +224,14 @@ function Block({
   if (block.type === "kicker") {
     return (
       <p className={`${noFollow ? "" : "mt-6 "}text-xs font-semibold uppercase tracking-[0.28em] text-[#CFFF81] sm:text-sm${weight(block)}`}>
-        <PitchText text={block.text} />
+        <CopySlot text={block.text} field={{ kind: "text", blockIndex }} interactive={interactive} label={block.type} />
       </p>
     );
   }
   if (block.type === "line") {
     return (
       <p className={`${display} ${noFollow ? "" : "mt-6 sm:mt-8 "}max-w-4xl break-words text-2xl uppercase leading-[0.92] text-[#CFFF81] sm:text-5xl${weight(block)}`}>
-        <PitchText text={block.text} />
+        <CopySlot text={block.text} field={{ kind: "text", blockIndex }} interactive={interactive} label={block.type} />
       </p>
     );
   }
@@ -194,10 +247,10 @@ function Block({
         {block.rule ? <span aria-hidden="true" className="h-[1lh] w-0.5 shrink-0 bg-[#CFFF81]" /> : null}
         {block.rule ? (
           <span className="min-w-0">
-            <PitchText text={block.text} />
+            <CopySlot text={block.text} field={{ kind: "text", blockIndex }} interactive={interactive} label={block.type} />
           </span>
         ) : (
-          <PitchText text={block.text} />
+          <CopySlot text={block.text} field={{ kind: "text", blockIndex }} interactive={interactive} label={block.type} />
         )}
       </p>
     );
@@ -218,31 +271,55 @@ function Block({
       >
         {block.items.map((item, index) => {
           const media = block.itemMedia?.[index];
+          const itemField: StageField = { kind: "list-item", blockIndex, itemIndex: index };
+          const itemCopy = (
+            <CopySlot
+              text={item}
+              field={itemField}
+              interactive={interactive}
+              label={`Bullet ${index + 1}`}
+              onEnter={
+                session
+                  ? () => session.onEnterList(blockIndex, index)
+                  : undefined
+              }
+            />
+          );
           if (!media?.src) {
             return (
-              <li key={`${index}-${item}`} className="border-l-2 border-[#CFFF81] pl-4 [overflow-wrap:anywhere]">
-                <PitchText text={item} />
+              <li key={index} className="border-l-2 border-[#CFFF81] pl-4 [overflow-wrap:anywhere]">
+                {itemCopy}
               </li>
             );
           }
           const copy = (
             <span className="min-w-0 flex-1 border-l-2 border-[#CFFF81] pl-4 font-medium [overflow-wrap:anywhere] [text-shadow:0_2px_14px_rgba(0,0,0,0.85),0_1px_3px_rgba(0,0,0,0.9)]">
-              <PitchText text={item} />
+              {itemCopy}
             </span>
+          );
+          const photo = (
+            <InlinePitchImage
+              src={media.src}
+              alt={media.alt ?? ""}
+              width={media.width}
+              side={media.side}
+              {...photoEditing(session, { kind: "list-item", blockIndex, itemIndex: index })}
+            />
           );
           return (
             <li
-              key={`${index}-${item}`}
+              key={index}
+              data-media-row=""
               className="flex max-w-5xl items-center gap-4 sm:gap-7"
             >
               {media.side === "right" ? (
                 <>
                   {copy}
-                  <InlinePitchImage src={media.src} alt={media.alt ?? ""} width={media.width} />
+                  {photo}
                 </>
               ) : (
                 <>
-                  <InlinePitchImage src={media.src} alt={media.alt ?? ""} width={media.width} />
+                  {photo}
                   {copy}
                 </>
               )}
@@ -259,23 +336,41 @@ function Block({
           <tr>
             {block.headers.map((header, idx) => (
               <th
-                key={`${idx}-${header}`}
+                key={idx}
                 className="border-b border-[#CFFF81] py-3 pr-6 font-bold uppercase tracking-[0.14em] text-[#CFFF81]"
               >
-                {header}
+                {interactive ? (
+                  <CopySlot
+                    text={header}
+                    field={{ kind: "table-header", blockIndex, column: idx }}
+                    interactive
+                    label={`Column ${idx + 1}`}
+                  />
+                ) : (
+                  header
+                )}
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
           {block.rows.map((row, rowIndex) => (
-            <tr key={`${rowIndex}-${row.join("|")}`} className="align-top">
+            <tr key={rowIndex} className="align-top">
               {row.map((cell, index) => (
                 <td
                   key={`${rowIndex}-${index}`}
                   className={`border-b border-white/15 py-3 pr-6 leading-relaxed ${index === 0 ? "text-[#CFFF81]" : ""}`}
                 >
-                  {cell}
+                  {interactive ? (
+                    <CopySlot
+                      text={cell}
+                      field={{ kind: "table-cell", blockIndex, row: rowIndex, column: index }}
+                      interactive
+                      label={block.headers[index]?.trim() || `Column ${index + 1}`}
+                    />
+                  ) : (
+                    cell
+                  )}
                 </td>
               ))}
             </tr>
@@ -303,12 +398,14 @@ function FitCopy({
   arrived,
   color,
   onSplit,
+  holdFit = false,
 }: {
   slide: PitchSlide;
   display: string;
   arrived: number | null;
   color?: string;
   onSplit: (split: boolean) => void;
+  holdFit?: boolean;
 }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const stackRef = useRef<HTMLDivElement>(null);
@@ -321,6 +418,7 @@ function FitCopy({
   const hasInlineMedia = countSlideInlineMedia(slide.blocks) > 0;
 
   useLayoutEffect(() => {
+    if (holdFit) return;
     const frame = frameRef.current;
     const stack = stackRef.current;
     const measure = measureRef.current;
@@ -367,7 +465,7 @@ function FitCopy({
       observer.disconnect();
       void fonts;
     };
-  }, [slideKey, columns, arrived, hasInlineMedia]);
+  }, [slideKey, columns, arrived, hasInlineMedia, holdFit]);
 
   return (
     <div
@@ -435,6 +533,8 @@ function SlideCopy({
   columns: number | null;
   measure?: boolean;
 }) {
+  const session = useContext(StageEditContext);
+  const edit = measure ? null : session;
   const visible =
     arrived === null
       ? null
@@ -465,13 +565,29 @@ function SlideCopy({
   function renderBlock(blockIndex: number, previous: CopyBlock["type"] | undefined, bodyIndex: number | null) {
     const shown = steppedBlock(slide.blocks[blockIndex], blockIndex, visible);
     if (!shown) return null;
+    const selected = edit?.selected && "blockIndex" in edit.selected && edit.selected.blockIndex === blockIndex;
     return (
       <div
         key={`${slide.id}-${blockIndex}`}
-        className={measure ? undefined : "slide-line"}
+        id={edit ? `block-${slide.id}-${blockIndex}` : undefined}
+        className={`${measure ? "" : "slide-line"} ${selected ? "rounded-sm outline outline-2 outline-[#CFFF81]" : ""}`.trim()}
         style={measure ? undefined : { animationDelay: `${140 + blockIndex * 90}ms` }}
         data-copy-block={bodyIndex === null ? undefined : ""}
         data-copy-type={bodyIndex === null ? undefined : hasInlineMedia(shown) ? "inline-image" : shown.type}
+        data-stage-block={edit ? String(blockIndex) : undefined}
+        onDragOver={
+          edit?.structureOpen
+            ? (event) => edit.onDragOverBlock(blockIndex, event)
+            : undefined
+        }
+        onDrop={
+          edit?.structureOpen
+            ? (event) => {
+                event.preventDefault();
+                edit.onDropBlock();
+              }
+            : undefined
+        }
       >
         <Block
           block={shown}
@@ -480,6 +596,8 @@ function SlideCopy({
           indented={paragraphDrawsIndent(slide.blocks, blockIndex)}
           grouped={shown.type === "paragraph" && paragraphIndentChoice(slide.blocks, blockIndex)}
           compactHeading={compactHeading}
+          blockIndex={blockIndex}
+          interactive={Boolean(edit)}
         />
       </div>
     );
@@ -523,10 +641,21 @@ function SlideCopy({
             out.push(
               <div
                 key={`${slide.id}-${blockIndex}-group`}
+                id={edit ? `block-${slide.id}-${blockIndex}` : undefined}
                 className={measure ? undefined : "slide-line"}
                 style={measure ? undefined : { animationDelay: `${140 + blockIndex * 90}ms` }}
                 data-copy-block={measured ? "" : undefined}
                 data-copy-type={measured ? "inline-image" : undefined}
+                data-stage-block={edit ? String(blockIndex) : undefined}
+                onDragOver={edit?.structureOpen ? (event) => edit.onDragOverBlock(blockIndex, event) : undefined}
+                onDrop={
+                  edit?.structureOpen
+                    ? (event) => {
+                        event.preventDefault();
+                        edit.onDropBlock();
+                      }
+                    : undefined
+                }
               >
                 <InlineMediaRow
                   src={raw.image}
@@ -534,6 +663,7 @@ function SlideCopy({
                   side={raw.imageSide}
                   width={raw.imageWidth}
                   follow={groupFollow}
+                  {...photoEditing(edit, { kind: "block", blockIndex })}
                 >
                   <Block
                     block={{ ...shownHeading, image: undefined, imageAlt: undefined, imageSide: undefined }}
@@ -541,12 +671,25 @@ function SlideCopy({
                     previous={previous}
                     noFollow
                     compactHeading={compactHeading}
+                    blockIndex={blockIndex}
+                    interactive={Boolean(edit)}
                   />
                   {shownChildren.map(({ childIdx, shown, prevType }) => (
                     <div
                       key={`${slide.id}-${childIdx}`}
+                      id={edit ? `block-${slide.id}-${childIdx}` : undefined}
                       className={measure ? undefined : "slide-line"}
                       style={measure ? undefined : { animationDelay: `${140 + childIdx * 90}ms` }}
+                      data-stage-block={edit ? String(childIdx) : undefined}
+                      onDragOver={edit?.structureOpen ? (event) => edit.onDragOverBlock(childIdx, event) : undefined}
+                      onDrop={
+                        edit?.structureOpen
+                          ? (event) => {
+                              event.preventDefault();
+                              edit.onDropBlock();
+                            }
+                          : undefined
+                      }
                     >
                       <Block
                         block={shown}
@@ -554,6 +697,8 @@ function SlideCopy({
                         previous={prevType}
                         indented={paragraphDrawsIndent(slide.blocks, childIdx)}
                         grouped={shown.type === "paragraph" && paragraphIndentChoice(slide.blocks, childIdx)}
+                        blockIndex={childIdx}
+                        interactive={Boolean(edit)}
                       />
                     </div>
                   ))}
@@ -609,6 +754,8 @@ export function PitchSlideStage({
   headerControls,
   playNote = null,
   onSelectDot,
+  edit = null,
+  holdFit = false,
 }: {
   slide: PitchSlide;
   slideIndex: number;
@@ -624,6 +771,8 @@ export function PitchSlideStage({
   headerControls?: ReactNode;
   playNote?: string | null;
   onSelectDot?: (dotIndex: number) => void;
+  edit?: StageSession | null;
+  holdFit?: boolean;
 }) {
   const activeLogo = logo ?? CROWDSOURCE_CHOIR_LOGO;
   const coBranded = activeLogo.coBrandCrowdsourceChoir && activeLogo.id !== CROWDSOURCE_CHOIR_LOGO.id;
@@ -642,6 +791,7 @@ export function PitchSlideStage({
   const wash = typeof slide.wash === "number" ? slide.wash : 0.45;
 
   return (
+    <StageEditContext.Provider value={edit}>
     <div
       className={`${monoClass} relative h-full w-full overflow-hidden bg-black text-white ${motion ? "" : "deck-still"}`}
       data-direction={direction}
@@ -710,13 +860,24 @@ export function PitchSlideStage({
           display={displayClass}
           arrived={arrived}
           color={slide.copyColor || "#FFFFFF"}
+          holdFit={holdFit}
           onSplit={(split) => setCopySplit((current) => (current === split ? current : split))}
         />
       </div>
 
-      {pinned || (revealed && punch) ? (
-        <div className="pointer-events-none absolute bottom-16 left-6 right-6 z-20 flex max-w-4xl flex-col gap-4 sm:bottom-20 sm:left-24 sm:right-24">
-          {revealed && punch ? (
+      {pinned || (revealed && punch) || (edit && slide.bottom !== undefined) ? (
+        <div className={`${edit ? "" : "pointer-events-none"} absolute bottom-16 left-6 right-6 z-20 flex max-w-4xl flex-col gap-4 sm:bottom-20 sm:left-24 sm:right-24`}>
+          {edit && slide.bottom !== undefined ? (
+            <p
+              key={`${slide.id}-punch`}
+              data-stage-block="closing"
+              className={`${displayClass} text-2xl uppercase leading-[0.95] text-[#CFFF81] sm:text-4xl ${
+                edit.selected?.kind === "closing" ? "rounded-sm outline outline-2 outline-[#CFFF81]" : ""
+              }`}
+            >
+              <CopySlot text={slide.bottom} field={{ kind: "closing" }} interactive label="Closing reveal" />
+            </p>
+          ) : revealed && punch ? (
             <p
               key={`${slide.id}-punch`}
               className={`${displayClass} punch-in text-2xl uppercase leading-[0.95] text-[#CFFF81] sm:text-4xl`}
@@ -725,8 +886,24 @@ export function PitchSlideStage({
             </p>
           ) : null}
           {pinned ? (
-            <p className={`${displayClass} text-2xl uppercase leading-[0.95] text-[#CFFF81] sm:text-4xl`}>
-              <PitchText text={pinned.text} />
+            <p
+              data-stage-block={edit ? String(pinned.index) : undefined}
+              className={`${displayClass} text-2xl uppercase leading-[0.95] text-[#CFFF81] sm:text-4xl ${
+                edit?.selected?.kind === "text" && edit.selected.blockIndex === pinned.index
+                  ? "rounded-sm outline outline-2 outline-[#CFFF81]"
+                  : ""
+              }`}
+            >
+              {edit ? (
+                <CopySlot
+                  text={pinned.text}
+                  field={{ kind: "text", blockIndex: pinned.index }}
+                  interactive
+                  label="line"
+                />
+              ) : (
+                <PitchText text={pinned.text} />
+              )}
             </p>
           ) : null}
         </div>
@@ -769,5 +946,6 @@ export function PitchSlideStage({
         </div>
       ) : null}
     </div>
+    </StageEditContext.Provider>
   );
 }

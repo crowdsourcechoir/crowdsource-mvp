@@ -1,10 +1,20 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import type { PitchSlide } from "@/app/sobeca-song-garden/content";
+import type { CopyBlock, PitchSlide } from "@/app/sobeca-song-garden/content";
 import { PitchSlideStage } from "@/components/pitch/PitchSlideStage";
+import { stageFieldKey, type StageField, type StageSession } from "@/components/pitch/stage-edit";
+import { AddBlockMenu } from "@/components/settings/AddBlockMenu";
 import type { PitchLogo } from "@/lib/pitches/logo-library";
+import {
+  INLINE_PHOTO_WIDTH_MAX,
+  INLINE_PHOTO_WIDTH_MIN,
+  INLINE_PHOTO_WIDTH_STEP,
+  resolveInlinePhotoWidth,
+} from "@/lib/pitches/inline-photo";
+import { paragraphIndentChoice } from "@/lib/pitches/section-indent";
 import { clampPreviewFrameIndex, type SlidePreviewFrame } from "@/lib/pitches/preview-steps";
+import type { TextBlockType } from "@/lib/pitches/structure";
 
 const STAGE_WIDTH = 1280;
 const STAGE_HEIGHT = 720;
@@ -23,6 +33,10 @@ export function PitchLivePreview({
   monoClass,
   logo,
   sobeca = false,
+  edit = null,
+  holdFit = false,
+  playing = false,
+  onPlayingChange,
 }: {
   slide: PitchSlide;
   slideIndex: number;
@@ -37,6 +51,10 @@ export function PitchLivePreview({
   monoClass: string;
   logo?: PitchLogo;
   sobeca?: boolean;
+  edit?: StageSession | null;
+  holdFit?: boolean;
+  playing?: boolean;
+  onPlayingChange?: (playing: boolean) => void;
 }) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.32);
@@ -56,6 +74,8 @@ export function PitchLivePreview({
     return () => observer.disconnect();
   }, []);
 
+  const authoring = Boolean(edit) && !playing;
+  const [toolbarBox, setToolbarBox] = useState<{ top: number; left: number; width: number } | null>(null);
   const safeIndex = clampPreviewFrameIndex(frameIndex, frames.length);
   const currentFrame = frames[safeIndex] ?? {
     arrived: null,
@@ -66,6 +86,35 @@ export function PitchLivePreview({
   const canPrev = safeIndex > 0;
   const canNext = safeIndex < frames.length - 1;
   const isStepped = slide.reveal === "steps";
+  const selectedKey = edit?.selected ? stageFieldKey(edit.selected) : "";
+
+  useLayoutEffect(() => {
+    const root = viewportRef.current;
+    if (!root || !authoring || !selectedKey) {
+      setToolbarBox(null);
+      return;
+    }
+    const place = () => {
+      const field = root.querySelector<HTMLElement>(`[data-stage-field="${selectedKey}"]`);
+      const anchor = field?.closest<HTMLElement>("[data-stage-block]") ?? field;
+      if (!anchor) {
+        setToolbarBox(null);
+        return;
+      }
+      const frame = root.getBoundingClientRect();
+      const rect = anchor.getBoundingClientRect();
+      const top = Math.max(8, rect.top - frame.top - 36);
+      setToolbarBox({ top, left: Math.max(8, rect.left - frame.left), width: rect.width });
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(root);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [authoring, selectedKey, slide, scale]);
 
   return (
     <div className="space-y-3 rounded-lg border border-[var(--csc-row-divider)] bg-[var(--csc-shell-bg)] p-3.5">
@@ -121,6 +170,9 @@ export function PitchLivePreview({
         ref={viewportRef}
         data-live-slide-preview
         className="relative aspect-video w-full overflow-hidden rounded-md border border-white/15 bg-black"
+        onPointerDown={() => {
+          if (playing) onPlayingChange?.(false);
+        }}
       >
         <div
           style={{
@@ -134,15 +186,20 @@ export function PitchLivePreview({
             slide={slide}
             slideIndex={slideIndex}
             slides={slides}
-            arrived={currentFrame.arrived}
-            revealed={currentFrame.revealed}
+            arrived={authoring ? null : currentFrame.arrived}
+            revealed={authoring ? slide.bottom !== undefined : currentFrame.revealed}
             displayClass={displayClass}
             monoClass={monoClass}
             logo={logo}
             motion={false}
             onSelectDot={onSelectSlide}
+            edit={authoring ? edit : null}
+            holdFit={authoring && holdFit}
           />
         </div>
+        {authoring && edit && toolbarBox ? (
+          <StageToolbar slide={slide} edit={edit} box={toolbarBox} />
+        ) : null}
       </div>
 
       {/* Click-by-click progression controls (#7) */}
@@ -168,11 +225,28 @@ export function PitchLivePreview({
           </button>
         </div>
 
-        <div className="min-w-0 text-right">
-          <p className="text-xs font-medium tabular-nums text-white" data-preview-step-label>
-            {currentFrame.label}
-          </p>
-          <p className="truncate text-[11px] text-white/50">{currentFrame.detail}</p>
+        <div className="flex items-center gap-2">
+          {edit ? (
+            <button
+              type="button"
+              onClick={() => onPlayingChange?.(!playing)}
+              className={`rounded px-2 py-1 text-xs ${
+                playing
+                  ? "border border-[var(--csc-accent)] font-medium text-[var(--csc-accent)]"
+                  : "border border-white/15 text-white/75 hover:text-white"
+              }`}
+            >
+              {playing ? "Edit" : "Play"}
+            </button>
+          ) : null}
+          <div className="min-w-0 text-right">
+            <p className="text-xs font-medium tabular-nums text-white" data-preview-step-label>
+              {authoring ? "Editing" : currentFrame.label}
+            </p>
+            <p className="truncate text-[11px] text-white/50">
+              {authoring ? "The full slide" : currentFrame.detail}
+            </p>
+          </div>
         </div>
       </div>
 
@@ -195,6 +269,186 @@ export function PitchLivePreview({
             );
           })}
         </div>
+      ) : null}
+    </div>
+  );
+}
+
+const TEXT_TYPES: readonly TextBlockType[] = ["title", "heading", "heading2", "heading3", "kicker", "line", "paragraph"];
+
+function toolButton(active: boolean) {
+  return `rounded border px-1.5 py-0.5 text-[11px] ${
+    active
+      ? "border-[var(--csc-accent)] text-[var(--csc-accent)]"
+      : "border-white/15 text-white/75 hover:text-white"
+  }`;
+}
+
+function StageToolbar({
+  slide,
+  edit,
+  box,
+}: {
+  slide: PitchSlide;
+  edit: StageSession;
+  box: { top: number; left: number; width: number };
+}) {
+  const field = edit.selected;
+  if (!field || field.kind === "closing") return null;
+  const active = field;
+  const block = slide.blocks[active.blockIndex];
+  if (!block) return null;
+  const textBlock = "text" in block ? block : null;
+  const media =
+    active.kind === "list-item" && block.type === "list"
+      ? block.itemMedia?.[active.itemIndex] ?? null
+      : textBlock?.image
+        ? {
+            src: textBlock.image,
+            alt: textBlock.imageAlt,
+            side: textBlock.imageSide,
+            width: textBlock.imageWidth,
+          }
+        : null;
+  const mediaTarget =
+    active.kind === "list-item"
+      ? { kind: "list-item" as const, blockIndex: active.blockIndex, itemIndex: active.itemIndex }
+      : { kind: "block" as const, blockIndex: active.blockIndex };
+  const indentOn =
+    block.type === "heading2" || block.type === "heading3"
+      ? block.indent !== false
+      : block.type === "paragraph" && paragraphIndentChoice(slide.blocks, active.blockIndex);
+
+  function applyBold() {
+    const root = document.querySelector(`[data-stage-field="${stageFieldKey(active)}"]`);
+    const sel = window.getSelection();
+    if (root && sel && !sel.isCollapsed && root.contains(sel.anchorNode)) {
+      document.execCommand("bold");
+      return;
+    }
+    if (textBlock && active.kind === "text") edit.onToggleBold(active.blockIndex);
+  }
+
+  return (
+    <div
+      className="absolute z-40 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-1 rounded-md border border-[var(--csc-row-divider)] bg-black/95 px-1.5 py-1"
+      style={{ top: box.top, left: box.left, maxWidth: Math.max(220, box.width) }}
+      onMouseDown={(event) => {
+        const target = event.target as HTMLElement;
+        if (target.closest("select, input, summary, [draggable='true']")) return;
+        event.preventDefault();
+      }}
+    >
+      {textBlock && (TEXT_TYPES as readonly string[]).includes(textBlock.type) ? (
+        <select
+          aria-label="Block style"
+          value={textBlock.type}
+          onChange={(event) => {
+            const next = event.target.value;
+            if ((TEXT_TYPES as readonly string[]).includes(next)) edit.onStyle(active.blockIndex, next as TextBlockType);
+          }}
+          className="rounded border border-white/15 bg-black px-1 py-0.5 text-[11px] text-white/80"
+        >
+          <option value="title">Title</option>
+          <option value="heading">Heading</option>
+          <option value="heading2">Heading 2</option>
+          <option value="heading3">Heading 3</option>
+          <option value="kicker">Kicker</option>
+          <option value="line">Line</option>
+          <option value="paragraph">Paragraph</option>
+        </select>
+      ) : (
+        <span className="px-1 text-[11px] text-white/55">{block.type === "list" ? "List" : block.type === "table" ? "Table" : "Image"}</span>
+      )}
+      {textBlock ? (
+        <button type="button" className={toolButton(textBlock.bold === true)} onClick={applyBold}>
+          Bold
+        </button>
+      ) : null}
+      {edit.structureOpen && (block.type === "paragraph" || block.type === "heading2" || block.type === "heading3") ? (
+        <button type="button" className={toolButton(Boolean(indentOn))} onClick={() => edit.onToggleIndent(active.blockIndex)}>
+          Indent
+        </button>
+      ) : null}
+      {edit.structureOpen && block.type === "paragraph" ? (
+        <button type="button" className={toolButton(block.rule === true)} onClick={() => edit.onToggleRule(active.blockIndex)}>
+          Bar
+        </button>
+      ) : null}
+      {textBlock || block.type === "list" ? (
+        <button type="button" className={toolButton(Boolean(media?.src))} onClick={() => edit.onOpenMedia(mediaTarget)}>
+          Photo
+        </button>
+      ) : null}
+      {media?.src ? (
+        <>
+          <button
+            type="button"
+            className={toolButton(media.side !== "right")}
+            onClick={() => edit.onPhotoSide(mediaTarget, "left")}
+          >
+            Left
+          </button>
+          <button
+            type="button"
+            className={toolButton(media.side === "right")}
+            onClick={() => edit.onPhotoSide(mediaTarget, "right")}
+          >
+            Right
+          </button>
+          <input
+            type="range"
+            min={INLINE_PHOTO_WIDTH_MIN}
+            max={INLINE_PHOTO_WIDTH_MAX}
+            step={INLINE_PHOTO_WIDTH_STEP}
+            aria-label="Photo size"
+            value={resolveInlinePhotoWidth(media.width)}
+            onPointerDown={() => edit.onGestureStart()}
+            onPointerUp={() => edit.onGestureEnd()}
+            onChange={(event) => edit.onPhotoWidth(mediaTarget, Number(event.target.value))}
+            className="w-16 accent-[var(--csc-accent)]"
+          />
+          <button type="button" className={toolButton(false)} onClick={() => edit.onClearPhoto(mediaTarget)}>
+            Remove photo
+          </button>
+        </>
+      ) : null}
+      {edit.structureOpen && block.type === "table" ? (
+        <>
+          <button type="button" className={toolButton(false)} onClick={() => edit.onAddTableRow(active.blockIndex)}>
+            Add row
+          </button>
+          {active.kind === "table-cell" && block.rows.length > 1 ? (
+            <button type="button" className={toolButton(false)} onClick={() => edit.onDeleteTableRow(active.blockIndex, active.row)}>
+              Delete row
+            </button>
+          ) : null}
+        </>
+      ) : null}
+      {edit.structureOpen && active.kind === "list-item" && block.type === "list" && block.items.length > 1 ? (
+        <button type="button" className={toolButton(false)} onClick={() => edit.onDeleteListItem(active.blockIndex, active.itemIndex)}>
+          Delete bullet
+        </button>
+      ) : null}
+      {edit.structureOpen ? (
+        <AddBlockMenu compact placement="down" label="Add block after" onChoose={(choice) => edit.onInsert(active.blockIndex + 1, choice)} />
+      ) : null}
+      {edit.structureOpen && block ? (
+        <button
+          type="button"
+          draggable
+          aria-label="Drag block"
+          className="csc-btn-circle cursor-grab text-[11px] text-white/70"
+          onDragStart={(event) => edit.onDragStartBlock(active.blockIndex, event)}
+          onDragEnd={() => edit.onDragEndBlock()}
+        >
+          ⋮⋮
+        </button>
+      ) : null}
+      {edit.structureOpen ? (
+        <button type="button" className={toolButton(false)} onClick={() => edit.onDeleteBlock(active.blockIndex)}>
+          Delete
+        </button>
       ) : null}
     </div>
   );

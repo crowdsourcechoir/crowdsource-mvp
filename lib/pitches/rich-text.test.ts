@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { pitchTextParts, plainPitchText, toggleBoldMarkup } from "./rich-text";
+import { htmlToPitchText, pitchTextParts, pitchTextToHtml, plainPitchText, toggleBoldMarkup } from "./rich-text";
 
 assert.deepEqual(pitchTextParts("Stories. **Hopes.** Connections."), [
   { bold: false, text: "Stories. " },
@@ -30,5 +30,20 @@ assert.equal(
 assert.deepEqual(pitchTextParts("[Unsafe](javascript:alert(1))"), [
   { bold: false, text: "[Unsafe](javascript:alert(1))" },
 ]);
+
+const samples = [
+  "Stories. **Hopes.** Connections.",
+  "Crowdsource Choir · [Watch Gather](https://youtube.com/shorts/xihYC2S7Fp0)",
+  "[Watch **Gather**](https://youtube.com/shorts/xihYC2S7Fp0)",
+  "Line one\nLine two",
+  "A & B < C",
+];
+for (const sample of samples) {
+  assert.equal(htmlToPitchText(pitchTextToHtml(sample)), sample);
+}
+assert.equal(htmlToPitchText("<div>Hello</div><div>World</div>"), "Hello\nWorld");
+assert.equal(htmlToPitchText('<span style="font-weight: bold">Fan</span>'), "**Fan**");
+assert.equal(htmlToPitchText("<strong><b>Fan</b></strong>"), "**Fan**");
+assert.equal(htmlToPitchText('<a href="javascript:alert(1)">Nope</a>'), "Nope");
 
 console.log("pitch rich text ok");

@@ -379,7 +379,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
           "Contextual menus for Duplicate, Reset to starting deck, and Delete slide with consequence prompts and one-click Undo recovery",
           "Add, duplicate, reorder, and delete slides",
           "Add a block from one menu (Title, Kicker, Heading, Heading 2, Heading 3, Line, Paragraph, List, Table), including a + between blocks and / in an empty block",
-          "Drag slides in the outline and blocks in the editor, with an insertion line and undo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z), including after Reset",
+          "Edit copy on the live slide. Drag slides in the outline and blocks on the stage, with an insertion line and undo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z), including after Reset",
           "Indent every paragraph under a Heading 2 or Heading 3 until the next header, and toggle Indent per paragraph",
           "Edit words, photos, and copy color",
           "Master Logos category with Crowdsource Choir and Fan Chant brand marks (plus custom logo upload), placing a chosen product mark large in the upper-left and aligning Crowdsource Choir on the right beneath Play",

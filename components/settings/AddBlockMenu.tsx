@@ -21,12 +21,14 @@ export function AddBlockMenu({
   label = "Add block",
   compact = false,
   forceOpen = false,
+  placement = "up",
   onClose,
   onChoose,
 }: {
   label?: string;
   compact?: boolean;
   forceOpen?: boolean;
+  placement?: "up" | "down";
   onClose?: () => void;
   onChoose: (choice: AddBlockChoice) => void;
 }) {
@@ -65,7 +67,9 @@ export function AddBlockMenu({
       <div
         role="menu"
         aria-label={label}
-        className="absolute bottom-full left-0 z-30 mb-1 w-44 rounded-md border border-[var(--csc-row-divider)] bg-[var(--csc-shell-bg)] py-1 shadow-lg"
+        className={`absolute left-0 z-30 w-44 rounded-md border border-[var(--csc-row-divider)] bg-[var(--csc-shell-bg)] py-1 shadow-lg ${
+          placement === "down" ? "top-full mt-1" : "bottom-full mb-1"
+        }`}
       >
         {ADD_BLOCK_CHOICES.map((option) => (
           <button
