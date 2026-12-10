@@ -186,7 +186,7 @@ function Block({
   const follow = noFollow ? "" : pitchFollowMargin(block.type, previous, footer, grouped);
   if (block.type === "title") {
     return (
-      <h1 className={`${display} max-w-5xl break-words text-5xl uppercase leading-[0.84] tracking-wide [overflow-wrap:anywhere] sm:text-8xl lg:text-9xl${weight(block)}`}>
+      <h1 className={`${display} w-full break-words text-5xl uppercase leading-[0.84] tracking-wide [overflow-wrap:anywhere] sm:text-8xl lg:text-9xl${weight(block)}`}>
         <CopySlot text={block.text} field={{ kind: "text", blockIndex }} interactive={interactive} label={block.type} />
       </h1>
     );
@@ -194,7 +194,7 @@ function Block({
   if (block.type === "heading") {
     return (
       <h2
-        className={`${display} max-w-5xl break-words text-4xl uppercase leading-[0.86] tracking-wide [overflow-wrap:anywhere] ${
+        className={`${display} w-full break-words text-4xl uppercase leading-[0.86] tracking-wide [overflow-wrap:anywhere] ${
           compactHeading ? "sm:text-6xl lg:text-7xl" : "sm:text-7xl lg:text-8xl"
         }${weight(block)}`}
       >
@@ -205,7 +205,7 @@ function Block({
   if (block.type === "heading2") {
     return (
       <h3
-        className={`${display} ${follow} flex max-w-4xl items-start gap-3 text-2xl leading-[0.9] tracking-wide ${
+        className={`${display} ${follow} flex w-full items-start gap-3 text-2xl leading-[0.9] tracking-wide ${
           compactHeading ? "sm:text-3xl lg:text-4xl" : "sm:text-4xl lg:text-5xl"
         }${weight(block)}`}
       >
@@ -218,7 +218,7 @@ function Block({
   }
   if (block.type === "heading3") {
     return (
-      <h4 className={`${follow} flex max-w-5xl items-start gap-3 ${noFollow ? "pl-1" : "pl-1 sm:pl-12"} text-2xl leading-snug tracking-wide sm:gap-4 sm:text-4xl lg:text-5xl${weight(block)}`}>
+      <h4 className={`${follow} flex w-full items-start gap-3 ${noFollow ? "pl-1" : "pl-1 sm:pl-12"} text-2xl leading-snug tracking-wide sm:gap-4 sm:text-4xl lg:text-5xl${weight(block)}`}>
         <span aria-hidden="true" className="mt-[0.45em] h-[0.28em] w-[0.28em] shrink-0 rounded-full bg-[#CFFF81]" />
         <span className="min-w-0 break-words [overflow-wrap:anywhere]">
           <CopySlot text={block.text} field={{ kind: "text", blockIndex }} interactive={interactive} label={block.type} />
@@ -235,7 +235,7 @@ function Block({
   }
   if (block.type === "line") {
     return (
-      <p className={`${display} ${noFollow ? "" : "mt-6 sm:mt-8 "}max-w-4xl break-words text-2xl uppercase leading-[0.92] text-[#CFFF81] sm:text-5xl${weight(block)}`}>
+      <p className={`${display} ${noFollow ? "" : "mt-6 sm:mt-8 "}w-full break-words text-2xl uppercase leading-[0.92] text-[#CFFF81] sm:text-5xl${weight(block)}`}>
         <CopySlot text={block.text} field={{ kind: "text", blockIndex }} interactive={interactive} label={block.type} />
       </p>
     );
@@ -243,10 +243,10 @@ function Block({
   if (block.type === "paragraph") {
     return (
       <p
-        className={`max-w-none break-words text-[15px] ${
+        className={`w-full break-words text-[15px] ${
           noFollow
-            ? "font-medium leading-snug sm:max-w-4xl sm:text-xl lg:text-2xl"
-            : `sm:max-w-3xl sm:text-lg ${indented ? "pl-4 leading-snug" : "leading-relaxed"}`
+            ? "font-medium leading-snug sm:text-xl lg:text-2xl"
+            : `sm:text-lg ${indented ? "pl-4 leading-snug" : "leading-relaxed"}`
         }${weight(block)} ${block.rule ? "flex items-start gap-3" : ""} ${footer ? "text-white/85" : follow}`}
       >
         {block.rule ? <span aria-hidden="true" className="h-[1lh] w-0.5 shrink-0 bg-[#CFFF81]" /> : null}
@@ -301,7 +301,7 @@ function Block({
           onPointerDown={(event) => {
             event.preventDefault();
             event.stopPropagation();
-            const frame = event.currentTarget.closest("[data-slide-copy]");
+            const frame = event.currentTarget.parentElement?.parentElement;
             const frameWidth = frame?.getBoundingClientRect().width || 1;
             const startX = event.clientX;
             const start = width;
@@ -330,10 +330,10 @@ function Block({
     const hasMedia = Boolean(block.itemMedia?.some((media) => Boolean(media?.src)));
     return (
       <ul
-        className={`mt-5 max-w-none ${
+        className={`mt-5 w-full ${
           hasMedia
-            ? "space-y-3.5 leading-snug sm:max-w-5xl sm:text-xl lg:text-2xl"
-            : "space-y-2 leading-relaxed sm:max-w-3xl sm:text-lg"
+            ? "space-y-3.5 leading-snug sm:text-xl lg:text-2xl"
+            : "space-y-2 leading-relaxed sm:text-lg"
         } text-[15px] sm:mt-6`}
       >
         {block.items.map((item, index) => {
@@ -377,7 +377,7 @@ function Block({
             <li
               key={index}
               data-media-row=""
-              className="flex max-w-5xl items-center gap-4 sm:gap-7"
+              className="flex w-full items-center gap-4 sm:gap-7"
             >
               {media.side === "right" ? (
                 <>
@@ -397,7 +397,7 @@ function Block({
     );
   }
   return (
-    <div className="mt-6 max-w-5xl overflow-x-auto">
+    <div className="mt-6 w-full overflow-x-auto">
       <table className="w-full min-w-[36rem] border-collapse text-left text-sm sm:text-base">
         <thead>
           <tr>
@@ -557,7 +557,7 @@ function SlideCopy({
       <div
         key={`${slide.id}-${blockIndex}`}
         id={edit ? `block-${slide.id}-${blockIndex}` : undefined}
-        className={`${measure ? "" : "slide-line"} ${selected ? "rounded-sm outline outline-2 outline-[#CFFF81]" : ""}`.trim()}
+        className={`min-w-0 w-full ${measure ? "" : "slide-line"} ${selected ? "rounded-sm outline outline-2 outline-[#CFFF81]" : ""}`.trim()}
         style={measure ? undefined : { animationDelay: `${140 + blockIndex * 90}ms` }}
         data-copy-block={bodyIndex === null ? undefined : ""}
         data-copy-type={bodyIndex === null ? undefined : hasInlineMedia(shown) ? "inline-image" : shown.type}
@@ -597,6 +597,18 @@ function SlideCopy({
       const blockIndex = indexes[cursor]!;
       const raw = slide.blocks[blockIndex];
       const previous = cursor === 0 ? firstPrevious : slide.blocks[indexes[cursor - 1]!]?.type;
+      const nextIndex = indexes[cursor + 1];
+      const nextRaw = nextIndex === undefined ? undefined : slide.blocks[nextIndex];
+      if (raw?.row && nextRaw?.row === raw.row && nextIndex !== undefined) {
+        out.push(
+          <div key={`${slide.id}-row-${blockIndex}`} className="grid grid-cols-2 items-start gap-x-6 sm:gap-x-10">
+            {renderBlock(blockIndex, previous, measured ? cursor : null)}
+            {renderBlock(nextIndex, raw.type, measured ? cursor + 1 : null)}
+          </div>
+        );
+        cursor += 2;
+        continue;
+      }
       if (raw && (raw.type === "heading2" || raw.type === "heading3") && raw.image) {
         const childIndexes: number[] = [];
         let scan = cursor + 1;
@@ -605,6 +617,7 @@ function SlideCopy({
           const nextRaw = slide.blocks[nextBlockIndex];
           if (
             nextRaw?.type === "paragraph" &&
+            !nextRaw.row &&
             !nextRaw.image &&
             paragraphDrawsIndent(slide.blocks, nextBlockIndex)
           ) {
@@ -705,12 +718,7 @@ function SlideCopy({
 
   const titlePrevious = undefined;
   if (columns === null) {
-    return (
-      <div>
-        {renderRun(title, titlePrevious, false)}
-        {renderRun(body, slide.blocks[title[title.length - 1]]?.type, measure)}
-      </div>
-    );
+    return <div>{renderRun(flow, titlePrevious, measure)}</div>;
   }
 
   const left = body.slice(0, columns);
@@ -844,7 +852,7 @@ export function PitchSlideStage({
           color={slide.copyColor || "#FFFFFF"}
         />
         {pinned || (revealed && punch) || (edit && slide.bottom !== undefined) ? (
-        <div className={`${edit ? "" : "pointer-events-none"} mt-auto flex max-w-4xl flex-col gap-4 pt-12`}>
+        <div className={`${edit ? "" : "pointer-events-none"} mt-auto flex w-full flex-col gap-4 pt-12`}>
           {edit && slide.bottom !== undefined ? (
             <p
               key={`${slide.id}-punch`}

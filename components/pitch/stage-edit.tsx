@@ -64,6 +64,7 @@ export type StageSession = {
   onAddTableRow: (blockIndex: number) => void;
   onDeleteTableRow: (blockIndex: number, rowIndex: number) => void;
   onInsert: (index: number, choice: TextBlockType | "list" | "table" | "photo") => void;
+  onShareRow: (blockIndex: number) => void;
   onDragStartBlock: (blockIndex: number, event: DragEvent<HTMLElement>) => void;
   onDragEndBlock: () => void;
 };

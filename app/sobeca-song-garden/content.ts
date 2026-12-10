@@ -19,7 +19,7 @@ type PitchText = {
   imageWidth?: number;
 };
 
-export type CopyBlock =
+export type CopyBlock = (
   | ({ type: "kicker" } & PitchText)
   | ({ type: "title" } & PitchText)
   | ({ type: "heading" } & PitchText)
@@ -29,7 +29,11 @@ export type CopyBlock =
   | ({ type: "line" } & PitchText)
   | { type: "image"; src: string; alt: string; /** Width as a percent of the page. Omitted photos fill the page. */ width?: number }
   | { type: "table"; headers: string[]; rows: string[][] }
-  | { type: "list"; items: string[]; itemMedia?: Array<ListItemMedia | null> };
+  | { type: "list"; items: string[]; itemMedia?: Array<ListItemMedia | null> }
+) & {
+  /** Shared with one neighboring block. The two sit on one row. */
+  row?: string;
+};
 
 export type PitchSlide = {
   id: string;

@@ -42,6 +42,35 @@ export function insertSlide(slides: PitchSlide[], afterId: string | null): Slide
   return { slides: next, id };
 }
 
+function withoutRow(block: CopyBlock): CopyBlock {
+  if (!block.row) return block;
+  const next = { ...block };
+  delete next.row;
+  return next;
+}
+
+function newRowId(): string {
+  return `r-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** A row is two neighboring blocks that share an id. Anything else is full width. */
+export function normalizeRows(blocks: CopyBlock[]): CopyBlock[] {
+  const counts = new Map<string, number>();
+  for (const block of blocks) {
+    if (block.row) counts.set(block.row, (counts.get(block.row) ?? 0) + 1);
+  }
+  return blocks.map((block, index) => {
+    const id = block.row;
+    if (!id || counts.get(id) !== 2) return withoutRow(block);
+    const neighbor = blocks[index - 1]?.row === id || blocks[index + 1]?.row === id;
+    return neighbor ? block : withoutRow(block);
+  });
+}
+
+function settle(slide: PitchSlide, blocks: CopyBlock[]): PitchSlide {
+  return { ...slide, blocks: normalizeRows(blocks) };
+}
+
 function cloneBlock(block: CopyBlock): CopyBlock {
   if (block.type === "list") {
     return {
@@ -122,7 +151,7 @@ export function insertBlock(slides: PitchSlide[], slideId: string, index: number
       if (item.id !== slideId) return item;
       const blocks = item.blocks.slice();
       blocks.splice(at, 0, block);
-      return { ...item, blocks };
+      return settle(item, blocks);
     }),
   };
 }
@@ -138,7 +167,74 @@ export function duplicateBlock(slides: PitchSlide[], slideId: string, index: num
   const slide = slides.find((item) => item.id === slideId);
   const block = slide?.blocks[index];
   if (!slide || !block) return { slides };
-  return insertBlock(slides, slideId, index + 1, cloneBlock(block));
+  return insertBlock(slides, slideId, index + 1, withoutRow(cloneBlock(block)));
+}
+
+export function besideDestination(from: number, target: number, side: "left" | "right"): number {
+  if (from === target || from < 0 || target < 0) return from;
+  const adjusted = from < target ? target - 1 : target;
+  return side === "right" ? adjusted + 1 : adjusted;
+}
+
+/** Move one block to the left or right edge of another and put them on one row. */
+export function placeBeside(
+  slides: PitchSlide[],
+  slideId: string,
+  from: number,
+  target: number,
+  side: "left" | "right"
+): SlideEdit {
+  const slide = slides.find((item) => item.id === slideId);
+  if (!slide || from === target) return { slides };
+  if (from < 0 || target < 0 || from >= slide.blocks.length || target >= slide.blocks.length) return { slides };
+  const blocks = slide.blocks.map(cloneBlock);
+  const moving = blocks[from];
+  if (!moving) return { slides };
+  const oldRow = moving.row;
+  const targetRow = blocks[target]?.row;
+  blocks.splice(from, 1);
+  const adjusted = from < target ? target - 1 : target;
+  const at = side === "right" ? adjusted + 1 : adjusted;
+  const id = newRowId();
+  blocks.splice(at, 0, { ...withoutRow(moving), row: id });
+  const partner = side === "right" ? at - 1 : at + 1;
+  const partnerBlock = blocks[partner];
+  if (!partnerBlock) return { slides };
+  blocks[partner] = { ...partnerBlock, row: id };
+  for (let index = 0; index < blocks.length; index += 1) {
+    if (index === at || index === partner) continue;
+    const row = blocks[index]?.row;
+    if (row && (row === oldRow || row === targetRow)) blocks[index] = withoutRow(blocks[index]!);
+  }
+  return {
+    slides: slides.map((item) => (item.id === slideId ? settle(item, blocks) : item)),
+  };
+}
+
+/** Put this block and the next one on the same row, keeping their order. */
+export function pairWithNext(slides: PitchSlide[], slideId: string, index: number): SlideEdit {
+  const slide = slides.find((item) => item.id === slideId);
+  if (!slide || index < 0 || index + 1 >= slide.blocks.length) return { slides };
+  const id = newRowId();
+  const leftRow = slide.blocks[index]?.row;
+  const rightRow = slide.blocks[index + 1]?.row;
+  const blocks = slide.blocks.map((block, blockIndex) => {
+    if (blockIndex === index || blockIndex === index + 1) return { ...block, row: id };
+    if (block.row && (block.row === leftRow || block.row === rightRow)) return withoutRow(block);
+    return block;
+  });
+  return {
+    slides: slides.map((item) => (item.id === slideId ? settle(item, blocks) : item)),
+  };
+}
+
+export function releaseBlock(slides: PitchSlide[], slideId: string, index: number): SlideEdit {
+  const slide = slides.find((item) => item.id === slideId);
+  if (!slide || index < 0 || index >= slide.blocks.length) return { slides };
+  const blocks = slide.blocks.map((block, blockIndex) => (blockIndex === index ? withoutRow(block) : block));
+  return {
+    slides: slides.map((item) => (item.id === slideId ? settle(item, blocks) : item)),
+  };
 }
 
 export function reorderBlocks(slides: PitchSlide[], slideId: string, from: number, to: number): SlideEdit {
@@ -148,8 +244,8 @@ export function reorderBlocks(slides: PitchSlide[], slideId: string, from: numbe
       if (from === to || from < 0 || to < 0 || from >= slide.blocks.length || to >= slide.blocks.length) return slide;
       const blocks = slide.blocks.slice();
       const [block] = blocks.splice(from, 1);
-      blocks.splice(to, 0, block!);
-      return { ...slide, blocks };
+      blocks.splice(to, 0, withoutRow(block!));
+      return settle(slide, blocks);
     }),
   };
 }
@@ -168,7 +264,7 @@ export function removeBlock(slides: PitchSlide[], slideId: string, index: number
   if (slide.blocks.length <= 1) return { error: "A slide needs at least one block. Delete the slide to remove it." };
   return {
     slides: slides.map((item) =>
-      item.id === slideId ? { ...item, blocks: item.blocks.filter((_, blockIndex) => blockIndex !== index) } : item
+      item.id === slideId ? settle(item, item.blocks.filter((_, blockIndex) => blockIndex !== index)) : item
     ),
   };
 }
@@ -181,8 +277,8 @@ export function moveBlock(slides: PitchSlide[], slideId: string, index: number, 
       if (index < 0 || target < 0 || index >= slide.blocks.length || target >= slide.blocks.length) return slide;
       const blocks = slide.blocks.slice();
       const [block] = blocks.splice(index, 1);
-      blocks.splice(target, 0, block);
-      return { ...slide, blocks };
+      blocks.splice(target, 0, withoutRow(block!));
+      return settle(slide, blocks);
     }),
   };
 }

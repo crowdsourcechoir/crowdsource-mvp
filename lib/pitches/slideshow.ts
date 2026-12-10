@@ -19,6 +19,7 @@ export function pinnedLine(slide: { reveal?: string; blocks: CopyBlock[] }): { i
   if (slide.reveal === "steps") return null;
   const index = slide.blocks.length - 1;
   const block = slide.blocks[index];
+  if (block?.row) return null;
   if (block?.type === "line" && !block.image && block.text.trim()) return { index, text: block.text.trim() };
   return null;
 }

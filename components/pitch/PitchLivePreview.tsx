@@ -425,6 +425,24 @@ function StageToolbar({
           Delete bullet
         </button>
       ) : null}
+      {edit.structureOpen &&
+      (active.blockIndex < slide.blocks.length - 1 ||
+        (block.row !== undefined && slide.blocks[active.blockIndex - 1]?.row === block.row)) ? (
+        <button
+          type="button"
+          className={toolButton(
+            block.row !== undefined &&
+              (slide.blocks[active.blockIndex - 1]?.row === block.row ||
+                slide.blocks[active.blockIndex + 1]?.row === block.row)
+          )}
+          onClick={() => edit.onShareRow(active.blockIndex)}
+        >
+          {block.row !== undefined &&
+          (slide.blocks[active.blockIndex - 1]?.row === block.row || slide.blocks[active.blockIndex + 1]?.row === block.row)
+            ? "Own row"
+            : "Share row"}
+        </button>
+      ) : null}
       {edit.structureOpen ? (
         <AddBlockMenu compact placement="down" label="Add block after" onChoose={(choice) => edit.onInsert(active.blockIndex + 1, choice)} />
       ) : null}

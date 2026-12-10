@@ -21,12 +21,16 @@ import {
 import {
   addListItem,
   addTableRow,
+  besideDestination,
   blockForAddChoice,
   duplicateBlock,
   duplicateSlide,
   insertBlock,
   insertSlide,
   moveSlide,
+  pairWithNext,
+  placeBeside,
+  releaseBlock,
   removeBlock,
   reorderSlides,
   removeListItem,
@@ -295,7 +299,13 @@ export default function PitchEditor({
   const slideListRef = useRef<HTMLElement>(null);
   const pointerRef = useRef<number | null>(null);
   const scrollRaf = useRef<number | null>(null);
-  const dropLineRef = useRef<{ kind: "slide" | "block"; slideId: string | null; gap: number } | null>(null);
+  const dropLineRef = useRef<{
+    kind: "slide" | "block";
+    slideId: string | null;
+    gap: number;
+    side?: "left" | "right";
+    target?: number;
+  } | null>(null);
   const lineEl = useRef<HTMLDivElement>(null);
   const focusRef = useRef<{ slideId: string; blockIndex: number; itemIndex?: number } | null>(null);
   const [mediaTarget, setMediaTarget] = useState<
@@ -1025,7 +1035,13 @@ export default function PitchEditor({
   }
 
   function showDropLine(
-    next: { kind: "slide" | "block"; slideId: string | null; gap: number } | null,
+    next: {
+      kind: "slide" | "block";
+      slideId: string | null;
+      gap: number;
+      side?: "left" | "right";
+      target?: number;
+    } | null,
     rect?: DOMRect,
     before?: boolean
   ) {
@@ -1036,11 +1052,19 @@ export default function PitchEditor({
       el.style.display = "none";
       return;
     }
-    const y = before ? rect.top : Math.max(rect.top, rect.bottom - 2);
     el.style.display = "block";
+    if (next.side) {
+      el.style.top = `${rect.top}px`;
+      el.style.left = next.side === "left" ? `${rect.left}px` : `${rect.right - 2}px`;
+      el.style.width = "2px";
+      el.style.height = `${rect.height}px`;
+      return;
+    }
+    const y = before ? rect.top : Math.max(rect.top, rect.bottom - 2);
     el.style.top = `${y}px`;
     el.style.left = `${rect.left}px`;
     el.style.width = `${rect.width}px`;
+    el.style.height = "2px";
   }
 
   function ensureScrollLoop() {
@@ -1082,6 +1106,15 @@ export default function PitchEditor({
     clearDraggingMarks();
     if (!drag || !line || line.kind !== "block" || line.slideId !== drag.slideId) return;
     const count = (slidesRef.current ?? []).find((item) => item.id === drag.slideId)?.blocks.length ?? 0;
+    if (line.side && line.target !== undefined && line.target !== drag.index) {
+      const to = besideDestination(drag.index, line.target, line.side);
+      rememberHistory();
+      const result = placeBeside(slidesRef.current ?? [], drag.slideId, drag.index, line.target, line.side);
+      if ("error" in result) return;
+      commit(result);
+      writeKeys(drag.slideId, moveBlockKey(keysFor(drag.slideId, count), drag.index, to));
+      return;
+    }
     const to = insertionIndex(drag.index, line.gap);
     if (to === drag.index || to < 0 || to >= count) return;
     rememberHistory();
@@ -1501,11 +1534,38 @@ export default function PitchEditor({
       onGestureEnd: () => {
         gestureRef.current = false;
       },
+      onShareRow: (blockIndex) => {
+        const slide = (slidesRef.current ?? []).find((item) => item.id === slideId);
+        const block = slide?.blocks[blockIndex];
+        if (!slide || !block) return;
+        const paired =
+          (block.row && slide.blocks[blockIndex + 1]?.row === block.row) ||
+          (block.row && slide.blocks[blockIndex - 1]?.row === block.row);
+        rememberHistory();
+        const result = paired
+          ? releaseBlock(slidesRef.current ?? [], slideId, blockIndex)
+          : pairWithNext(slidesRef.current ?? [], slideId, blockIndex);
+        if ("error" in result) {
+          showToast(result.error);
+          return;
+        }
+        commit(result);
+      },
       onDragOverBlock: (blockIndex, event) => {
         if (!dragRef.current || dragRef.current.slideId !== slideId) return;
         event.preventDefault();
         pointerRef.current = event.clientY;
         const rect = event.currentTarget.getBoundingClientRect();
+        const localX = event.clientX - rect.left;
+        const edge = Math.min(72, rect.width * 0.22);
+        if (dragRef.current.index !== blockIndex && localX <= edge) {
+          showDropLine({ kind: "block", slideId, gap: blockIndex, side: "left", target: blockIndex }, rect);
+          return;
+        }
+        if (dragRef.current.index !== blockIndex && localX >= rect.width - edge) {
+          showDropLine({ kind: "block", slideId, gap: blockIndex + 1, side: "right", target: blockIndex }, rect);
+          return;
+        }
         const before = event.clientY < rect.top + rect.height / 2;
         showDropLine({ kind: "block", slideId, gap: before ? blockIndex : blockIndex + 1 }, rect, before);
       },
@@ -1529,6 +1589,7 @@ export default function PitchEditor({
             ...(existing.image && existing.imageAlt ? { imageAlt: existing.imageAlt } : {}),
             ...(existing.image && existing.imageSide === "right" ? { imageSide: "right" as const } : {}),
             ...(existing.image && existing.imageWidth ? { imageWidth: existing.imageWidth } : {}),
+            ...(existing.row ? { row: existing.row } : {}),
           });
         });
       },
@@ -1630,7 +1691,7 @@ export default function PitchEditor({
         <div
           ref={lineEl}
           aria-hidden
-          className="pointer-events-none fixed z-[70] hidden h-0.5 bg-[var(--csc-accent)]"
+          className="pointer-events-none fixed z-[70] hidden bg-[var(--csc-accent)]"
         />
         {/* Persistent compact workspace top bar */}
         <div className="sticky top-0 z-30 -mx-1 border-y border-[var(--csc-row-divider)] bg-[var(--csc-shell-bg)] px-1 py-2.5">

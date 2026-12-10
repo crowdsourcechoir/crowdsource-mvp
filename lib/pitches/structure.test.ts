@@ -9,7 +9,11 @@ import {
   duplicateSlide,
   insertSlide,
   blockForAddChoice,
+  besideDestination,
   duplicateBlock,
+  pairWithNext,
+  placeBeside,
+  releaseBlock,
   insertBlock,
   moveBlock,
   moveSlide,
@@ -209,5 +213,31 @@ assert.equal("text" in photoOnly, false);
 const insertedBlock = insertBlock(start, "close", 1, blockForAddChoice("kicker"));
 if ("error" in insertedBlock) throw new Error(insertedBlock.error);
 assert.equal(insertedBlock.slides[1]?.blocks[1]?.type, "kicker");
+
+const paired = pairWithNext(start, "close", 0);
+if ("error" in paired) throw new Error("pair failed");
+const pairLeft = paired.slides[1]?.blocks[0];
+const pairRight = paired.slides[1]?.blocks[1];
+assert.equal(pairLeft?.row, pairRight?.row);
+assert.equal(Boolean(pairLeft?.row), true);
+assert.equal(paired.slides[1]?.blocks[2]?.row, undefined);
+const savedPair = acceptSlides(paired.slides);
+assert.equal(savedPair?.[1]?.blocks[0]?.row, savedPair?.[1]?.blocks[1]?.row);
+
+const released = releaseBlock(paired.slides, "close", 0);
+if ("error" in released) throw new Error("release failed");
+assert.equal(released.slides[1]?.blocks[0]?.row, undefined);
+assert.equal(released.slides[1]?.blocks[1]?.row, undefined);
+
+const beside = placeBeside(start, "close", 2, 0, "right");
+if ("error" in beside) throw new Error("beside failed");
+assert.equal(besideDestination(2, 0, "right"), 1);
+assert.equal(beside.slides[1]?.blocks[0]?.type, "paragraph");
+assert.equal(beside.slides[1]?.blocks[1]?.row, beside.slides[1]?.blocks[0]?.row);
+assert.equal(beside.slides[1]?.blocks[2]?.row, undefined);
+
+const unpaired = reorderBlocks(beside.slides, "close", 1, 2);
+if ("error" in unpaired) throw new Error("unpair reorder failed");
+assert.equal(unpaired.slides[1]?.blocks.every((block) => block.row === undefined), true);
 
 console.log("pitch structure tests ok");

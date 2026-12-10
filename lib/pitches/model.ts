@@ -27,6 +27,7 @@ import {
   type PitchLogoTone,
 } from "@/lib/pitches/logo-library";
 import { clampInlinePhotoWidth, clampPagePhotoWidth } from "@/lib/pitches/inline-photo";
+import { normalizeRows } from "@/lib/pitches/structure";
 import { overlayColor as storedOverlayColor } from "@/lib/pitches/photo-overlay";
 
 const DEFAULT_COPY_COLOR = "#FFFFFF";
@@ -291,9 +292,25 @@ function isValidInlineMediaEntry(entry: unknown): boolean {
   return true;
 }
 
+function rowOk(value: unknown): boolean {
+  if (value === undefined) return true;
+  return typeof value === "string" && /^r-[a-z0-9]{4,12}$/.test(value);
+}
+
+function stampRow(block: CopyBlock, row: unknown): CopyBlock {
+  if (typeof row !== "string" || !/^r-[a-z0-9]{4,12}$/.test(row)) {
+    if (!block.row) return block;
+    const next = { ...block };
+    delete next.row;
+    return next;
+  }
+  return { ...block, row };
+}
+
 function isBlock(value: unknown): value is CopyBlock {
   if (!value || typeof value !== "object") return false;
   const block = value as CopyBlock;
+  if (!rowOk(block.row)) return false;
   if (block.type === "list") {
     if (!Array.isArray(block.items) || !block.items.every((item) => typeof item === "string" && item.length <= MAX_TEXT)) {
       return false;
@@ -469,7 +486,7 @@ function sanitizeSlides(value: unknown): PitchSlide[] | null {
       photoOverlay: grade,
       photoOverlayAmount: overlayAmount(slide.photoOverlayAmount, grade),
       photoOverlayColor: grade ? storedOverlayColor(slide.photoOverlayColor) : undefined,
-      blocks: slide.blocks.map(copyBlock),
+      blocks: normalizeRows(slide.blocks.map((block) => stampRow(copyBlock(block), block.row))),
     };
   });
   if (slides.length !== value.length) return null;
