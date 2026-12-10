@@ -8,6 +8,12 @@ import { StageText } from "@/components/pitch/StageText";
 import { StageEditContext, stageFieldKey, type StageField, type StageSession } from "@/components/pitch/stage-edit";
 import { SlideBackground } from "@/components/pitch/SlideBackground";
 import { pitchFollowMargin } from "@/lib/pitches/block-space";
+import {
+  PAGE_PHOTO_WIDTH_MAX,
+  PAGE_PHOTO_WIDTH_MIN,
+  PAGE_PHOTO_WIDTH_STEP,
+  resolvePagePhotoWidth,
+} from "@/lib/pitches/inline-photo";
 import { CROWDSOURCE_CHOIR_LOGO, type PitchLogo } from "@/lib/pitches/logo-library";
 import { plainPitchText } from "@/lib/pitches/rich-text";
 import { paragraphDrawsIndent, paragraphIndentChoice } from "@/lib/pitches/section-indent";
@@ -255,26 +261,69 @@ function Block({
     );
   }
   if (block.type === "image") {
+    const width = resolvePagePhotoWidth(block.width);
     const picture = (
       // eslint-disable-next-line @next/next/no-img-element
       <img src={block.src} alt={block.alt} className="w-full" />
     );
-    if (!session || !block.src) return <div className="mt-8 max-w-4xl">{picture}</div>;
+    if (!session || !block.src) {
+      return (
+        <div className="mt-8" style={{ width: `${width}%` }}>
+          {picture}
+        </div>
+      );
+    }
     return (
-      <button
-        type="button"
+      <div
+        data-stage-block={String(blockIndex)}
         data-stage-field={stageFieldKey({ kind: "image", blockIndex })}
-        aria-label={block.alt ? `Photo: ${block.alt}` : "Photo"}
-        className="mt-8 block w-full max-w-4xl text-left"
+        className="relative mt-8"
+        style={{ width: `${width}%` }}
         onMouseDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation();
-          session.onFocus({ kind: "image", blockIndex });
-          session.onOpenMedia({ kind: "image", blockIndex });
-        }}
       >
-        {picture}
-      </button>
+        <button
+          type="button"
+          aria-label={block.alt ? `Photo: ${block.alt}` : "Photo"}
+          className="block w-full text-left"
+          onClick={(event) => {
+            event.stopPropagation();
+            session.onFocus({ kind: "image", blockIndex });
+          }}
+        >
+          {picture}
+        </button>
+        <button
+          type="button"
+          aria-label="Resize photo"
+          title="Drag to resize"
+          className="absolute right-0 top-0 z-10 h-full w-2 cursor-ew-resize bg-[#CFFF81]/70"
+          onMouseDown={(event) => event.stopPropagation()}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const frame = event.currentTarget.closest("[data-slide-copy]");
+            const frameWidth = frame?.getBoundingClientRect().width || 1;
+            const startX = event.clientX;
+            const start = width;
+            session.onFocus({ kind: "image", blockIndex });
+            session.onGestureStart();
+            const move = (ev: PointerEvent) => {
+              const delta = ((ev.clientX - startX) / frameWidth) * 100;
+              const stepped = Math.round((start + delta) / PAGE_PHOTO_WIDTH_STEP) * PAGE_PHOTO_WIDTH_STEP;
+              session.onPhotoWidth(
+                { kind: "image", blockIndex },
+                Math.min(PAGE_PHOTO_WIDTH_MAX, Math.max(PAGE_PHOTO_WIDTH_MIN, stepped))
+              );
+            };
+            const up = () => {
+              window.removeEventListener("pointermove", move);
+              session.onGestureEnd();
+            };
+            window.addEventListener("pointermove", move);
+            window.addEventListener("pointerup", up, { once: true });
+          }}
+        />
+      </div>
     );
   }
   if (block.type === "list") {

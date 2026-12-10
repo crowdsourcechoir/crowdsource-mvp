@@ -5,6 +5,7 @@ import type { CopyBlock, PitchSlide } from "./content";
 import { InlineMediaRow, InlinePitchImage } from "@/components/pitch/InlinePitchImage";
 import { PitchText } from "@/components/pitch/PitchText";
 import { pitchFollowMargin } from "@/lib/pitches/block-space";
+import { resolvePagePhotoWidth } from "@/lib/pitches/inline-photo";
 import { paragraphDrawsIndent, paragraphIndentChoice } from "@/lib/pitches/section-indent";
 
 const OVERLAYS = ["#CFFF81", "#FF2D95", "#C026D3"] as const;
@@ -173,7 +174,12 @@ function Block({
   }
   if (block.type === "image") {
     return (
-      <img src={block.src} alt={block.alt} className="mt-10 w-full max-w-4xl" />
+      <img
+        src={block.src}
+        alt={block.alt}
+        className="mt-10 w-full"
+        style={{ width: `${resolvePagePhotoWidth(block.width)}%` }}
+      />
     );
   }
   if (block.type === "list") {

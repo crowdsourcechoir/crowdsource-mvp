@@ -26,7 +26,7 @@ import {
   type PitchLogo,
   type PitchLogoTone,
 } from "@/lib/pitches/logo-library";
-import { clampInlinePhotoWidth } from "@/lib/pitches/inline-photo";
+import { clampInlinePhotoWidth, clampPagePhotoWidth } from "@/lib/pitches/inline-photo";
 import { overlayColor as storedOverlayColor } from "@/lib/pitches/photo-overlay";
 
 const DEFAULT_COPY_COLOR = "#FFFFFF";
@@ -316,7 +316,9 @@ function isBlock(value: unknown): value is CopyBlock {
     );
   }
   if (block.type === "image") {
-    return typeof block.src === "string" && typeof block.alt === "string" && block.alt.length <= 300;
+    if (typeof block.src !== "string" || typeof block.alt !== "string" || block.alt.length > 300) return false;
+    if (block.width !== undefined && (typeof block.width !== "number" || !Number.isFinite(block.width))) return false;
+    return true;
   }
   if (!("text" in block) || typeof block.text !== "string" || block.text.length > MAX_TEXT) return false;
   if (block.image !== undefined && (typeof block.image !== "string" || block.image.length > 500)) return false;
@@ -423,10 +425,12 @@ function copyBlock(block: CopyBlock): CopyBlock {
     return { ...block, headers: block.headers.slice(), rows: block.rows.map((row) => row.slice()) };
   }
   if (block.type === "image") {
+    const width = clampPagePhotoWidth(block.width);
     return {
       type: "image",
       src: safeImage(block.src, SEED_PHOTO),
       alt: typeof block.alt === "string" ? block.alt.slice(0, 300) : "",
+      ...(width ? { width } : {}),
     };
   }
   if (!("text" in block)) return block;
@@ -535,10 +539,12 @@ function overlayBlock(base: CopyBlock, incoming: unknown): CopyBlock {
   }
 
   if (base.type === "image" && next.type === "image") {
+    const width = clampPagePhotoWidth(next.width ?? base.width);
     return {
       ...base,
       alt: typeof next.alt === "string" ? next.alt.slice(0, 300) : base.alt,
       src: safeImage(next.src, base.src),
+      ...(width ? { width } : { width: undefined }),
     };
   }
 

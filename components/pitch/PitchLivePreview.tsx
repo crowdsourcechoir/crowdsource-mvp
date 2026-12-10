@@ -10,7 +10,11 @@ import {
   INLINE_PHOTO_WIDTH_MAX,
   INLINE_PHOTO_WIDTH_MIN,
   INLINE_PHOTO_WIDTH_STEP,
+  PAGE_PHOTO_WIDTH_MAX,
+  PAGE_PHOTO_WIDTH_MIN,
+  PAGE_PHOTO_WIDTH_STEP,
   resolveInlinePhotoWidth,
+  resolvePagePhotoWidth,
 } from "@/lib/pitches/inline-photo";
 import { paragraphIndentChoice } from "@/lib/pitches/section-indent";
 import { clampPreviewFrameIndex, type SlidePreviewFrame } from "@/lib/pitches/preview-steps";
@@ -329,13 +333,27 @@ function StageToolbar({
         <span className="px-1 text-[11px] text-white/55">{block.type === "list" ? "List" : block.type === "table" ? "Table" : "Photo"}</span>
       )}
       {block.type === "image" ? (
-        <button
-          type="button"
-          className={toolButton(false)}
-          onClick={() => edit.onOpenMedia({ kind: "image", blockIndex: active.blockIndex })}
-        >
-          Change
-        </button>
+        <>
+          <button
+            type="button"
+            className={toolButton(false)}
+            onClick={() => edit.onOpenMedia({ kind: "image", blockIndex: active.blockIndex })}
+          >
+            Change
+          </button>
+          <input
+            type="range"
+            min={PAGE_PHOTO_WIDTH_MIN}
+            max={PAGE_PHOTO_WIDTH_MAX}
+            step={PAGE_PHOTO_WIDTH_STEP}
+            aria-label="Photo size"
+            value={resolvePagePhotoWidth(block.width)}
+            onPointerDown={() => edit.onGestureStart()}
+            onPointerUp={() => edit.onGestureEnd()}
+            onChange={(event) => edit.onPhotoWidth({ kind: "image", blockIndex: active.blockIndex }, Number(event.target.value))}
+            className="w-16 accent-[var(--csc-accent)]"
+          />
+        </>
       ) : null}
       {textBlock ? (
         <button type="button" className={toolButton(textBlock.bold === true)} onClick={applyBold}>

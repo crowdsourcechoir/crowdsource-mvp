@@ -27,7 +27,7 @@ export type CopyBlock =
   | ({ type: "heading3"; indent?: boolean } & PitchText)
   | ({ type: "paragraph"; rule?: boolean; indent?: boolean } & PitchText)
   | ({ type: "line" } & PitchText)
-  | { type: "image"; src: string; alt: string }
+  | { type: "image"; src: string; alt: string; /** Width as a percent of the page. Omitted photos fill the page. */ width?: number }
   | { type: "table"; headers: string[]; rows: string[][] }
   | { type: "list"; items: string[]; itemMedia?: Array<ListItemMedia | null> };
 

@@ -53,7 +53,7 @@ import {
 import { ensureBlockKeys, insertBlockKey, moveBlockKey, removeBlockKey } from "@/lib/pitches/block-keys";
 import { insertionIndex, scrollDelta } from "@/lib/pitches/drag";
 import { pushEditorHistory, redoEditorHistory, undoEditorHistory } from "@/lib/pitches/editor-history";
-import { clampInlinePhotoWidth } from "@/lib/pitches/inline-photo";
+import { clampInlinePhotoWidth, clampPagePhotoWidth } from "@/lib/pitches/inline-photo";
 import {
   buildSlidePreviewFrames,
   clampPreviewFrameIndex,
@@ -1458,6 +1458,21 @@ export default function PitchEditor({
       onOpenMedia: (target) => setMediaTarget({ ...target, slideId }),
       onPhotoWidth: (target, width) => {
         gestureRef.current = true;
+        if (target.kind === "image") {
+          armHistory(`photo:${slideId}:image:${target.blockIndex}`);
+          const nextWidth = clampPagePhotoWidth(width);
+          patchSlide(slideId, (current) => {
+            const existing = current.blocks[target.blockIndex];
+            if (existing?.type !== "image") return current;
+            return updateBlock(current, target.blockIndex, {
+              type: "image",
+              src: existing.src,
+              alt: existing.alt,
+              ...(nextWidth ? { width: nextWidth } : {}),
+            });
+          });
+          return;
+        }
         armHistory(`photo:${slideId}:${target.kind}:${target.blockIndex}:${"itemIndex" in target ? target.itemIndex : ""}`);
         const current = readPhoto(slideId, target);
         if (!current?.src) return;
@@ -2534,6 +2549,7 @@ export default function PitchEditor({
                     type: "image",
                     src: photo.src,
                     alt: photo.alt,
+                    ...(existing.width ? { width: existing.width } : {}),
                   });
                 });
                 return;
@@ -2617,7 +2633,12 @@ export default function PitchEditor({
                   patchSlide(slide.id, (current) => {
                     const existing = current.blocks[target.blockIndex];
                     if (existing?.type !== "image") return current;
-                    return updateBlock(current, target.blockIndex, { type: "image", src: url, alt });
+                    return updateBlock(current, target.blockIndex, {
+                      type: "image",
+                      src: url,
+                      alt,
+                      ...(existing.width ? { width: existing.width } : {}),
+                    });
                   });
                   return;
                 }

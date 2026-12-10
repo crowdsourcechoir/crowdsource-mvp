@@ -18,3 +18,21 @@ export function clampInlinePhotoWidth(value: unknown): number | undefined {
 export function resolveInlinePhotoWidth(value: unknown): number {
   return clampInlinePhotoWidth(value) ?? INLINE_PHOTO_WIDTH_DEFAULT;
 }
+
+/** Width of a photo that stands alone on the page, as a percent of the page. */
+export const PAGE_PHOTO_WIDTH_MIN = 16;
+export const PAGE_PHOTO_WIDTH_MAX = 100;
+export const PAGE_PHOTO_WIDTH_DEFAULT = 100;
+export const PAGE_PHOTO_WIDTH_STEP = 2;
+
+/** The full-page size is omitted so an existing photo stays as wide as the page. */
+export function clampPagePhotoWidth(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  const stepped = Math.round(value / PAGE_PHOTO_WIDTH_STEP) * PAGE_PHOTO_WIDTH_STEP;
+  const clamped = Math.min(PAGE_PHOTO_WIDTH_MAX, Math.max(PAGE_PHOTO_WIDTH_MIN, stepped));
+  return clamped === PAGE_PHOTO_WIDTH_DEFAULT ? undefined : clamped;
+}
+
+export function resolvePagePhotoWidth(value: unknown): number {
+  return clampPagePhotoWidth(value) ?? PAGE_PHOTO_WIDTH_DEFAULT;
+}
