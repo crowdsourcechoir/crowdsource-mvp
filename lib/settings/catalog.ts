@@ -383,7 +383,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
           "Edit words, photos, and copy color",
           "Master Logos category with Crowdsource Choir and Fan Chant brand marks (plus custom logo upload), placing a chosen product mark large in the upper-left and aligning Crowdsource Choir on the right beneath Play",
           "Pick a slide background or inline supporting photo from the shared Crowdsource Choir library, including Chant Garden, Song Garden, Fan Chant, conference, and stage shots",
-          "Place a supporting photo in line (left or right) beside any bullet item, Heading 2 point, Heading 3 bullet, line, or paragraph",
+          "Place a supporting photo in line (left or right) beside any bullet item, Heading 2 point, Heading 3 bullet, line, or paragraph, and resize it from 12% to 56% of the row",
           "Upload a looping background video for a slide",
           "Use an uploaded video from the library, titled with its filename",
           "Add a salmon color overlay to a slide photo",

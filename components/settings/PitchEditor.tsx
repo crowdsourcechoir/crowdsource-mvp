@@ -43,6 +43,14 @@ import {
   type PitchLogo,
 } from "@/lib/pitches/logo-library";
 import {
+  INLINE_PHOTO_WIDTH_DEFAULT,
+  INLINE_PHOTO_WIDTH_MAX,
+  INLINE_PHOTO_WIDTH_MIN,
+  INLINE_PHOTO_WIDTH_STEP,
+  clampInlinePhotoWidth,
+  resolveInlinePhotoWidth,
+} from "@/lib/pitches/inline-photo";
+import {
   buildSlidePreviewFrames,
   clampPreviewFrameIndex,
   previewFrameIndexForTarget,
@@ -511,6 +519,30 @@ function FitText({
         {currentSide === "right" ? previewThumb : null}
       </div>
 
+      {hasPhoto && inlineMedia && onInlineMedia ? (
+        <label className="mt-2 flex items-center gap-2 text-xs text-white/65">
+          <span className="w-16 shrink-0 tabular-nums">Size {resolveInlinePhotoWidth(inlineMedia.width)}%</span>
+          <input
+            type="range"
+            min={INLINE_PHOTO_WIDTH_MIN}
+            max={INLINE_PHOTO_WIDTH_MAX}
+            step={INLINE_PHOTO_WIDTH_STEP}
+            aria-label={`Photo size for ${label}`}
+            value={resolveInlinePhotoWidth(inlineMedia.width)}
+            onChange={(event) => {
+              const width = clampInlinePhotoWidth(Number(event.target.value));
+              onInlineMedia({
+                src: inlineMedia.src,
+                alt: inlineMedia.alt,
+                ...(inlineMedia.side === "right" ? { side: "right" } : {}),
+                ...(width && width !== INLINE_PHOTO_WIDTH_DEFAULT ? { width } : {}),
+              });
+            }}
+            className="w-full max-w-[12rem] accent-[var(--csc-accent)]"
+          />
+        </label>
+      ) : null}
+
       {onInlineMedia && photoOpen ? (
         <div className="mt-2.5 border-t border-[var(--csc-row-divider)] pt-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -544,7 +576,8 @@ function FitText({
                     onInlineMedia({
                       src: inlineMedia.src,
                       alt: inlineMedia.alt,
-                      side: side === "right" ? "right" : undefined,
+                      ...(inlineMedia.width ? { width: inlineMedia.width } : {}),
+                      ...(side === "right" ? { side: "right" } : {}),
                     })
                   }
                 />
@@ -600,6 +633,7 @@ function FitText({
                     onInlineMedia({
                       src: photo.src,
                       alt: photo.alt,
+                      ...(inlineMedia?.width ? { width: inlineMedia.width } : {}),
                       ...(currentSide === "right" ? { side: "right" } : {}),
                     })
                   }
@@ -2261,6 +2295,7 @@ export default function PitchEditor({
                                           src: url,
                                           alt,
                                           ...(currentItemMedia?.side === "right" ? { side: "right" } : {}),
+                                          ...(currentItemMedia?.width ? { width: currentItemMedia.width } : {}),
                                         })
                                       )
                                     }
@@ -2435,6 +2470,7 @@ export default function PitchEditor({
                             src: block.image,
                             alt: block.imageAlt,
                             ...(block.imageSide === "right" ? { side: "right" } : {}),
+                            ...(block.imageWidth ? { width: block.imageWidth } : {}),
                           }
                         : null;
                       function applyBlockMedia(nextMedia: ListItemMedia | null) {
@@ -2446,6 +2482,7 @@ export default function PitchEditor({
                             delete cleared.image;
                             delete cleared.imageAlt;
                             delete cleared.imageSide;
+                            delete cleared.imageWidth;
                             return updateBlock(current, blockIndex, cleared);
                           }
                           return updateBlock(current, blockIndex, {
@@ -2455,6 +2492,7 @@ export default function PitchEditor({
                             ...(nextMedia.side === "right"
                               ? { imageSide: "right" }
                               : { imageSide: undefined }),
+                            ...(nextMedia.width ? { imageWidth: nextMedia.width } : { imageWidth: undefined }),
                           });
                         });
                       }
@@ -2521,6 +2559,7 @@ export default function PitchEditor({
                                   src: url,
                                   alt,
                                   ...(currentBlockMedia?.side === "right" ? { side: "right" } : {}),
+                                  ...(currentBlockMedia?.width ? { width: currentBlockMedia.width } : {}),
                                 })
                               )
                             }
@@ -2567,6 +2606,9 @@ export default function PitchEditor({
                                     : {}),
                                   ...(existing.image && existing.imageSide === "right"
                                     ? { imageSide: "right" }
+                                    : {}),
+                                  ...(existing.image && existing.imageWidth
+                                    ? { imageWidth: existing.imageWidth }
                                     : {}),
                                 });
                               })

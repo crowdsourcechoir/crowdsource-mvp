@@ -4,6 +4,8 @@ export type ListItemMedia = {
   src: string;
   alt?: string;
   side?: InlineMediaSide;
+  /** Photo width as a percent of the text row. Omitted photos use the standard size. */
+  width?: number;
 };
 
 type PitchText = {
@@ -13,6 +15,8 @@ type PitchText = {
   image?: string;
   imageAlt?: string;
   imageSide?: InlineMediaSide;
+  /** Photo width as a percent of the text row. Omitted photos use the standard size. */
+  imageWidth?: number;
 };
 
 export type CopyBlock =

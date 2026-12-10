@@ -810,6 +810,7 @@ const inlineSlides = acceptSlides([
         image: "/pitch/library/composing-the-chant.jpg",
         imageAlt: "Chant Garden studio",
         imageSide: "right",
+        imageWidth: 36,
       },
       {
         type: "paragraph",
@@ -820,9 +821,9 @@ const inlineSlides = acceptSlides([
         type: "list",
         items: ["Fans submit their chants", "We compose the chant", "The undeniable moment"],
         itemMedia: [
-          { src: "/pitch/library/chant-garden-phone-selfie.jpg", alt: "Selfie chant" },
+          { src: "/pitch/library/chant-garden-phone-selfie.jpg", alt: "Selfie chant", width: 24 },
           null,
-          { src: "/pitch/library/fan-chant-in-game-moment.jpg", alt: "In-game moment", side: "right" },
+          { src: "/pitch/library/fan-chant-in-game-moment.jpg", alt: "In-game moment", side: "right", width: 90 },
         ],
       },
     ],
@@ -834,12 +835,15 @@ assert.equal(inlineHeading3 && "image" in inlineHeading3 ? inlineHeading3.image 
 assert.equal(inlineHeading3 && "imageSide" in inlineHeading3 ? inlineHeading3.imageSide : undefined, undefined);
 const inlineHeading2 = inlineSlides?.[0]?.blocks[1];
 assert.equal(inlineHeading2 && "imageSide" in inlineHeading2 ? inlineHeading2.imageSide : undefined, "right");
+assert.equal(inlineHeading2 && "imageWidth" in inlineHeading2 ? inlineHeading2.imageWidth : undefined, 36);
 const unsafeInline = inlineSlides?.[0]?.blocks[2];
 assert.equal(unsafeInline && "image" in unsafeInline ? unsafeInline.image : undefined, undefined);
 const inlineList = inlineSlides?.[0]?.blocks[3];
 assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[0]?.src : "", "/pitch/library/chant-garden-phone-selfie.jpg");
 assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[1] : "bad", null);
 assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[2]?.side : undefined, "right");
+assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[0]?.width : "kept", undefined);
+assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[2]?.width : undefined, 56);
 
 // Fenway stored deck with un-illustrated `idea` and `game-day` slides upgrades with all 6 Fenway story images,
 // while honoring subsequent edits saved after the seed cutoff.

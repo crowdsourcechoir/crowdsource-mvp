@@ -79,6 +79,7 @@ function Block({
         src={block.image}
         alt={block.imageAlt ?? ""}
         side={block.imageSide}
+        width={block.imageWidth}
         follow={outerFollow}
       >
         <Block
@@ -195,27 +196,23 @@ function Block({
             );
           }
           const copy = (
-            <span className="min-w-0 border-l-2 border-[#CFFF81] pl-4 font-medium [text-shadow:0_2px_14px_rgba(0,0,0,0.85),0_1px_3px_rgba(0,0,0,0.9)]">
+            <span className="min-w-0 flex-1 border-l-2 border-[#CFFF81] pl-4 font-medium [text-shadow:0_2px_14px_rgba(0,0,0,0.85),0_1px_3px_rgba(0,0,0,0.9)]">
               <PitchText text={item} />
             </span>
           );
           return (
             <li
               key={`${index}-${item}`}
-              className={
-                media.side === "right"
-                  ? "grid max-w-5xl grid-cols-[minmax(0,1fr)_auto] items-center gap-4 sm:gap-7"
-                  : "flex max-w-5xl items-center gap-4 sm:gap-7"
-              }
+              className="flex max-w-5xl items-center gap-4 sm:gap-7"
             >
               {media.side === "right" ? (
                 <>
                   {copy}
-                  <InlinePitchImage src={media.src} alt={media.alt ?? ""} />
+                  <InlinePitchImage src={media.src} alt={media.alt ?? ""} width={media.width} />
                 </>
               ) : (
                 <>
-                  <InlinePitchImage src={media.src} alt={media.alt ?? ""} />
+                  <InlinePitchImage src={media.src} alt={media.alt ?? ""} width={media.width} />
                   {copy}
                 </>
               )}

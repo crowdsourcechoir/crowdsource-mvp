@@ -26,6 +26,7 @@ import {
   type PitchLogo,
   type PitchLogoTone,
 } from "@/lib/pitches/logo-library";
+import { clampInlinePhotoWidth } from "@/lib/pitches/inline-photo";
 import { overlayColor as storedOverlayColor } from "@/lib/pitches/photo-overlay";
 
 const DEFAULT_COPY_COLOR = "#FFFFFF";
@@ -286,6 +287,7 @@ function isValidInlineMediaEntry(entry: unknown): boolean {
   if (typeof media.src !== "string" || media.src.length > 500) return false;
   if (media.alt !== undefined && (typeof media.alt !== "string" || media.alt.length > 300)) return false;
   if (media.side !== undefined && media.side !== "left" && media.side !== "right") return false;
+  if (media.width !== undefined && (typeof media.width !== "number" || !Number.isFinite(media.width))) return false;
   return true;
 }
 
@@ -320,6 +322,9 @@ function isBlock(value: unknown): value is CopyBlock {
   if (block.image !== undefined && (typeof block.image !== "string" || block.image.length > 500)) return false;
   if (block.imageAlt !== undefined && (typeof block.imageAlt !== "string" || block.imageAlt.length > 300)) return false;
   if (block.imageSide !== undefined && block.imageSide !== "left" && block.imageSide !== "right") return false;
+  if (block.imageWidth !== undefined && (typeof block.imageWidth !== "number" || !Number.isFinite(block.imageWidth))) {
+    return false;
+  }
   return true;
 }
 
@@ -367,15 +372,18 @@ function sanitizeInlineMediaFields(block: {
   image?: unknown;
   imageAlt?: unknown;
   imageSide?: unknown;
-}): { image?: string; imageAlt?: string; imageSide?: InlineMediaSide } {
+  imageWidth?: unknown;
+}): { image?: string; imageAlt?: string; imageSide?: InlineMediaSide; imageWidth?: number } {
   const src = safeImage(block.image, "");
   if (!src) return {};
   const alt = clip(block.imageAlt, 300) ?? undefined;
   const side: InlineMediaSide | undefined = block.imageSide === "right" ? "right" : undefined;
+  const imageWidth = clampInlinePhotoWidth(block.imageWidth);
   return {
     image: src,
     ...(alt ? { imageAlt: alt } : {}),
     ...(side ? { imageSide: side } : {}),
+    ...(imageWidth ? { imageWidth } : {}),
   };
 }
 
@@ -394,10 +402,12 @@ function sanitizeListItemMedia(
     anyValid = true;
     const alt = clip(candidate.alt, 300) ?? undefined;
     const side: InlineMediaSide | undefined = candidate.side === "right" ? "right" : undefined;
+    const width = clampInlinePhotoWidth(candidate.width);
     return {
       src,
       ...(alt ? { alt } : {}),
       ...(side ? { side } : {}),
+      ...(width ? { width } : {}),
     };
   });
   return anyValid ? normalized : undefined;
