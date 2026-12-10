@@ -112,7 +112,7 @@ function coverFrame(vw: number, vh: number): { left: number; top: number; width:
   return { left: 0, top: (vh - height) / 2, width, height };
 }
 
-function HeartIcon({ filled, className = "h-8 w-8" }: { filled: boolean; className?: string }) {
+function HeartIcon({ filled, className = "h-9 w-9" }: { filled: boolean; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden>
       <path
@@ -124,6 +124,23 @@ function HeartIcon({ filled, className = "h-8 w-8" }: { filled: boolean; classNa
     </svg>
   );
 }
+
+function SpeakerIcon({ muted }: { muted: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" className="h-8 w-8" aria-hidden>
+      <path d="M3 9.2v5.6h4.2L13 20.2V3.8L7.2 9.2H3z" fill="white" />
+      {muted ? (
+        <path d="M16.2 9.2 21 15.2M21 9.2l-4.8 6" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" />
+      ) : (
+        <path d="M16 9.1a3.8 3.8 0 0 1 0 5.8M18.6 6.6a7 7 0 0 1 0 10.8" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" />
+      )}
+    </svg>
+  );
+}
+
+/** Clears the home indicator and the bottom of the screen. */
+const aboveHands = "calc(env(safe-area-inset-bottom, 0px) + 18%)";
+const railBottom = "calc(env(safe-area-inset-bottom, 0px) + 31%)";
 
 type Phase = "idle" | "take" | "review";
 
@@ -140,6 +157,8 @@ export default function FanChantDemo() {
   const [saving, setSaving] = useState(false);
   const [bloop, setBloop] = useState(0);
   const [soundOn, setSoundOn] = useState(false);
+  const [showHint, setShowHint] = useState(false);
+  const [heartPop, setHeartPop] = useState(0);
   const [frame, setFrame] = useState({ left: 0, top: 0, width: 390, height: 693 });
   const [viewport, setViewport] = useState({ w: 390, h: 844 });
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -160,6 +179,9 @@ export default function FanChantDemo() {
   const wheelAt = useRef(0);
   const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
   const lastTap = useRef(0);
+  const heartsAhead = useRef<Record<string, boolean>>({});
+  const heartToken = useRef<Record<string, number>>({});
+  const soundChosen = useRef(false);
   timingRef.current = timing;
 
   const load = useCallback(async () => {
@@ -167,7 +189,17 @@ export default function FanChantDemo() {
     const res = await fetch(`/api/fan-chant/chants?deviceId=${encodeURIComponent(phone.current)}`, { cache: "no-store" });
     if (!res.ok) return;
     const body = (await res.json()) as { chants: PublicChant[]; timing?: FanChantTiming };
-    setChants(body.chants);
+    setChants(
+      body.chants.map((chant) => {
+        const ahead = heartsAhead.current[chant.id];
+        if (ahead === undefined) return chant;
+        if (ahead === chant.mine) {
+          delete heartsAhead.current[chant.id];
+          return chant;
+        }
+        return { ...chant, mine: ahead, hearts: Math.max(0, chant.hearts + (ahead ? 1 : -1)) };
+      }),
+    );
     if (body.timing) setTiming(body.timing);
     setSelectedId((current) => (current && body.chants.some((chant) => chant.id === current) ? current : body.chants[0]?.id ?? null));
   }, []);
@@ -225,9 +257,33 @@ export default function FanChantDemo() {
   }, [previewUrl]);
 
   useEffect(() => {
-    if (!soundOn || phase === "take") return;
-    playOutLoud(phase === "review" ? reviewVideo.current : activeVideo.current);
+    if (phase === "take") return;
+    const video = phase === "review" ? reviewVideo.current : activeVideo.current;
+    if (!video) return;
+    if (!soundOn) {
+      video.muted = true;
+      return;
+    }
+    playOutLoud(video);
   }, [soundOn, phase, previewUrl, selectedId]);
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem("fan-chant-hint")) return;
+    } catch {
+      return;
+    }
+    setShowHint(true);
+    const hide = window.setTimeout(() => {
+      setShowHint(false);
+      try {
+        window.localStorage.setItem("fan-chant-hint", "1");
+      } catch {
+        /* the hint can simply fade */
+      }
+    }, 5600);
+    return () => window.clearTimeout(hide);
+  }, []);
 
   const selectedIndex = Math.max(0, chants.findIndex((chant) => chant.id === selectedId));
   const selected = chants[selectedIndex] ?? null;
@@ -242,10 +298,11 @@ export default function FanChantDemo() {
     if (!video) return;
     video.muted = false;
     video.volume = 1;
-    void video.play().catch(() => {
-      video.muted = true;
-      void video.play().catch(() => undefined);
-    });
+    void video.play().catch(() => undefined);
+  }
+
+  function currentVideo(): HTMLVideoElement | null {
+    return phase === "review" ? reviewVideo.current : activeVideo.current;
   }
 
   async function runTake(cancelled: () => boolean) {
@@ -431,22 +488,68 @@ export default function FanChantDemo() {
     setPhase("take");
   }
 
-  async function heart(chant: PublicChant) {
-    const turningOn = !chant.mine;
-    const res = await fetch(`/api/fan-chant/chants/${chant.id}/heart`, {
+  function dismissHint() {
+    setShowHint(false);
+    try {
+      window.localStorage.setItem("fan-chant-hint", "1");
+    } catch {
+      /* the hint can simply fade */
+    }
+  }
+
+  function toggleSound() {
+    soundChosen.current = true;
+    const next = !soundOn;
+    const video = currentVideo();
+    if (next) {
+      unlockSound();
+      if (video) {
+        video.muted = false;
+        video.volume = 1;
+        void video.play().catch(() => undefined);
+      }
+    } else if (video) {
+      video.muted = true;
+    }
+    setSoundOn(next);
+  }
+
+  function heart(chant: PublicChant) {
+    const nextMine = !chant.mine;
+    const token = (heartToken.current[chant.id] ?? 0) + 1;
+    heartToken.current[chant.id] = token;
+    heartsAhead.current[chant.id] = nextMine;
+    setChants((list) =>
+      list.map((item) =>
+        item.id === chant.id ? { ...item, mine: nextMine, hearts: Math.max(0, item.hearts + (nextMine ? 1 : -1)) } : item,
+      ),
+    );
+    if (nextMine) {
+      setBloop((count) => count + 1);
+      setHeartPop((count) => count + 1);
+    }
+    dismissHint();
+    void fetch(`/api/fan-chant/chants/${chant.id}/heart`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ deviceId: phone.current || deviceId() }),
+    }).then((res) => {
+      if (heartToken.current[chant.id] !== token) return;
+      if (res.ok) return;
+      delete heartsAhead.current[chant.id];
+      setChants((list) =>
+        list.map((item) =>
+          item.id === chant.id ? { ...item, mine: !nextMine, hearts: Math.max(0, item.hearts + (nextMine ? -1 : 1)) } : item,
+        ),
+      );
     });
-    if (!res.ok) return;
-    if (turningOn) setBloop((count) => count + 1);
-    await load();
   }
 
   function releaseDrag(dy: number, dx: number, boxHeight: number) {
     setDragging(false);
     const swiping = Math.abs(dy) > 72 && Math.abs(dy) > Math.abs(dx) && chants.length > 1 && phase === "idle";
     if (swiping) {
+      dismissHint();
       setDrag(dy < 0 ? -boxHeight : boxHeight);
       window.setTimeout(() => {
         step(dy < 0 ? 1 : -1);
@@ -482,9 +585,8 @@ export default function FanChantDemo() {
         muted={!soundOn}
         className="h-full w-full object-cover"
         onClick={() => {
-          setSoundOn(true);
-          unlockSound();
-          playOutLoud(reviewVideo.current);
+          if (soundOn) return;
+          toggleSound();
         }}
       />
     ) : (
@@ -546,6 +648,15 @@ export default function FanChantDemo() {
           28% { transform: translate(-50%, -70%) scale(1.25); opacity: 1; }
           100% { transform: translate(-50%, -150%) scale(1); opacity: 0; }
         }
+        @keyframes fan-heart-pop {
+          0% { transform: scale(1); }
+          35% { transform: scale(1.35); }
+          100% { transform: scale(1); }
+        }
+        @keyframes fan-swipe-hint {
+          0%, 100% { transform: translateY(0); opacity: 0.45; }
+          50% { transform: translateY(-8px); opacity: 1; }
+        }
       `}</style>
       {desktop ? <img src="/fan-chant/stands.jpg" alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
       <div
@@ -589,14 +700,6 @@ export default function FanChantDemo() {
             const start = pointer.current;
             if (!start || start.id !== event.pointerId) return;
             pointer.current = null;
-            if (phase === "idle") {
-              const video = event.currentTarget.querySelector("video");
-              if (video instanceof HTMLVideoElement) {
-                setSoundOn(true);
-                unlockSound();
-                playOutLoud(video);
-              }
-            }
             const box = event.currentTarget.getBoundingClientRect().height || frame.height * 0.84;
             releaseDrag(event.clientY - start.y, event.clientX - start.x, box);
           }}
@@ -636,27 +739,62 @@ export default function FanChantDemo() {
         style={{ top: Math.max(12, frame.top + frame.height * 0.07 + 12) }}
       />
 
-      {selected && phase === "idle" ? (
-        <button
-          type="button"
-          aria-label={selected.mine ? "Hearted" : "Heart"}
-          aria-pressed={selected.mine}
-          onClick={() => void heart(selected)}
-          className="absolute bottom-[18%] right-3 z-30 flex items-center gap-1.5"
-        >
-          <HeartIcon filled={selected.mine} />
-          <span className="text-sm font-semibold" style={{ textShadow: "0 1px 8px #000" }}>
-            {selected.hearts}
-          </span>
-        </button>
+      {phase !== "take" ? (
+        <div className="absolute right-3 z-30 flex flex-col items-center gap-4" style={{ bottom: railBottom }}>
+          <button
+            type="button"
+            aria-label={soundOn ? "Mute" : "Unmute"}
+            aria-pressed={soundOn}
+            onClick={toggleSound}
+            className="flex h-11 w-11 items-center justify-center"
+            style={{ filter: "drop-shadow(0 1px 4px rgba(0,0,0,0.8))" }}
+          >
+            <SpeakerIcon muted={!soundOn} />
+          </button>
+          {selected && phase === "idle" ? (
+            <button
+              type="button"
+              aria-label={selected.mine ? "Hearted" : "Heart"}
+              aria-pressed={selected.mine}
+              onClick={() => heart(selected)}
+              className="flex min-h-11 min-w-11 flex-col items-center justify-center"
+              style={{ filter: "drop-shadow(0 1px 4px rgba(0,0,0,0.8))" }}
+            >
+              <span key={heartPop} style={heartPop ? { animation: "fan-heart-pop 280ms ease" } : undefined}>
+                <HeartIcon filled={selected.mine} />
+              </span>
+              <span className="mt-0.5 text-xs font-semibold tabular-nums">{selected.hearts}</span>
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
-      <div className="absolute inset-x-0 bottom-[18%] z-30 flex justify-center px-14">
+      {showHint && phase === "idle" ? (
+        <div className="pointer-events-none absolute inset-x-16 top-[34%] z-30 text-center">
+          {chants.length > 1 ? (
+            <div className="mb-2 flex justify-center" style={{ animation: "fan-swipe-hint 1.1s ease-in-out infinite" }}>
+              <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden>
+                <path d="M6 14l6-6 6 6" fill="none" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </div>
+          ) : null}
+          <p className="text-sm font-semibold" style={{ textShadow: "0 1px 8px #000" }}>
+            {chants.length > 1 ? "Swipe up for the next chant" : "Double-tap to heart"}
+          </p>
+          {chants.length > 1 ? (
+            <p className="mt-1 text-sm font-semibold" style={{ textShadow: "0 1px 8px #000" }}>
+              Double-tap to heart
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="absolute inset-x-0 z-30 flex justify-center px-6" style={{ bottom: aboveHands }}>
         {phase === "idle" ? (
           <button
             type="button"
             onClick={() => {
-              setSoundOn(true);
+              if (!soundChosen.current) setSoundOn(true);
               unlockSound();
               setError(null);
               setBeat("countdown");
@@ -674,7 +812,7 @@ export default function FanChantDemo() {
             aria-label="Stop recording"
             onClick={() => {
               stopTake.current = true;
-              setSoundOn(true);
+              if (!soundChosen.current) setSoundOn(true);
               unlockSound();
             }}
             className={glassButton}
