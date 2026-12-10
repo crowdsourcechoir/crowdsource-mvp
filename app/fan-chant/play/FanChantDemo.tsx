@@ -37,6 +37,22 @@ function wait(ms: number, cancelled: () => boolean): Promise<boolean> {
   });
 }
 
+const glassButton =
+  "rounded-full border border-white/80 bg-white/40 px-6 py-3 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_10px_28px_rgba(0,0,0,0.28)] backdrop-blur-md";
+
+/** A wide window shows the stadium, with the chant inside a phone. */
+function desktopLayout(vw: number, vh: number): boolean {
+  return vw >= 960 && vw > vh;
+}
+
+function phoneShell(vw: number, vh: number): { width: number; height: number; pad: number } {
+  const heightCap = Math.min(vh * 0.9, 860);
+  let width = heightCap * 0.48;
+  const maxWidth = Math.min(vw * 0.34, 420);
+  if (width > maxWidth) width = maxWidth;
+  return { width, height: width / 0.48, pad: Math.max(10, Math.round(width * 0.03)) };
+}
+
 /** The portrait plate is 9:16. Cover it the way a phone crops a photo. */
 function coverFrame(vw: number, vh: number): { left: number; top: number; width: number; height: number } {
   const ratio = 9 / 16;
@@ -50,9 +66,9 @@ function coverFrame(vw: number, vh: number): { left: number; top: number; width:
   return { left: 0, top: (vh - height) / 2, width, height };
 }
 
-function HeartIcon({ filled }: { filled: boolean }) {
+function HeartIcon({ filled, className = "h-8 w-8" }: { filled: boolean; className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className="h-9 w-9" aria-hidden>
+    <svg viewBox="0 0 24 24" className={className} aria-hidden>
       <path
         d="M12 20.2s-6.8-4.2-6.8-8.8C5.2 8.4 7 6.6 9.3 6.6c1.3 0 2.3.7 2.7 1.7.4-1 1.4-1.7 2.7-1.7 2.3 0 4.1 1.8 4.1 4.8 0 4.6-6.8 8.8-6.8 8.8z"
         fill={filled ? "#ff2d55" : "rgba(0,0,0,0.25)"}
@@ -78,6 +94,8 @@ export default function FanChantDemo() {
   const [saving, setSaving] = useState(false);
   const [bloop, setBloop] = useState(0);
   const [frame, setFrame] = useState({ left: 0, top: 0, width: 390, height: 693 });
+  const [viewport, setViewport] = useState({ w: 390, h: 844 });
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const [drag, setDrag] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [glide, setGlide] = useState(true);
@@ -108,11 +126,27 @@ export default function FanChantDemo() {
   }, [load]);
 
   useEffect(() => {
-    const measure = () => setFrame(coverFrame(window.innerWidth, window.innerHeight));
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    const read = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
+    read();
+    window.addEventListener("resize", read);
+    return () => window.removeEventListener("resize", read);
   }, []);
+
+  const desktop = desktopLayout(viewport.w, viewport.h);
+  const shell = phoneShell(viewport.w, viewport.h);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const measure = () => {
+      const rect = stage.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) setFrame(coverFrame(rect.width, rect.height));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [desktop]);
 
   useEffect(() => {
     if (phase !== "take") return;
@@ -346,6 +380,28 @@ export default function FanChantDemo() {
           100% { transform: translate(-50%, -150%) scale(1); opacity: 0; }
         }
       `}</style>
+      {desktop ? <img src="/fan-chant/stands.jpg" alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
+      <div
+        className={desktop ? "absolute left-1/2 top-1/2" : "absolute inset-0"}
+        style={
+          desktop
+            ? { width: shell.width, height: shell.height, transform: "translate(-50%, -50%)" }
+            : undefined
+        }
+      >
+        {desktop ? (
+          <div
+            className="pointer-events-none absolute inset-0 rounded-[2.7rem] bg-[#07070c]"
+            style={{ boxShadow: "0 40px 90px rgba(0,0,0,0.55), inset 0 0 0 1px rgba(255,255,255,0.22)" }}
+          >
+            <span className="absolute left-1/2 top-[1.5%] h-[0.55%] w-[22%] -translate-x-1/2 rounded-full bg-white/20" />
+          </div>
+        ) : null}
+        <div
+          ref={stageRef}
+          className="absolute overflow-hidden bg-black"
+          style={desktop ? { inset: shell.pad, borderRadius: 32 } : { inset: 0 }}
+        >
       <div className="absolute" style={{ left: frame.left, top: frame.top, width: frame.width, height: frame.height }}>
         <img src="/fan-chant/jumbotron.jpg" alt="" className="absolute inset-0 h-full w-full" />
         <div
@@ -395,6 +451,7 @@ export default function FanChantDemo() {
             </span>
           ) : null}
         </div>
+        <img src="/fan-chant/hands.png" alt="" className="pointer-events-none absolute bottom-0 left-0 z-10 h-[30%] w-full" style={{ objectFit: "fill" }} />
       </div>
 
       <img
@@ -409,16 +466,16 @@ export default function FanChantDemo() {
           aria-label={selected.mine ? "Hearted" : "Heart"}
           aria-pressed={selected.mine}
           onClick={() => void heart(selected)}
-          className="absolute bottom-[16%] right-4 z-30 flex flex-col items-center gap-1"
+          className="absolute bottom-4 right-3 z-30 flex items-center gap-1.5"
         >
           <HeartIcon filled={selected.mine} />
-          <span className="text-xs font-semibold" style={{ textShadow: "0 1px 8px #000" }}>
+          <span className="text-sm font-semibold" style={{ textShadow: "0 1px 8px #000" }}>
             {selected.hearts}
           </span>
         </button>
       ) : null}
 
-      <div className="absolute inset-x-0 bottom-5 z-30 flex justify-center px-4">
+      <div className="absolute inset-x-0 bottom-4 z-30 flex justify-center px-14">
         {phase === "idle" ? (
           <button
             type="button"
@@ -428,26 +485,17 @@ export default function FanChantDemo() {
               setSecondsLeft(timing.countdownSeconds);
               setPhase("take");
             }}
-            className="rounded-full bg-white px-6 py-3 text-sm font-semibold text-black"
+            className={glassButton}
           >
             Record your own
           </button>
         ) : null}
         {phase === "review" ? (
           <div className="flex w-full max-w-sm gap-2">
-            <button
-              type="button"
-              onClick={rerecord}
-              className="flex-1 rounded-full border border-white/40 bg-black/50 py-3 text-sm font-semibold text-white"
-            >
+            <button type="button" onClick={rerecord} className={`${glassButton} flex-1`}>
               Re-record
             </button>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void keep()}
-              className="flex-1 rounded-full bg-white py-3 text-sm font-semibold text-black disabled:opacity-50"
-            >
+            <button type="button" disabled={saving} onClick={() => void keep()} className={`${glassButton} flex-1 bg-white/30 disabled:opacity-50`}>
               {saving ? "Saving…" : "Keep"}
             </button>
           </div>
@@ -458,6 +506,8 @@ export default function FanChantDemo() {
           {error}
         </p>
       ) : null}
+        </div>
+      </div>
     </main>
   );
 }
