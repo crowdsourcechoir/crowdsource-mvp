@@ -303,6 +303,8 @@ export default function PitchEditor({
     | { kind: "slide"; slideId: string }
     | { kind: "block"; slideId: string; blockIndex: number }
     | { kind: "list-item"; slideId: string; blockIndex: number; itemIndex: number }
+    | { kind: "image"; slideId: string; blockIndex: number }
+    | { kind: "new-image"; slideId: string; index: number; replace?: boolean }
     | null
   >(null);
   const [slashTarget, setSlashTarget] = useState<{ slideId: string; blockIndex: number } | null>(null);
@@ -1105,6 +1107,11 @@ export default function PitchEditor({
   }
 
   function placeBlock(slideId: string, index: number, choice: AddBlockChoice) {
+    if (choice === "photo") {
+      setSlashTarget(null);
+      setMediaTarget({ kind: "new-image", slideId, index });
+      return;
+    }
     const current = slidesRef.current ?? [];
     const result = insertBlock(current, slideId, index, blockForAddChoice(choice));
     if ("error" in result) {
@@ -1125,6 +1132,11 @@ export default function PitchEditor({
   }
 
   function replaceFocusedBlock(slideId: string, index: number, choice: AddBlockChoice) {
+    if (choice === "photo") {
+      setSlashTarget(null);
+      setMediaTarget({ kind: "new-image", slideId, index, replace: true });
+      return;
+    }
     const current = slidesRef.current ?? [];
     const removed = removeBlock(current, slideId, index);
     if ("error" in removed) {
@@ -1266,6 +1278,7 @@ export default function PitchEditor({
   }
 
   function writeStageText(slideId: string, field: StageField, value: string) {
+    if (field.kind === "image") return;
     if (field.kind === "closing") {
       patchSlide(slideId, (current) => ({ ...current, bottom: value }), { kind: "closing" });
       return;
@@ -1377,11 +1390,38 @@ export default function PitchEditor({
   }
 
   function writePhoto(slideId: string, target: StageMediaTarget, next: ListItemMedia | null) {
+    if (target.kind === "image") return;
     if (target.kind === "list-item") applyListPhoto(slideId, target.blockIndex, target.itemIndex, next);
     else applyBlockPhoto(slideId, target.blockIndex, next);
   }
 
+  function commitStandalonePhoto(slideId: string, index: number, src: string, alt: string, replace: boolean) {
+    const block = { type: "image" as const, src, alt };
+    if (replace) {
+      patchSlide(slideId, (current) => {
+        if (!current.blocks[index]) return current;
+        return updateBlock(current, index, block);
+      });
+      focusStageField(slideId, { kind: "image", blockIndex: index });
+      setMediaTarget({ kind: "image", slideId, blockIndex: index });
+      return true;
+    }
+    const current = slidesRef.current ?? [];
+    const result = insertBlock(current, slideId, index, block);
+    if ("error" in result) {
+      showToast(result.error);
+      return false;
+    }
+    commit(result);
+    const count = current.find((item) => item.id === slideId)?.blocks.length ?? index;
+    writeKeys(slideId, insertBlockKey(keysFor(slideId, count), index, `b-${Math.random().toString(36).slice(2, 10)}`));
+    focusStageField(slideId, { kind: "image", blockIndex: index });
+    setMediaTarget({ kind: "image", slideId, blockIndex: index });
+    return true;
+  }
+
   function readPhoto(slideId: string, target: StageMediaTarget): ListItemMedia | null {
+    if (target.kind === "image") return null;
     return target.kind === "list-item"
       ? currentListMedia(slideId, target.blockIndex, target.itemIndex)
       : currentBlockMedia(slideId, target.blockIndex);
@@ -2435,13 +2475,24 @@ export default function PitchEditor({
 
         {mediaTarget ? (
           <PitchMediaLibrary
-            title={mediaTarget.kind === "slide" ? "Slide background" : "Supporting photo"}
+            title={
+              mediaTarget.kind === "slide"
+                ? "Slide background"
+                : mediaTarget.kind === "image" || mediaTarget.kind === "new-image"
+                  ? "Photo"
+                  : "Supporting photo"
+            }
             photos={PHOTO_LIBRARY}
             videos={libraryVideos}
             selectedPhoto={
               mediaTarget.kind === "slide"
                 ? deck.find((item) => item.id === mediaTarget.slideId)?.image
-                : undefined
+                : mediaTarget.kind === "image"
+                  ? (() => {
+                      const block = deck.find((item) => item.id === mediaTarget.slideId)?.blocks[mediaTarget.blockIndex];
+                      return block?.type === "image" ? block.src : undefined;
+                    })()
+                  : undefined
             }
             selectedVideo={
               mediaTarget.kind === "slide"
@@ -2483,6 +2534,22 @@ export default function PitchEditor({
                     imageAlt: photo.alt,
                   });
                 });
+                return;
+              }
+              if (target.kind === "image") {
+                patchSlide(target.slideId, (current) => {
+                  const existing = current.blocks[target.blockIndex];
+                  if (existing?.type !== "image") return current;
+                  return updateBlock(current, target.blockIndex, {
+                    type: "image",
+                    src: photo.src,
+                    alt: photo.alt,
+                  });
+                });
+                return;
+              }
+              if (target.kind === "new-image") {
+                commitStandalonePhoto(target.slideId, target.index, photo.src, photo.alt, Boolean(target.replace));
                 return;
               }
               patchSlide(target.slideId, (current) => {
@@ -2541,12 +2608,29 @@ export default function PitchEditor({
                 void replaceMedia(slide, file, "image");
                 return;
               }
+              if (target.kind === "new-image") {
+                void uploadInlinePhoto(slide.id, `${slide.id}-new-photo-${target.index}`, file, (url, alt) => {
+                  rememberHistory();
+                  commitStandalonePhoto(slide.id, target.index, url, alt, Boolean(target.replace));
+                });
+                return;
+              }
               const key =
-                target.kind === "block"
-                  ? `${slide.id}-${target.blockIndex}-inline`
-                  : `${slide.id}-${target.blockIndex}-item-${target.itemIndex}`;
+                target.kind === "image"
+                  ? `${slide.id}-${target.blockIndex}-photo`
+                  : target.kind === "block"
+                    ? `${slide.id}-${target.blockIndex}-inline`
+                    : `${slide.id}-${target.blockIndex}-item-${target.itemIndex}`;
               void uploadInlinePhoto(slide.id, key, file, (url, alt) => {
                 rememberHistory();
+                if (target.kind === "image") {
+                  patchSlide(slide.id, (current) => {
+                    const existing = current.blocks[target.blockIndex];
+                    if (existing?.type !== "image") return current;
+                    return updateBlock(current, target.blockIndex, { type: "image", src: url, alt });
+                  });
+                  return;
+                }
                 if (target.kind === "block") {
                   patchSlide(slide.id, (current) => {
                     const existing = current.blocks[target.blockIndex];

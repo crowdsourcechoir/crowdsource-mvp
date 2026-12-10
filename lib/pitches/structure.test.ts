@@ -202,6 +202,10 @@ if ("error" in duplicatedBlock) throw new Error("duplicate failed");
 assert.equal(duplicatedBlock.slides[1]?.blocks.length, 4);
 assert.equal(duplicatedBlock.slides[1]?.blocks[1]?.type, "paragraph");
 
+const photoOnly = blockForAddChoice("photo");
+assert.equal(photoOnly.type, "image");
+assert.equal("text" in photoOnly, false);
+
 const insertedBlock = insertBlock(start, "close", 1, blockForAddChoice("kicker"));
 if ("error" in insertedBlock) throw new Error(insertedBlock.error);
 assert.equal(insertedBlock.slides[1]?.blocks[1]?.type, "kicker");

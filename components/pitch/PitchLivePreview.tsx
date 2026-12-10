@@ -358,8 +358,17 @@ function StageToolbar({
           <option value="paragraph">Paragraph</option>
         </select>
       ) : (
-        <span className="px-1 text-[11px] text-white/55">{block.type === "list" ? "List" : block.type === "table" ? "Table" : "Image"}</span>
+        <span className="px-1 text-[11px] text-white/55">{block.type === "list" ? "List" : block.type === "table" ? "Table" : "Photo"}</span>
       )}
+      {block.type === "image" ? (
+        <button
+          type="button"
+          className={toolButton(false)}
+          onClick={() => edit.onOpenMedia({ kind: "image", blockIndex: active.blockIndex })}
+        >
+          Change
+        </button>
+      ) : null}
       {textBlock ? (
         <button type="button" className={toolButton(textBlock.bold === true)} onClick={applyBold}>
           Bold

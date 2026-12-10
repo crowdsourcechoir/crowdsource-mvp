@@ -256,8 +256,27 @@ function Block({
     );
   }
   if (block.type === "image") {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={block.src} alt={block.alt} className="mt-8 w-full max-w-4xl" />;
+    const picture = (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={block.src} alt={block.alt} className="w-full" />
+    );
+    if (!session || !block.src) return <div className="mt-8 max-w-4xl">{picture}</div>;
+    return (
+      <button
+        type="button"
+        data-stage-field={stageFieldKey({ kind: "image", blockIndex })}
+        aria-label={block.alt ? `Photo: ${block.alt}` : "Photo"}
+        className="mt-8 block w-full max-w-4xl text-left"
+        onMouseDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          session.onFocus({ kind: "image", blockIndex });
+          session.onOpenMedia({ kind: "image", blockIndex });
+        }}
+      >
+        {picture}
+      </button>
+    );
   }
   if (block.type === "list") {
     const hasMedia = Boolean(block.itemMedia?.some((media) => Boolean(media?.src)));

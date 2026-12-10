@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { TextBlockType } from "@/lib/pitches/structure";
 
-export type AddBlockChoice = TextBlockType | "list" | "table";
+export type AddBlockChoice = TextBlockType | "list" | "table" | "photo";
 
 export const ADD_BLOCK_CHOICES: ReadonlyArray<{ choice: AddBlockChoice; label: string }> = [
   { choice: "title", label: "Title" },
@@ -15,6 +15,7 @@ export const ADD_BLOCK_CHOICES: ReadonlyArray<{ choice: AddBlockChoice; label: s
   { choice: "paragraph", label: "Paragraph" },
   { choice: "list", label: "List" },
   { choice: "table", label: "Table" },
+  { choice: "photo", label: "Photo" },
 ];
 
 export function AddBlockMenu({
