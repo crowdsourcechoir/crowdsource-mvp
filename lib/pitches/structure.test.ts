@@ -8,8 +8,12 @@ import {
   addTextBlock,
   duplicateSlide,
   insertSlide,
+  blockForAddChoice,
+  duplicateBlock,
+  insertBlock,
   moveBlock,
   moveSlide,
+  reorderBlocks,
   newSlide,
   removeBlock,
   removeListItem,
@@ -182,5 +186,19 @@ const full = Array.from({ length: 40 }, (_, index) => ({
   blocks: [{ type: "line" as const, text: "Full" }],
 }));
 assert.equal("error" in insertSlide(full, null), true);
+
+const reordered = reorderBlocks(start, "close", 2, 0);
+if ("error" in reordered) throw new Error("reorder failed");
+assert.equal(reordered.slides[1]?.blocks[0]?.type, "table");
+assert.equal(reordered.slides[1]?.blocks[2]?.type, "list");
+
+const duplicatedBlock = duplicateBlock(start, "close", 0);
+if ("error" in duplicatedBlock) throw new Error("duplicate failed");
+assert.equal(duplicatedBlock.slides[1]?.blocks.length, 4);
+assert.equal(duplicatedBlock.slides[1]?.blocks[1]?.type, "paragraph");
+
+const insertedBlock = insertBlock(start, "close", 1, blockForAddChoice("kicker"));
+if ("error" in insertedBlock) throw new Error(insertedBlock.error);
+assert.equal(insertedBlock.slides[1]?.blocks[1]?.type, "kicker");
 
 console.log("pitch structure tests ok");

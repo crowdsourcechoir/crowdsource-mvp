@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { CopyBlock, InlineMediaSide, ListItemMedia, PitchSlide } from "@/app/sobeca-song-garden/content";
 import { DEFAULT_COPY_COLOR } from "@/lib/sobeca-pitch/copy";
-import { PHOTO_LIBRARY, type LibraryPhoto } from "@/lib/pitches/photo-library";
+import { PHOTO_LIBRARY } from "@/lib/pitches/photo-library";
 import { uploadedLibraryVideos, videoTitleFromFilename, type LibraryVideo } from "@/lib/pitches/video-library";
 import { plainPitchText, toggleBoldMarkup } from "@/lib/pitches/rich-text";
 import { paragraphIndentChoice, sectionIndentDefault } from "@/lib/pitches/section-indent";
@@ -19,12 +19,12 @@ import {
   type EditorViewMode,
 } from "@/lib/pitches/editor-shell";
 import {
-  addListBlock,
   addListItem,
-  addTableBlock,
   addTableRow,
-  addTextBlock,
+  blockForAddChoice,
+  duplicateBlock,
   duplicateSlide,
+  insertBlock,
   insertSlide,
   moveBlock,
   moveSlide,
@@ -32,16 +32,21 @@ import {
   removeListItem,
   removeSlide,
   removeTableRow,
+  reorderBlocks,
   type SlideEdit,
 } from "@/lib/pitches/structure";
 import { GradedPhoto } from "@/components/pitch/GradedPhoto";
 import { PitchLivePreview } from "@/components/pitch/PitchLivePreview";
+import { AddBlockMenu, type AddBlockChoice } from "@/components/settings/AddBlockMenu";
+import { PitchMediaLibrary } from "@/components/settings/PitchMediaLibrary";
 import {
   CROWDSOURCE_CHOIR_LOGO,
   DEFAULT_PITCH_LOGO_ID,
   LOGO_LIBRARY,
   type PitchLogo,
 } from "@/lib/pitches/logo-library";
+import { ensureBlockKeys, insertBlockKey, moveBlockKey, removeBlockKey } from "@/lib/pitches/block-keys";
+import { pushEditorHistory, redoEditorHistory, undoEditorHistory } from "@/lib/pitches/editor-history";
 import {
   INLINE_PHOTO_WIDTH_DEFAULT,
   INLINE_PHOTO_WIDTH_MAX,
@@ -116,22 +121,6 @@ const BLOCK_LABEL: Record<string, string> = {
 };
 
 const TEXT_STYLES = ["title", "heading", "heading2", "heading3", "kicker", "line", "paragraph"] as const;
-
-type PhotoFilterKey = "all" | "story" | "fan-chant" | "event" | "stage";
-
-const PHOTO_FILTERS: ReadonlyArray<{ key: PhotoFilterKey; label: string }> = [
-  { key: "all", label: "All" },
-  { key: "story", label: "Story" },
-  { key: "fan-chant", label: "Fan Chant" },
-  { key: "event", label: "Events" },
-  { key: "stage", label: "Stage" },
-];
-
-function filterLibraryPhotos(filter: PhotoFilterKey): readonly LibraryPhoto[] {
-  if (filter === "all") return PHOTO_LIBRARY;
-  if (filter === "stage") return PHOTO_LIBRARY.filter((photo) => photo.source === "site" || photo.source === "book");
-  return PHOTO_LIBRARY.filter((photo) => photo.source === filter);
-}
 
 /**
  * Sentence-case editor button built on Design System tokens.
@@ -273,15 +262,27 @@ function BlockOrder({
   count,
   onMove,
   onRemove,
+  onDragStart,
 }: {
   label: string;
   index: number;
   count: number;
   onMove: (direction: -1 | 1) => void;
   onRemove: () => void;
+  onDragStart?: (event: DragEvent) => void;
 }) {
   return (
     <span className="flex items-center gap-1">
+      <button
+        type="button"
+        draggable={Boolean(onDragStart)}
+        aria-label={`Drag ${label}`}
+        title={`Drag ${label}`}
+        onDragStart={onDragStart}
+        className="csc-btn-circle shrink-0 cursor-grab text-xs text-white/70 active:cursor-grabbing"
+      >
+        ⋮⋮
+      </button>
       <RoundButton label={`Move ${label} up`} disabled={index === 0} onClick={() => onMove(-1)}>
         ↑
       </RoundButton>
@@ -347,6 +348,9 @@ function FitText({
   inlineMedia = null,
   onInlineMedia,
   onUploadInlineMedia,
+  onOpenLibrary,
+  onEnter,
+  onSlash,
   uploadingInline = false,
   tools,
 }: {
@@ -365,12 +369,13 @@ function FitText({
   inlineMedia?: ListItemMedia | null;
   onInlineMedia?: (next: ListItemMedia | null) => void;
   onUploadInlineMedia?: (file: File) => void;
+  onOpenLibrary?: () => void;
+  onEnter?: () => void;
+  onSlash?: () => void;
   uploadingInline?: boolean;
   tools?: ReactNode;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
-  const [photoOpen, setPhotoOpen] = useState(false);
-  const [photoFilter, setPhotoFilter] = useState<PhotoFilterKey>("all");
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -397,16 +402,21 @@ function FitText({
 
   const hasPhoto = Boolean(inlineMedia?.src);
   const currentSide: InlineMediaSide = inlineMedia?.side === "right" ? "right" : "left";
-  const filteredPhotos = photoOpen ? filterLibraryPhotos(photoFilter) : PHOTO_LIBRARY;
 
   const typographyClass =
-    styleName === "title" || styleName === "heading"
-      ? "text-base font-semibold"
-      : styleName === "heading2"
-        ? "text-[15px] font-medium"
-        : styleName === "heading3"
-          ? "font-mono text-sm"
-          : "text-sm";
+    styleName === "title"
+      ? "text-lg font-semibold"
+      : styleName === "heading"
+        ? "text-base font-semibold"
+        : styleName === "heading2"
+          ? "text-[15px] font-medium"
+          : styleName === "heading3"
+            ? "font-mono text-sm"
+            : styleName === "kicker"
+              ? "font-mono text-xs uppercase tracking-wide"
+              : styleName === "line"
+                ? "text-xs"
+                : "text-sm";
 
   const textareaNode = (
     <textarea
@@ -415,6 +425,17 @@ function FitText({
       value={value}
       aria-label={label}
       onFocus={onFocusField}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && onEnter && !event.shiftKey) {
+          event.preventDefault();
+          onEnter();
+          return;
+        }
+        if (event.key === "/" && value.trim() === "" && onSlash) {
+          event.preventDefault();
+          onSlash();
+        }
+      }}
       onChange={(event) => onChange(event.target.value)}
       placeholder={`Write ${label.toLowerCase()}…`}
       className={`min-w-0 flex-1 resize-none bg-transparent leading-relaxed text-white placeholder:text-white/25 focus:outline-none ${typographyClass} ${
@@ -428,7 +449,7 @@ function FitText({
   const previewThumb = hasPhoto && inlineMedia ? (
     <button
       type="button"
-      onClick={() => setPhotoOpen((open) => !open)}
+      onClick={() => onOpenLibrary?.()}
       title="Change or remove inline photo"
       aria-label={`Edit inline photo for ${label}`}
       className="h-12 w-20 shrink-0 overflow-hidden rounded border border-[var(--csc-accent)] bg-black"
@@ -439,8 +460,8 @@ function FitText({
   ) : null;
 
   return (
-    <div className="border-b border-[var(--csc-row-divider)] py-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="group border-b border-[var(--csc-row-divider)] py-2.5">
+      <div className="flex max-h-0 flex-wrap items-center justify-between gap-2 overflow-hidden opacity-0 group-hover:max-h-24 group-hover:overflow-visible group-hover:opacity-100 group-focus-within:max-h-24 group-focus-within:overflow-visible group-focus-within:opacity-100">
         <div className="flex items-center gap-2">
           {onStyle && styleName ? (
             <select
@@ -499,15 +520,33 @@ function FitText({
               Bar
             </FormatToggle>
           ) : null}
-          {onInlineMedia ? (
+          {onOpenLibrary ? (
             <FormatToggle
-              active={hasPhoto || photoOpen}
+              active={hasPhoto}
               label={`Inline photo for ${label}`}
-              title="Attach a supporting photo alongside this text"
-              onClick={() => setPhotoOpen((open) => !open)}
+              title="Choose a supporting photo from the media library"
+              onClick={onOpenLibrary}
             >
               Photo
             </FormatToggle>
+          ) : null}
+          {hasPhoto && inlineMedia && onInlineMedia ? (
+            <SegmentedSwitch
+              ariaLabel="Inline photo side"
+              value={currentSide}
+              options={[
+                { key: "left", label: "Left" },
+                { key: "right", label: "Right" },
+              ]}
+              onChange={(side) =>
+                onInlineMedia({
+                  src: inlineMedia.src,
+                  alt: inlineMedia.alt,
+                  ...(inlineMedia.width ? { width: inlineMedia.width } : {}),
+                  ...(side === "right" ? { side: "right" } : {}),
+                })
+              }
+            />
           ) : null}
           {tools}
         </div>
@@ -520,7 +559,7 @@ function FitText({
       </div>
 
       {hasPhoto && inlineMedia && onInlineMedia ? (
-        <label className="mt-2 flex items-center gap-2 text-xs text-white/65">
+        <label className="mt-2 hidden items-center gap-2 text-xs text-white/65 group-hover:flex group-focus-within:flex">
           <span className="w-16 shrink-0 tabular-nums">Size {resolveInlinePhotoWidth(inlineMedia.width)}%</span>
           <input
             type="range"
@@ -542,109 +581,14 @@ function FitText({
           />
         </label>
       ) : null}
-
-      {onInlineMedia && photoOpen ? (
-        <div className="mt-2.5 border-t border-[var(--csc-row-divider)] pt-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1">
-              {PHOTO_FILTERS.map((option) => (
-                <button
-                  key={option.key}
-                  type="button"
-                  aria-pressed={photoFilter === option.key}
-                  onClick={() => setPhotoFilter(option.key)}
-                  className={`rounded border px-2 py-0.5 text-xs ${
-                    photoFilter === option.key
-                      ? "border-[var(--csc-accent)] font-medium text-[var(--csc-accent)]"
-                      : "border-white/15 text-white/65 hover:text-white"
-                  }`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {hasPhoto && inlineMedia ? (
-                <SegmentedSwitch
-                  ariaLabel="Inline photo side"
-                  value={currentSide}
-                  options={[
-                    { key: "left", label: "Left" },
-                    { key: "right", label: "Right" },
-                  ]}
-                  onChange={(side) =>
-                    onInlineMedia({
-                      src: inlineMedia.src,
-                      alt: inlineMedia.alt,
-                      ...(inlineMedia.width ? { width: inlineMedia.width } : {}),
-                      ...(side === "right" ? { side: "right" } : {}),
-                    })
-                  }
-                />
-              ) : null}
-              {onUploadInlineMedia ? (
-                <label className="csc-link cursor-pointer text-xs font-medium">
-                  {uploadingInline ? "Uploading…" : "Upload photo"}
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
-                    className="sr-only"
-                    disabled={uploadingInline}
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-                      event.target.value = "";
-                      if (file) onUploadInlineMedia(file);
-                    }}
-                  />
-                </label>
-              ) : null}
-              {hasPhoto ? (
-                <button
-                  type="button"
-                  onClick={() => onInlineMedia(null)}
-                  className="text-xs text-white/60 hover:text-white"
-                >
-                  Remove photo
-                </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => setPhotoOpen(false)}
-                className="text-xs text-white/60 hover:text-white"
-              >
-                Done
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
-            {filteredPhotos.map((photo) => {
-              const selected = inlineMedia?.src === photo.src;
-              return (
-                <button
-                  key={photo.id}
-                  type="button"
-                  aria-label={`Inline photo: ${photo.alt}`}
-                  title={photo.alt}
-                  aria-pressed={selected}
-                  className="h-14 w-24 shrink-0 overflow-hidden rounded border-2 bg-black"
-                  style={{ borderColor: selected ? "var(--csc-accent)" : "transparent" }}
-                  onClick={() =>
-                    onInlineMedia({
-                      src: photo.src,
-                      alt: photo.alt,
-                      ...(inlineMedia?.width ? { width: inlineMedia.width } : {}),
-                      ...(currentSide === "right" ? { side: "right" } : {}),
-                    })
-                  }
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={photo.src} alt="" className="h-full w-full object-cover" />
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      {hasPhoto && onInlineMedia ? (
+        <button
+          type="button"
+          onClick={() => onInlineMedia(null)}
+          className="mt-1 hidden text-xs text-white/55 hover:text-white group-hover:inline group-focus-within:inline"
+        >
+          Remove photo
+        </button>
       ) : null}
     </div>
   );
@@ -677,8 +621,21 @@ export default function PitchEditor({
   const [saving, setSaving] = useState(false);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [uploadingInlineKey, setUploadingInlineKey] = useState<string | null>(null);
-  const [libraryFilter, setLibraryFilter] = useState<PhotoFilterKey>("all");
-  const [mediaOpenBySlide, setMediaOpenBySlide] = useState<Record<string, boolean>>({});
+  const [blockKeys, setBlockKeys] = useState<Record<string, string[]>>({});
+  const blockKeysRef = useRef(blockKeys);
+  blockKeysRef.current = blockKeys;
+  const pastRef = useRef<Array<{ slides: PitchSlide[]; keys: Record<string, string[]> }>>([]);
+  const futureRef = useRef<Array<{ slides: PitchSlide[]; keys: Record<string, string[]> }>>([]);
+  const historyArm = useRef<string | null>(null);
+  const dragRef = useRef<{ slideId: string; index: number } | null>(null);
+  const focusRef = useRef<{ slideId: string; blockIndex: number; itemIndex?: number } | null>(null);
+  const [mediaTarget, setMediaTarget] = useState<
+    | { kind: "slide"; slideId: string }
+    | { kind: "block"; slideId: string; blockIndex: number }
+    | { kind: "list-item"; slideId: string; blockIndex: number; itemIndex: number }
+    | null
+  >(null);
+  const [slashTarget, setSlashTarget] = useState<{ slideId: string; blockIndex: number } | null>(null);
   const [closingOpenBySlide, setClosingOpenBySlide] = useState<Record<string, boolean>>({});
   const [pagePassword, setPagePassword] = useState("");
   const [passwordOn, setPasswordOn] = useState(false);
@@ -932,9 +889,31 @@ export default function PitchEditor({
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+      const key = event.key.toLowerCase();
+      if ((event.metaKey || event.ctrlKey) && key === "s") {
         event.preventDefault();
         flushSaveNow();
+        return;
+      }
+      if ((event.metaKey || event.ctrlKey) && key === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redoHistory();
+        else undoHistory();
+        return;
+      }
+      if ((event.metaKey || event.ctrlKey) && key === "b") {
+        event.preventDefault();
+        toggleFocusedBold();
+        return;
+      }
+      if ((event.metaKey || event.ctrlKey) && key === "d") {
+        event.preventDefault();
+        duplicateFocusedBlock();
+        return;
+      }
+      if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+        event.preventDefault();
+        moveFocusedBlock(event.key === "ArrowUp" ? -1 : 1);
         return;
       }
       if (event.key === "Escape") {
@@ -961,7 +940,7 @@ export default function PitchEditor({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [confirmDialog, openSlideMenuId, pitchMenuOpen, shareOpen, settingsOpen]);
+  }, [confirmDialog, openSlideMenuId, pitchMenuOpen, shareOpen, settingsOpen, id]);
 
   useEffect(() => {
     function onPointerDown(event: MouseEvent) {
@@ -1184,6 +1163,22 @@ export default function PitchEditor({
     }
   }
 
+  useEffect(() => {
+    if (!slides) return;
+    setBlockKeys((current) => {
+      let changed = false;
+      const next = { ...current };
+      for (const slide of slides) {
+        const existing = current[slide.id];
+        if (!existing || existing.length !== slide.blocks.length) {
+          next[slide.id] = ensureBlockKeys(existing, slide.blocks.length);
+          changed = true;
+        }
+      }
+      return changed ? next : current;
+    });
+  }, [slides]);
+
   if (!slides || !pitch) {
     return (
       <SettingsSubpage
@@ -1288,6 +1283,145 @@ export default function PitchEditor({
     return result;
   }
 
+  function historySnapshot() {
+    const current = slidesRef.current;
+    if (!current) return null;
+    const keys: Record<string, string[]> = {};
+    for (const [id, list] of Object.entries(blockKeysRef.current)) keys[id] = list.slice();
+    return { slides: cloneSlides(current), keys };
+  }
+
+  function rememberHistory() {
+    const snap = historySnapshot();
+    if (!snap) return;
+    pastRef.current = pushEditorHistory(pastRef.current, snap);
+    futureRef.current = [];
+    historyArm.current = null;
+  }
+
+  function restoreHistory(snap: { slides: PitchSlide[]; keys: Record<string, string[]> }) {
+    slidesRef.current = snap.slides;
+    blockKeysRef.current = snap.keys;
+    setSlides(snap.slides);
+    setBlockKeys(snap.keys);
+  }
+
+  function undoHistory() {
+    const current = historySnapshot();
+    if (!current) return;
+    const step = undoEditorHistory(pastRef.current, futureRef.current, current);
+    if (!step) return;
+    pastRef.current = step.past;
+    futureRef.current = step.future;
+    restoreHistory(step.current);
+  }
+
+  function redoHistory() {
+    const current = historySnapshot();
+    if (!current) return;
+    const step = redoEditorHistory(pastRef.current, futureRef.current, current);
+    if (!step) return;
+    pastRef.current = step.past;
+    futureRef.current = step.future;
+    restoreHistory(step.current);
+  }
+
+  function armHistory(key: string) {
+    if (historyArm.current === key) return;
+    rememberHistory();
+    historyArm.current = key;
+  }
+
+  function writeKeys(slideId: string, keys: string[]) {
+    const next = { ...blockKeysRef.current, [slideId]: keys };
+    blockKeysRef.current = next;
+    setBlockKeys(next);
+  }
+
+  function keysFor(slideId: string, count: number) {
+    return ensureBlockKeys(blockKeysRef.current[slideId], count);
+  }
+
+  function placeBlock(slideId: string, index: number, choice: AddBlockChoice) {
+    const current = slidesRef.current ?? [];
+    const result = insertBlock(current, slideId, index, blockForAddChoice(choice));
+    if ("error" in result) {
+      showToast(result.error);
+      return;
+    }
+    rememberHistory();
+    commit(result);
+    const count = current.find((item) => item.id === slideId)?.blocks.length ?? index;
+    writeKeys(slideId, insertBlockKey(keysFor(slideId, count), index, `b-${Math.random().toString(36).slice(2, 10)}`));
+    revealBlock(slideId, index);
+  }
+
+  function replaceFocusedBlock(slideId: string, index: number, choice: AddBlockChoice) {
+    const current = slidesRef.current ?? [];
+    const removed = removeBlock(current, slideId, index);
+    if ("error" in removed) {
+      showToast(removed.error);
+      return;
+    }
+    const inserted = insertBlock(removed.slides, slideId, index, blockForAddChoice(choice));
+    if ("error" in inserted) {
+      showToast(inserted.error);
+      return;
+    }
+    rememberHistory();
+    commit(inserted);
+    setSlashTarget(null);
+  }
+
+  function duplicateFocusedBlock() {
+    const focus = focusRef.current;
+    if (!focus) return;
+    const current = slidesRef.current ?? [];
+    const result = duplicateBlock(current, focus.slideId, focus.blockIndex);
+    if ("error" in result) {
+      showToast(result.error);
+      return;
+    }
+    rememberHistory();
+    commit(result);
+    const count = current.find((item) => item.id === focus.slideId)?.blocks.length ?? 0;
+    writeKeys(
+      focus.slideId,
+      insertBlockKey(keysFor(focus.slideId, count), focus.blockIndex + 1, `b-${Math.random().toString(36).slice(2, 10)}`)
+    );
+  }
+
+  function moveFocusedBlock(direction: -1 | 1) {
+    const focus = focusRef.current;
+    if (!focus) return;
+    const current = slidesRef.current ?? [];
+    const from = focus.blockIndex;
+    const to = from + direction;
+    const result = reorderBlocks(current, focus.slideId, from, to);
+    if ("error" in result) return;
+    const slide = result.slides.find((item) => item.id === focus.slideId);
+    const moved = slide?.blocks[to];
+    if (!slide || !moved || slide.blocks === current.find((item) => item.id === focus.slideId)?.blocks) return;
+    rememberHistory();
+    commit(result);
+    writeKeys(focus.slideId, moveBlockKey(keysFor(focus.slideId, slide.blocks.length), from, to));
+    focusRef.current = { ...focus, blockIndex: to };
+  }
+
+  function toggleFocusedBold() {
+    const focus = focusRef.current;
+    if (!focus || typeof focus.itemIndex === "number") return;
+    const slide = (slidesRef.current ?? []).find((item) => item.id === focus.slideId);
+    const block = slide?.blocks[focus.blockIndex];
+    if (!block || !("text" in block)) return;
+    rememberHistory();
+    patchSlide(focus.slideId, (current) => {
+      const existing = current.blocks[focus.blockIndex];
+      if (!existing || !("text" in existing)) return current;
+      return updateBlock(current, focus.blockIndex, { ...existing, bold: existing.bold ? undefined : true });
+    });
+  }
+
   function addSlide(afterId: string | null) {
     const current = slidesRef.current ?? deck;
     const result = commit(insertSlide(current, afterId));
@@ -1324,7 +1458,12 @@ export default function PitchEditor({
     const neighbor = current[index + 1]?.id ?? current[index - 1]?.id ?? null;
     setConfirmDialog(null);
     setOpenSlideMenuId(null);
+    rememberHistory();
     if (commit(removeSlide(current, slide.id))) {
+      const nextKeys = { ...blockKeysRef.current };
+      delete nextKeys[slide.id];
+      blockKeysRef.current = nextKeys;
+      setBlockKeys(nextKeys);
       setActiveId(neighbor);
       setRecoverySnapshot({
         message: `Deleted ${unitNoun.toLowerCase()} ${index + 1}, "${label}".`,
@@ -1797,7 +1936,6 @@ export default function PitchEditor({
             ) : null}
 
             {visibleEntries.map(({ slide, index }) => {
-              const mediaOpen = Boolean(mediaOpenBySlide[slide.id]);
               const closingOpen = Boolean(slide.bottom) || Boolean(closingOpenBySlide[slide.id]);
               const slideMenuOpen = openSlideMenuId === slide.id;
 
@@ -1929,295 +2067,105 @@ export default function PitchEditor({
                     </div>
                   </div>
 
-                  {/* Background media summary + expandable library */}
-                  <div className="mt-4 rounded-lg border border-[var(--csc-row-divider)] p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="relative h-14 w-24 shrink-0 overflow-hidden rounded border border-white/15 bg-black">
-                          <GradedPhoto
-                            src={slide.image}
-                            alt=""
-                            overlay={slide.photoOverlay}
-                            amount={slide.photoOverlayAmount ?? 1}
-                            color={slide.photoOverlayColor}
-                            className="h-full w-full"
-                          />
-                          {slide.video ? (
-                            <video
-                              key={slide.video}
-                              className="absolute inset-0 h-full w-full object-cover"
-                              src={slide.video}
-                              poster={slide.image}
-                              muted
-                              playsInline
-                              autoPlay
-                              loop
-                              preload="metadata"
-                              aria-label="Slide background video preview"
-                            />
-                          ) : null}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-medium text-white">
-                            {slide.video
-                              ? `Background video${slide.videoLabel ? `: ${slide.videoLabel}` : ""}`
-                              : "Background photo"}
-                          </p>
-                          <p className="mt-0.5 truncate text-xs text-white/50">
-                            {slide.photoOverlay === "salmon"
-                              ? `Color overlay (${Math.round((1 - (slide.photoOverlayAmount ?? 1)) * 100)}% transparent)`
-                              : slide.imageAlt || "Natural photo grade"}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <EditorButton
-                          variant={mediaOpen ? "active" : "quiet"}
-                          expanded={mediaOpen}
-                          onClick={() =>
-                            setMediaOpenBySlide((current) => ({
-                              ...current,
-                              [slide.id]: !current[slide.id],
-                            }))
-                          }
-                        >
-                          {mediaOpen ? "Hide media" : "Change media"}
-                        </EditorButton>
-                      </div>
-                    </div>
-
-                    {mediaOpen ? (
-                      <div className="mt-3 space-y-3 border-t border-[var(--csc-row-divider)] pt-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {PHOTO_FILTERS.map((option) => (
-                              <button
-                                key={option.key}
-                                type="button"
-                                aria-pressed={libraryFilter === option.key}
-                                onClick={() => setLibraryFilter(option.key)}
-                                className={`rounded border px-2 py-0.5 text-xs ${
-                                  libraryFilter === option.key
-                                    ? "border-[var(--csc-accent)] font-medium text-[var(--csc-accent)]"
-                                    : "border-white/15 text-white/65 hover:text-white"
-                                }`}
-                              >
-                                {option.label}
-                              </button>
-                            ))}
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-3 text-xs">
-                            <label className="csc-link cursor-pointer font-medium">
-                              {uploadingId === slide.id ? "Uploading…" : "Upload photo"}
-                              <input
-                                type="file"
-                                accept="image/jpeg,image/png,image/webp,image/gif"
-                                className="sr-only"
-                                disabled={uploadingId !== null || saving}
-                                onChange={(event) => {
-                                  const file = event.target.files?.[0];
-                                  event.target.value = "";
-                                  if (file) void replaceMedia(slide, file, "image");
-                                }}
-                              />
-                            </label>
-                            <label className="csc-link cursor-pointer font-medium">
-                              {uploadingId === slide.id
-                                ? "Uploading…"
-                                : slide.video
-                                  ? "Replace video"
-                                  : "Upload video"}
-                              <input
-                                type="file"
-                                accept="video/mp4,video/webm,video/quicktime"
-                                className="sr-only"
-                                disabled={uploadingId !== null || saving}
-                                onChange={(event) => {
-                                  const file = event.target.files?.[0];
-                                  event.target.value = "";
-                                  if (file) void replaceMedia(slide, file, "video");
-                                }}
-                              />
-                            </label>
-                            {slide.video ? (
-                              <button
-                                type="button"
-                                className="text-white/60 hover:text-white"
-                                disabled={uploadingId !== null || saving}
-                                onClick={() =>
-                                  patchSlide(slide.id, (current) => ({
-                                    ...current,
-                                    video: undefined,
-                                    videoLabel: undefined,
-                                  }))
-                                }
-                              >
-                                Remove video
-                              </button>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        {libraryVideos.length > 0 ? (
-                          <div className="flex gap-2 overflow-x-auto pb-1">
-                            {libraryVideos.map((video) => {
-                              const selected = slide.video === video.src;
-                              return (
-                                <button
-                                  key={video.src}
-                                  type="button"
-                                  aria-label={`Use ${video.label}`}
-                                  title={video.label}
-                                  aria-pressed={selected}
-                                  className="w-36 shrink-0 text-left"
-                                  onClick={() =>
-                                    patchSlide(slide.id, (current) => ({
-                                      ...current,
-                                      video: video.src,
-                                      videoLabel: video.label,
-                                    }))
-                                  }
-                                >
-                                  <span
-                                    className="relative block h-16 overflow-hidden rounded border-2"
-                                    style={{
-                                      borderColor: selected ? "var(--csc-accent)" : "var(--csc-row-divider)",
-                                    }}
-                                  >
-                                    <video
-                                      src={video.src}
-                                      muted
-                                      playsInline
-                                      preload="metadata"
-                                      className="pointer-events-none h-full w-full object-cover"
-                                    />
-                                  </span>
-                                  <span className="mt-1 block truncate text-[11px] text-white/75">
-                                    {video.label}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        ) : null}
-
-                        <div className="flex gap-2 overflow-x-auto pb-1">
-                          {filterLibraryPhotos(libraryFilter).map((photo) => {
-                            const selected = slide.image === photo.src && !slide.video;
-                            return (
-                              <button
-                                key={photo.id}
-                                type="button"
-                                aria-label={`Use ${photo.alt}`}
-                                title={photo.alt}
-                                aria-pressed={selected}
-                                className="h-16 w-24 shrink-0 overflow-hidden rounded border-2"
-                                style={{ borderColor: selected ? "var(--csc-accent)" : "transparent" }}
-                                onClick={() =>
-                                  patchSlide(slide.id, (current) => ({
-                                    ...current,
-                                    image: photo.src,
-                                    imageAlt: photo.alt,
-                                    video: undefined,
-                                    videoLabel: undefined,
-                                  }))
-                                }
-                              >
-                                <GradedPhoto
-                                  src={photo.src}
-                                  alt=""
-                                  overlay={slide.photoOverlay}
-                                  amount={slide.photoOverlayAmount ?? 1}
-                                  color={slide.photoOverlayColor}
-                                  className="h-full w-full"
-                                />
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        {structureOpen ? (
-                          <div className="flex flex-wrap items-center gap-3 border-t border-[var(--csc-row-divider)] pt-3">
-                            <span className="text-xs font-medium text-white/60">Color overlay</span>
-                            <SegmentedSwitch<"none" | "salmon">
-                              ariaLabel="Photo color overlay"
-                              value={slide.photoOverlay === "salmon" ? "salmon" : "none"}
-                              options={[
-                                { key: "none", label: "None" },
-                                { key: "salmon", label: "Color tint" },
-                              ]}
-                              onChange={(mode) =>
-                                patchSlide(slide.id, (current) => ({
-                                  ...current,
-                                  photoOverlay: mode === "salmon" ? "salmon" : undefined,
-                                }))
-                              }
-                            />
-
-                            {slide.photoOverlay === "salmon" ? (
-                              <div className="flex flex-1 flex-wrap items-center gap-3">
-                                <label className="flex min-w-[10rem] flex-1 items-center gap-2 text-xs text-white/65">
-                                  <span className="shrink-0">
-                                    Transparency {Math.round((1 - (slide.photoOverlayAmount ?? 1)) * 100)}%
-                                  </span>
-                                  <input
-                                    type="range"
-                                    min={0}
-                                    max={100}
-                                    step={1}
-                                    aria-label="Overlay transparency"
-                                    value={Math.round((1 - (slide.photoOverlayAmount ?? 1)) * 100)}
-                                    onChange={(event) => {
-                                      const transparency = Number(event.target.value) / 100;
-                                      patchSlide(slide.id, (current) => ({
-                                        ...current,
-                                        photoOverlayAmount: Math.round((1 - transparency) * 100) / 100,
-                                      }));
-                                    }}
-                                    className="w-full max-w-[10rem] accent-[var(--csc-accent)]"
-                                  />
-                                </label>
-                                <label className="inline-flex items-center gap-1.5 text-xs text-white/65">
-                                  <input
-                                    type="color"
-                                    aria-label="Overlay color"
-                                    value={slide.photoOverlayColor || SALMON_OVERLAY_COLOR}
-                                    className="h-5 w-6 cursor-pointer bg-transparent"
-                                    onChange={(event) =>
-                                      patchSlide(slide.id, (current) => ({
-                                        ...current,
-                                        photoOverlayColor: event.target.value.toUpperCase(),
-                                      }))
-                                    }
-                                  />
-                                  <span className="font-mono text-[11px]">
-                                    {slide.photoOverlayColor || SALMON_OVERLAY_COLOR}
-                                  </span>
-                                </label>
-                              </div>
-                            ) : null}
-                          </div>
-                        ) : null}
-                      </div>
-                    ) : null}
+                  <div className="mt-4 max-w-md">
+                    <button
+                      type="button"
+                      onClick={() => setMediaTarget({ kind: "slide", slideId: slide.id })}
+                      className="group relative block aspect-video w-full overflow-hidden rounded-md border border-white/15 bg-black text-left"
+                    >
+                      <GradedPhoto
+                        src={slide.image}
+                        alt=""
+                        overlay={slide.photoOverlay}
+                        amount={slide.photoOverlayAmount ?? 1}
+                        color={slide.photoOverlayColor}
+                        className="h-full w-full"
+                      />
+                      {slide.video ? (
+                        <video
+                          key={slide.video}
+                          className="absolute inset-0 h-full w-full object-cover"
+                          src={slide.video}
+                          poster={slide.image}
+                          muted
+                          playsInline
+                          autoPlay
+                          loop
+                          preload="metadata"
+                        />
+                      ) : null}
+                      <span className="absolute left-2 top-2 rounded bg-black/75 px-2 py-0.5 text-[11px] text-white">
+                        {slide.video ? "Video" : "Photo"}
+                      </span>
+                      {slide.photoOverlay === "salmon" ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute right-2 top-2 h-4 w-4 rounded-full border border-white/40"
+                          style={{ background: slide.photoOverlayColor || "#E6579E" }}
+                        />
+                      ) : null}
+                      <span className="absolute bottom-2 right-2 rounded bg-black/75 px-2 py-1 text-xs font-medium text-white">
+                        Change media
+                      </span>
+                    </button>
+                    <p className="mt-1.5 truncate text-xs text-white/50">
+                      {slide.video
+                        ? slide.videoLabel || "Background video"
+                        : slide.imageAlt || "Background photo"}
+                    </p>
                   </div>
+
 
                   {/* Content blocks */}
                   <div className="mt-4">
                     {slide.blocks.map((block, blockIndex) => {
+                      const blockKey = blockKeys[slide.id]?.[blockIndex] ?? `${slide.id}-${blockIndex}`;
+                      const dragProps = structureOpen
+                        ? {
+                            onDragOver: (event: DragEvent<HTMLDivElement>) => {
+                              event.preventDefault();
+                              const drag = dragRef.current;
+                              if (!drag || drag.slideId !== slide.id || drag.index === blockIndex) return;
+                              const from = drag.index;
+                              commit(reorderBlocks(slidesRef.current ?? deck, slide.id, from, blockIndex));
+                              writeKeys(
+                                slide.id,
+                                moveBlockKey(keysFor(slide.id, slide.blocks.length), from, blockIndex)
+                              );
+                              dragRef.current = { slideId: slide.id, index: blockIndex };
+                            },
+                            onDrop: (event: DragEvent<HTMLDivElement>) => {
+                              event.preventDefault();
+                              dragRef.current = null;
+                            },
+                            onDragEnd: () => {
+                              dragRef.current = null;
+                            },
+                          }
+                        : {};
                       const order = structureOpen ? (
                         <BlockOrder
                           label={(BLOCK_LABEL[block.type] ?? block.type).toLowerCase()}
                           index={blockIndex}
                           count={slide.blocks.length}
-                          onMove={(direction) =>
-                            commit(moveBlock(slidesRef.current ?? deck, slide.id, blockIndex, direction))
-                          }
-                          onRemove={() =>
-                            commit(removeBlock(slidesRef.current ?? deck, slide.id, blockIndex))
-                          }
+                          onDragStart={(event) => {
+                            event.dataTransfer.effectAllowed = "move";
+                            event.dataTransfer.setData("text/plain", String(blockIndex));
+                            if (!dragRef.current) rememberHistory();
+                            dragRef.current = { slideId: slide.id, index: blockIndex };
+                          }}
+                          onMove={(direction) => {
+                            const from = blockIndex;
+                            const to = blockIndex + direction;
+                            rememberHistory();
+                            commit(moveBlock(slidesRef.current ?? deck, slide.id, from, direction));
+                            writeKeys(slide.id, moveBlockKey(keysFor(slide.id, slide.blocks.length), from, to));
+                          }}
+                          onRemove={() => {
+                            rememberHistory();
+                            commit(removeBlock(slidesRef.current ?? deck, slide.id, blockIndex));
+                            writeKeys(slide.id, removeBlockKey(keysFor(slide.id, slide.blocks.length), blockIndex));
+                          }}
                         />
                       ) : null;
 
@@ -2225,9 +2173,10 @@ export default function PitchEditor({
                         if (!structureOpen) return null;
                         return (
                           <div
-                            key={blockIndex}
+                            key={blockKey}
                             id={`block-${slide.id}-${blockIndex}`}
-                            className="flex items-center justify-between gap-3 border-b border-[var(--csc-row-divider)] py-2.5"
+                            className="group flex items-center justify-between gap-3 border-b border-[var(--csc-row-divider)] py-2.5"
+                            {...dragProps}
                           >
                             <span className="min-w-0">
                               <span className="text-xs font-medium text-white/50">Image</span>
@@ -2240,12 +2189,22 @@ export default function PitchEditor({
 
                       if (block.type === "list") {
                         return (
+                          <div key={blockKey}>
+                            {structureOpen ? (
+                              <div className="flex justify-center py-0.5 opacity-0 hover:opacity-100 focus-within:opacity-100">
+                                <AddBlockMenu
+                                  compact
+                                  label={`Add block before item ${blockIndex + 1}`}
+                                  onChoose={(choice) => placeBlock(slide.id, blockIndex, choice)}
+                                />
+                              </div>
+                            ) : null}
                           <div
-                            key={blockIndex}
                             id={`block-${slide.id}-${blockIndex}`}
-                            className="border-b border-[var(--csc-row-divider)] py-3"
+                            className="group border-b border-[var(--csc-row-divider)] py-3"
+                            {...dragProps}
                           >
-                            <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex max-h-0 flex-wrap items-center justify-between gap-3 overflow-hidden opacity-0 group-hover:max-h-16 group-hover:overflow-visible group-hover:opacity-100 group-focus-within:max-h-16 group-focus-within:overflow-visible group-focus-within:opacity-100">
                               <span className="text-xs font-medium text-white/55">
                                 List ({block.items.length})
                               </span>
@@ -2279,9 +2238,25 @@ export default function PitchEditor({
                                     key={itemIndex}
                                     label={`Bullet ${itemIndex + 1}`}
                                     value={item}
-                                    onFocusField={() =>
+                                    onFocusField={() => {
+                                      focusRef.current = { slideId: slide.id, blockIndex, itemIndex };
+                                      armHistory(`list:${slide.id}:${blockIndex}:${itemIndex}`);
                                       syncPreviewTarget(slide, {
                                         kind: "list-item",
+                                        blockIndex,
+                                        itemIndex,
+                                      });
+                                    }}
+                                    onEnter={() => {
+                                      rememberHistory();
+                                      commit(
+                                        addListItem(slidesRef.current ?? deck, slide.id, blockIndex, itemIndex)
+                                      );
+                                    }}
+                                    onOpenLibrary={() =>
+                                      setMediaTarget({
+                                        kind: "list-item",
+                                        slideId: slide.id,
                                         blockIndex,
                                         itemIndex,
                                       })
@@ -2350,6 +2325,7 @@ export default function PitchEditor({
                               </div>
                             ) : null}
                           </div>
+                          </div>
                         );
                       }
 
@@ -2365,12 +2341,22 @@ export default function PitchEditor({
                                 gridTemplateColumns: `repeat(${Math.max(block.headers.length, 1)}, minmax(0, 1fr))`,
                               };
                         return (
+                          <div key={blockKey}>
+                            {structureOpen ? (
+                              <div className="flex justify-center py-0.5 opacity-0 hover:opacity-100 focus-within:opacity-100">
+                                <AddBlockMenu
+                                  compact
+                                  label={`Add block before row group ${blockIndex + 1}`}
+                                  onChoose={(choice) => placeBlock(slide.id, blockIndex, choice)}
+                                />
+                              </div>
+                            ) : null}
                           <div
-                            key={blockIndex}
                             id={`block-${slide.id}-${blockIndex}`}
-                            className="border-b border-[var(--csc-row-divider)] py-3"
+                            className="group border-b border-[var(--csc-row-divider)] py-3"
+                            {...dragProps}
                           >
-                            <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex max-h-0 flex-wrap items-center justify-between gap-3 overflow-hidden opacity-0 group-hover:max-h-16 group-hover:overflow-visible group-hover:opacity-100 group-focus-within:max-h-16 group-focus-within:overflow-visible group-focus-within:opacity-100">
                               <span className="text-xs font-medium text-white/55">Table</span>
                               {order}
                             </div>
@@ -2461,6 +2447,7 @@ export default function PitchEditor({
                               </div>
                             ) : null}
                           </div>
+                          </div>
                         );
                       }
 
@@ -2498,7 +2485,21 @@ export default function PitchEditor({
                       }
 
                       return (
-                        <div key={blockIndex} id={`block-${slide.id}-${blockIndex}`}>
+                        <div key={blockKey}>
+                          {structureOpen ? (
+                            <div className="flex justify-center py-0.5 opacity-0 hover:opacity-100 focus-within:opacity-100">
+                              <AddBlockMenu
+                                compact
+                                label={`Add block before ${blockIndex + 1}`}
+                                onChoose={(choice) => placeBlock(slide.id, blockIndex, choice)}
+                              />
+                            </div>
+                          ) : null}
+                        <div
+                          id={`block-${slide.id}-${blockIndex}`}
+                          className="group"
+                          {...dragProps}
+                        >
                           <FitText
                             label={BLOCK_LABEL[block.type] ?? block.type}
                             styleName={block.type}
@@ -2513,7 +2514,8 @@ export default function PitchEditor({
                               block.type === "heading2" ||
                               block.type === "heading3" ||
                               block.type === "paragraph"
-                                ? () =>
+                                ? () => {
+                                    rememberHistory();
                                     patchSlide(slide.id, (current) => {
                                       const existing = current.blocks[blockIndex];
                                       if (!existing) return current;
@@ -2533,13 +2535,15 @@ export default function PitchEditor({
                                         ...existing,
                                         indent: next === fallback ? undefined : next,
                                       });
-                                    })
+                                    });
+                                  }
                                 : undefined
                             }
                             rule={block.type === "paragraph" && block.rule === true}
                             onToggleRule={
                               block.type === "paragraph"
-                                ? () =>
+                                ? () => {
+                                    rememberHistory();
                                     patchSlide(slide.id, (current) => {
                                       const existing = current.blocks[blockIndex];
                                       if (existing?.type !== "paragraph") return current;
@@ -2547,7 +2551,8 @@ export default function PitchEditor({
                                         ...existing,
                                         rule: existing.rule ? undefined : true,
                                       });
-                                    })
+                                    });
+                                  }
                                 : undefined
                             }
                             inlineMedia={currentBlockMedia}
@@ -2563,12 +2568,19 @@ export default function PitchEditor({
                                 })
                               )
                             }
+                            onOpenLibrary={() =>
+                              setMediaTarget({ kind: "block", slideId: slide.id, blockIndex })
+                            }
+                            onSlash={() => setSlashTarget({ slideId: slide.id, blockIndex })}
                             tools={order}
                             value={block.text}
-                            onFocusField={() =>
-                              syncPreviewTarget(slide, { kind: "block", blockIndex })
-                            }
-                            onToggleBold={() =>
+                            onFocusField={() => {
+                              focusRef.current = { slideId: slide.id, blockIndex };
+                              armHistory(`block:${slide.id}:${blockIndex}`);
+                              syncPreviewTarget(slide, { kind: "block", blockIndex });
+                            }}
+                            onToggleBold={() => {
+                              rememberHistory();
                               patchSlide(slide.id, (current) => {
                                 const existing = current.blocks[blockIndex];
                                 if (!existing || !("text" in existing)) return current;
@@ -2576,9 +2588,10 @@ export default function PitchEditor({
                                   ...existing,
                                   bold: existing.bold ? undefined : true,
                                 });
-                              })
-                            }
-                            onStyle={(style) =>
+                              });
+                            }}
+                            onStyle={(style) => {
+                              rememberHistory();
                               patchSlide(slide.id, (current) => {
                                 const existing = current.blocks[blockIndex];
                                 if (!existing || !("text" in existing)) return current;
@@ -2611,8 +2624,8 @@ export default function PitchEditor({
                                     ? { imageWidth: existing.imageWidth }
                                     : {}),
                                 });
-                              })
-                            }
+                              });
+                            }}
                             onChange={(value) =>
                               patchSlide(
                                 slide.id,
@@ -2628,68 +2641,25 @@ export default function PitchEditor({
                               )
                             }
                           />
+                          {slashTarget?.slideId === slide.id && slashTarget.blockIndex === blockIndex ? (
+                            <AddBlockMenu
+                              label="Change block"
+                              forceOpen
+                              onClose={() => setSlashTarget(null)}
+                              onChoose={(choice) => replaceFocusedBlock(slide.id, blockIndex, choice)}
+                            />
+                          ) : null}
+                        </div>
                         </div>
                       );
                     })}
                   </div>
 
-                  {/* Block insertion row */}
                   {structureOpen ? (
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <EditorButton
-                        onClick={() => {
-                          const result = commit(addTextBlock(slidesRef.current ?? deck, slide.id));
-                          const count =
-                            result?.slides.find((item) => item.id === slide.id)?.blocks.length ?? 0;
-                          if (count) revealBlock(slide.id, count - 1);
-                        }}
-                      >
-                        + Text
-                      </EditorButton>
-                      <EditorButton
-                        onClick={() => {
-                          const result = commit(
-                            addTextBlock(slidesRef.current ?? deck, slide.id, "heading2")
-                          );
-                          const count =
-                            result?.slides.find((item) => item.id === slide.id)?.blocks.length ?? 0;
-                          if (count) revealBlock(slide.id, count - 1);
-                        }}
-                      >
-                        + Heading 2
-                      </EditorButton>
-                      <EditorButton
-                        onClick={() => {
-                          const result = commit(
-                            addTextBlock(slidesRef.current ?? deck, slide.id, "heading3")
-                          );
-                          const count =
-                            result?.slides.find((item) => item.id === slide.id)?.blocks.length ?? 0;
-                          if (count) revealBlock(slide.id, count - 1);
-                        }}
-                      >
-                        + Heading 3
-                      </EditorButton>
-                      <EditorButton
-                        onClick={() => {
-                          const result = commit(addListBlock(slidesRef.current ?? deck, slide.id));
-                          const count =
-                            result?.slides.find((item) => item.id === slide.id)?.blocks.length ?? 0;
-                          if (count) revealBlock(slide.id, count - 1);
-                        }}
-                      >
-                        + List
-                      </EditorButton>
-                      <EditorButton
-                        onClick={() => {
-                          const result = commit(addTableBlock(slidesRef.current ?? deck, slide.id));
-                          const count =
-                            result?.slides.find((item) => item.id === slide.id)?.blocks.length ?? 0;
-                          if (count) revealBlock(slide.id, count - 1);
-                        }}
-                      >
-                        + Table
-                      </EditorButton>
+                    <div className="mt-3">
+                      <AddBlockMenu
+                        onChoose={(choice) => placeBlock(slide.id, slide.blocks.length, choice)}
+                      />
                     </div>
                   ) : null}
 
@@ -2980,6 +2950,157 @@ export default function PitchEditor({
           </div>
         ) : null}
 
+        {mediaTarget ? (
+          <PitchMediaLibrary
+            title={mediaTarget.kind === "slide" ? "Slide background" : "Supporting photo"}
+            photos={PHOTO_LIBRARY}
+            videos={libraryVideos}
+            selectedPhoto={
+              mediaTarget.kind === "slide"
+                ? deck.find((item) => item.id === mediaTarget.slideId)?.image
+                : undefined
+            }
+            selectedVideo={
+              mediaTarget.kind === "slide"
+                ? deck.find((item) => item.id === mediaTarget.slideId)?.video ?? undefined
+                : undefined
+            }
+            allowVideo={mediaTarget.kind === "slide"}
+            uploading={Boolean(uploadingId) || Boolean(uploadingInlineKey)}
+            overlay={
+              mediaTarget.kind === "slide"
+                ? {
+                    enabled:
+                      deck.find((item) => item.id === mediaTarget.slideId)?.photoOverlay === "salmon",
+                    amount:
+                      deck.find((item) => item.id === mediaTarget.slideId)?.photoOverlayAmount ?? 1,
+                    color: deck.find((item) => item.id === mediaTarget.slideId)?.photoOverlayColor,
+                  }
+                : undefined
+            }
+            onClose={() => setMediaTarget(null)}
+            onPickPhoto={(photo) => {
+              const target = mediaTarget;
+              rememberHistory();
+              if (target.kind === "slide") {
+                patchSlide(target.slideId, (current) => ({
+                  ...current,
+                  image: photo.src,
+                  imageAlt: photo.alt,
+                }));
+                return;
+              }
+              if (target.kind === "block") {
+                patchSlide(target.slideId, (current) => {
+                  const existing = current.blocks[target.blockIndex];
+                  if (!existing || !("text" in existing)) return current;
+                  return updateBlock(current, target.blockIndex, {
+                    ...existing,
+                    image: photo.src,
+                    imageAlt: photo.alt,
+                  });
+                });
+                return;
+              }
+              patchSlide(target.slideId, (current) => {
+                const existing = current.blocks[target.blockIndex];
+                if (existing?.type !== "list") return current;
+                const previous = existing.itemMedia?.[target.itemIndex];
+                const nextMedia = {
+                  src: photo.src,
+                  alt: photo.alt,
+                  ...(previous?.side === "right" ? { side: "right" as const } : {}),
+                  ...(previous?.width ? { width: previous.width } : {}),
+                };
+                const mediaList = Array.from({ length: existing.items.length }, (_, idx) =>
+                  idx === target.itemIndex ? nextMedia : existing.itemMedia?.[idx] ?? null
+                );
+                return updateBlock(current, target.blockIndex, {
+                  type: "list",
+                  items: existing.items,
+                  itemMedia: mediaList,
+                });
+              });
+            }}
+            onPickVideo={(video) => {
+              if (mediaTarget.kind !== "slide") return;
+              rememberHistory();
+              patchSlide(mediaTarget.slideId, (current) => ({
+                ...current,
+                video: video.src,
+                videoLabel: video.label,
+              }));
+            }}
+            onRemoveVideo={() => {
+              if (mediaTarget.kind !== "slide") return;
+              rememberHistory();
+              patchSlide(mediaTarget.slideId, (current) => ({
+                ...current,
+                video: undefined,
+                videoLabel: undefined,
+              }));
+            }}
+            onOverlay={(next) => {
+              if (mediaTarget.kind !== "slide") return;
+              patchSlide(mediaTarget.slideId, (current) => ({
+                ...current,
+                photoOverlay: next.enabled ? "salmon" : undefined,
+                photoOverlayAmount: next.amount,
+                ...(next.color ? { photoOverlayColor: next.color } : {}),
+              }));
+            }}
+            onUploadPhoto={(file) => {
+              const target = mediaTarget;
+              const slide = deck.find((item) => item.id === target.slideId);
+              if (!slide) return;
+              if (target.kind === "slide") {
+                rememberHistory();
+                void replaceMedia(slide, file, "image");
+                return;
+              }
+              const key =
+                target.kind === "block"
+                  ? `${slide.id}-${target.blockIndex}-inline`
+                  : `${slide.id}-${target.blockIndex}-item-${target.itemIndex}`;
+              void uploadInlinePhoto(slide.id, key, file, (url, alt) => {
+                rememberHistory();
+                if (target.kind === "block") {
+                  patchSlide(slide.id, (current) => {
+                    const existing = current.blocks[target.blockIndex];
+                    if (!existing || !("text" in existing)) return current;
+                    return updateBlock(current, target.blockIndex, {
+                      ...existing,
+                      image: url,
+                      imageAlt: alt,
+                    });
+                  });
+                  return;
+                }
+                patchSlide(slide.id, (current) => {
+                  const existing = current.blocks[target.blockIndex];
+                  if (existing?.type !== "list") return current;
+                  const mediaList = Array.from({ length: existing.items.length }, (_, idx) =>
+                    idx === target.itemIndex
+                      ? { src: url, alt }
+                      : existing.itemMedia?.[idx] ?? null
+                  );
+                  return updateBlock(current, target.blockIndex, {
+                    type: "list",
+                    items: existing.items,
+                    itemMedia: mediaList,
+                  });
+                });
+              });
+            }}
+            onUploadVideo={(file) => {
+              if (mediaTarget.kind !== "slide") return;
+              const slide = deck.find((item) => item.id === mediaTarget.slideId);
+              if (!slide) return;
+              rememberHistory();
+              void replaceMedia(slide, file, "video");
+            }}
+          />
+        ) : null}
         {/* Destructive action confirmation modal (#14) */}
         {confirmDialog ? (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4">

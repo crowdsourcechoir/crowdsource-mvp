@@ -107,6 +107,47 @@ export function addTextBlock(slides: PitchSlide[], slideId: string, type: TextBl
   return addBlock(slides, slideId, { type, text: "" });
 }
 
+export function insertBlock(slides: PitchSlide[], slideId: string, index: number, block: CopyBlock): SlideEdit {
+  const slide = slides.find((item) => item.id === slideId);
+  if (!slide) return { slides };
+  if (slide.blocks.length >= MAX_SLIDE_BLOCKS) return { error: "This slide already has 40 blocks." };
+  const at = Math.max(0, Math.min(index, slide.blocks.length));
+  return {
+    slides: slides.map((item) => {
+      if (item.id !== slideId) return item;
+      const blocks = item.blocks.slice();
+      blocks.splice(at, 0, block);
+      return { ...item, blocks };
+    }),
+  };
+}
+
+export function blockForAddChoice(choice: TextBlockType | "list" | "table"): CopyBlock {
+  if (choice === "list") return { type: "list", items: [""] };
+  if (choice === "table") return { type: "table", headers: ["Column", "Detail"], rows: [["", ""]] };
+  return { type: choice, text: "" };
+}
+
+export function duplicateBlock(slides: PitchSlide[], slideId: string, index: number): SlideEdit {
+  const slide = slides.find((item) => item.id === slideId);
+  const block = slide?.blocks[index];
+  if (!slide || !block) return { slides };
+  return insertBlock(slides, slideId, index + 1, cloneBlock(block));
+}
+
+export function reorderBlocks(slides: PitchSlide[], slideId: string, from: number, to: number): SlideEdit {
+  return {
+    slides: slides.map((slide) => {
+      if (slide.id !== slideId) return slide;
+      if (from === to || from < 0 || to < 0 || from >= slide.blocks.length || to >= slide.blocks.length) return slide;
+      const blocks = slide.blocks.slice();
+      const [block] = blocks.splice(from, 1);
+      blocks.splice(to, 0, block!);
+      return { ...slide, blocks };
+    }),
+  };
+}
+
 export function addListBlock(slides: PitchSlide[], slideId: string): SlideEdit {
   return addBlock(slides, slideId, { type: "list", items: [""] });
 }
@@ -161,11 +202,28 @@ function mapBlock(
   };
 }
 
-export function addListItem(slides: PitchSlide[], slideId: string, blockIndex: number): SlideEdit {
+export function addListItem(
+  slides: PitchSlide[],
+  slideId: string,
+  blockIndex: number,
+  afterIndex?: number
+): SlideEdit {
   return mapBlock(slides, slideId, blockIndex, (block) => {
     if (block.type !== "list") return block;
     if (block.items.length >= MAX_LIST_ITEMS) return { error: "This list already has 40 lines." };
-    return { ...block, items: [...block.items, ""] };
+    if (typeof afterIndex !== "number" || afterIndex < 0 || afterIndex >= block.items.length) {
+      return { ...block, items: [...block.items, ""] };
+    }
+    const at = afterIndex + 1;
+    const items = block.items.slice();
+    items.splice(at, 0, "");
+    const itemMedia = block.itemMedia
+      ? Array.from({ length: items.length }, (_, index) => {
+          const sourceIndex = index < at ? index : index - 1;
+          return index === at ? null : block.itemMedia?.[sourceIndex] ?? null;
+        })
+      : undefined;
+    return itemMedia ? { ...block, items, itemMedia } : { ...block, items };
   });
 }
 
