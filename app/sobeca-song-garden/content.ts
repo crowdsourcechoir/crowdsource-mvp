@@ -1,5 +1,8 @@
 export type InlineMediaSide = "left" | "right";
 
+/** Lime marks a Heading 2 can wear. "none" keeps the bar even when the words would pick a mark. */
+export type HeadingIcon = "rocket" | "ritual" | "dates" | "season";
+
 export type ListItemMedia = {
   src: string;
   alt?: string;
@@ -23,7 +26,7 @@ export type CopyBlock = (
   | ({ type: "kicker" } & PitchText)
   | ({ type: "title" } & PitchText)
   | ({ type: "heading" } & PitchText)
-  | ({ type: "heading2"; indent?: boolean } & PitchText)
+  | ({ type: "heading2"; indent?: boolean; icon?: HeadingIcon | "none" } & PitchText)
   | ({ type: "heading3"; indent?: boolean } & PitchText)
   | ({ type: "paragraph"; rule?: boolean; indent?: boolean } & PitchText)
   | ({ type: "line" } & PitchText)

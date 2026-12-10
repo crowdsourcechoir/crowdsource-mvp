@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, type DragEvent } from "react";
-import type { InlineMediaSide } from "@/app/sobeca-song-garden/content";
+import type { HeadingIcon, InlineMediaSide } from "@/app/sobeca-song-garden/content";
 import type { TextBlockType } from "@/lib/pitches/structure";
 
 export type StageField =
@@ -59,6 +59,7 @@ export type StageSession = {
   onToggleBold: (blockIndex: number) => void;
   onToggleIndent: (blockIndex: number) => void;
   onToggleRule: (blockIndex: number) => void;
+  onSetIcon: (blockIndex: number, icon: HeadingIcon | "none") => void;
   onDeleteBlock: (blockIndex: number) => void;
   onDeleteListItem: (blockIndex: number, itemIndex: number) => void;
   onAddTableRow: (blockIndex: number) => void;

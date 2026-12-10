@@ -1590,6 +1590,7 @@ export default function PitchEditor({
             ...(existing.image && existing.imageSide === "right" ? { imageSide: "right" as const } : {}),
             ...(existing.image && existing.imageWidth ? { imageWidth: existing.imageWidth } : {}),
             ...(existing.row ? { row: existing.row } : {}),
+            ...(style === "heading2" && existing.type === "heading2" && existing.icon ? { icon: existing.icon } : {}),
           });
         });
       },
@@ -1613,6 +1614,14 @@ export default function PitchEditor({
           const next = !paragraphIndentChoice(current.blocks, blockIndex);
           const fallback = sectionIndentDefault(current.blocks, blockIndex);
           return updateBlock(current, blockIndex, { ...existing, indent: next === fallback ? undefined : next });
+        });
+      },
+      onSetIcon: (blockIndex, icon) => {
+        rememberHistory();
+        patchSlide(slideId, (current) => {
+          const existing = current.blocks[blockIndex];
+          if (existing?.type !== "heading2") return current;
+          return updateBlock(current, blockIndex, { ...existing, icon });
         });
       },
       onToggleRule: (blockIndex) => {

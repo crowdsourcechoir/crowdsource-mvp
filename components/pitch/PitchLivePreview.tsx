@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import type { CopyBlock, PitchSlide } from "@/app/sobeca-song-garden/content";
+import { HeadingMark } from "@/components/pitch/HeadingMark";
 import { PitchSlideStage } from "@/components/pitch/PitchSlideStage";
 import { stageFieldKey, type StageField, type StageSession } from "@/components/pitch/stage-edit";
 import { AddBlockMenu } from "@/components/settings/AddBlockMenu";
@@ -16,6 +17,7 @@ import {
   resolveInlinePhotoWidth,
   resolvePagePhotoWidth,
 } from "@/lib/pitches/inline-photo";
+import { HEADING_MARK_LABEL, HEADING_MARKS, resolveHeadingMark } from "@/lib/pitches/heading-marks";
 import { paragraphIndentChoice } from "@/lib/pitches/section-indent";
 import { clampPreviewFrameIndex, type SlidePreviewFrame } from "@/lib/pitches/preview-steps";
 import type { TextBlockType } from "@/lib/pitches/structure";
@@ -360,6 +362,23 @@ function StageToolbar({
           Bold
         </button>
       ) : null}
+      {block.type === "heading2"
+        ? HEADING_MARKS.map((name) => {
+            const chosen = resolveHeadingMark(block) === name;
+            return (
+              <button
+                key={name}
+                type="button"
+                aria-label={HEADING_MARK_LABEL[name]}
+                title={HEADING_MARK_LABEL[name]}
+                className={toolButton(chosen)}
+                onClick={() => edit.onSetIcon(active.blockIndex, chosen ? "none" : name)}
+              >
+                <HeadingMark name={name} className="h-3.5 w-3.5" />
+              </button>
+            );
+          })
+        : null}
       {edit.structureOpen && (block.type === "paragraph" || block.type === "heading2" || block.type === "heading3") ? (
         <button type="button" className={toolButton(Boolean(indentOn))} onClick={() => edit.onToggleIndent(active.blockIndex)}>
           Indent

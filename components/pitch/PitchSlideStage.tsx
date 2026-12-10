@@ -9,7 +9,7 @@ import { StageText } from "@/components/pitch/StageText";
 import { StageEditContext, stageFieldKey, type StageField, type StageSession } from "@/components/pitch/stage-edit";
 import { SlideBackground } from "@/components/pitch/SlideBackground";
 import { pitchFollowMargin } from "@/lib/pitches/block-space";
-import { headingMarkFor, paragraphUsesHeadingMark } from "@/lib/pitches/heading-marks";
+import { paragraphUsesHeadingMark, resolveHeadingMark } from "@/lib/pitches/heading-marks";
 import {
   PAGE_PHOTO_WIDTH_MAX,
   PAGE_PHOTO_WIDTH_MIN,
@@ -209,7 +209,7 @@ function Block({
     );
   }
   if (block.type === "heading2") {
-    const mark = headingMarkFor(block.text);
+    const mark = resolveHeadingMark(block);
     return (
       <h3
         className={`${display} ${follow} flex w-full items-start text-2xl leading-[0.9] tracking-wide ${

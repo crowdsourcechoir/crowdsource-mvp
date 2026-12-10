@@ -2,22 +2,25 @@ import type { HeadingMark as HeadingMarkName } from "@/lib/pitches/heading-marks
 
 const iconClass = "mt-[0.08em] h-7 w-7 shrink-0 text-[#CFFF81] sm:h-8 sm:w-8";
 
-const stroke = {
-  viewBox: "0 0 24 24",
-  fill: "none",
-  stroke: "currentColor",
-  strokeWidth: 1.7,
-  strokeLinecap: "round" as const,
-  strokeLinejoin: "round" as const,
-  "aria-hidden": true as const,
-  className: iconClass,
-};
+function strokeFor(className?: string) {
+  return {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.7,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true as const,
+    className: className ?? iconClass,
+  };
+}
 
 /** Simple lime marks. Launch, the repeating ritual, a marked date, the season's star. */
-export function HeadingMark({ name }: { name: HeadingMarkName }) {
+export function HeadingMark({ name, className }: { name: HeadingMarkName; className?: string }) {
+  const stroke = strokeFor(className);
   if (name === "rocket") {
     return (
-      <svg viewBox="0 0 24 24" aria-hidden="true" data-heading-mark="rocket" className={iconClass}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" data-heading-mark="rocket" className={className ?? iconClass}>
         <path
           fill="currentColor"
           fillRule="evenodd"

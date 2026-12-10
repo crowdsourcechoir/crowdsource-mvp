@@ -26,6 +26,7 @@ import {
   type PitchLogo,
   type PitchLogoTone,
 } from "@/lib/pitches/logo-library";
+import { headingIconFrom } from "@/lib/pitches/heading-marks";
 import { clampInlinePhotoWidth, clampPagePhotoWidth } from "@/lib/pitches/inline-photo";
 import { normalizeRows } from "@/lib/pitches/structure";
 import { overlayColor as storedOverlayColor } from "@/lib/pitches/photo-overlay";
@@ -464,7 +465,15 @@ function copyBlock(block: CopyBlock): CopyBlock {
     };
   }
   if (block.type === "heading2" || block.type === "heading3") {
-    return { type: block.type, text: block.text, ...bold, ...explicitIndent(block), ...inlineMedia };
+    const icon = block.type === "heading2" ? headingIconFrom(block.icon) : undefined;
+    return {
+      type: block.type,
+      text: block.text,
+      ...bold,
+      ...explicitIndent(block),
+      ...inlineMedia,
+      ...(icon ? { icon } : {}),
+    };
   }
   return { type: block.type, text: block.text, ...bold, ...inlineMedia };
 }
@@ -517,11 +526,13 @@ function overlayBlock(base: CopyBlock, incoming: unknown): CopyBlock {
         ? { indent: next.indent }
         : {};
     const inlineMedia = sanitizeInlineMediaFields(next);
+    const icon = next.type === "heading2" ? headingIconFrom(next.icon) : undefined;
     return {
       type: next.type,
       text: next.text.slice(0, MAX_TEXT),
       ...(next.bold === true ? { bold: true as const } : {}),
       ...(next.type === "paragraph" && next.rule === true ? { rule: true as const } : {}),
+      ...(icon ? { icon } : {}),
       ...indent,
       ...inlineMedia,
     } as CopyBlock;
