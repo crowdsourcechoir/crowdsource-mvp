@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import type { CopyBlock, ListItemMedia, PitchSlide } from "@/app/sobeca-song-garden/content";
 import { InlineMediaRow, InlinePitchImage } from "@/components/pitch/InlinePitchImage";
 import { PitchText } from "@/components/pitch/PitchText";
@@ -8,7 +8,6 @@ import { StageText } from "@/components/pitch/StageText";
 import { StageEditContext, stageFieldKey, type StageField, type StageSession } from "@/components/pitch/stage-edit";
 import { SlideBackground } from "@/components/pitch/SlideBackground";
 import { pitchFollowMargin } from "@/lib/pitches/block-space";
-import { columnSplitIndex, displayFitScale, evenFitScale, shouldScrollCopy, shouldSplitCopy } from "@/lib/pitches/fit-copy";
 import { CROWDSOURCE_CHOIR_LOGO, type PitchLogo } from "@/lib/pitches/logo-library";
 import { plainPitchText } from "@/lib/pitches/rich-text";
 import { paragraphDrawsIndent, paragraphIndentChoice } from "@/lib/pitches/section-indent";
@@ -400,111 +399,20 @@ function Block({
   );
 }
 
-function countSlideInlineMedia(blocks: CopyBlock[]): number {
-  let count = 0;
-  for (const block of blocks) {
-    if ("image" in block && block.image) count += 1;
-    else if (block.type === "list" && block.itemMedia) {
-      count += block.itemMedia.filter((media) => Boolean(media?.src)).length;
-    }
-  }
-  return count;
-}
-
-function FitCopy({
+function PageCopy({
   slide,
   display,
   arrived,
   color,
-  onSplit,
-  holdFit = false,
 }: {
   slide: PitchSlide;
   display: string;
   arrived: number | null;
   color?: string;
-  onSplit: (split: boolean) => void;
-  holdFit?: boolean;
 }) {
-  const frameRef = useRef<HTMLDivElement>(null);
-  const stackRef = useRef<HTMLDivElement>(null);
-  const measureRef = useRef<HTMLDivElement>(null);
-  const boxRef = useRef<HTMLDivElement>(null);
-  const onSplitRef = useRef(onSplit);
-  onSplitRef.current = onSplit;
-  const [columns, setColumns] = useState<number | null>(null);
-  const slideKey = `${slide.id}:${JSON.stringify(slide.blocks)}`;
-  const hasInlineMedia = countSlideInlineMedia(slide.blocks) > 0;
-
-  useLayoutEffect(() => {
-    if (holdFit) return;
-    const frame = frameRef.current;
-    const stack = stackRef.current;
-    const measure = measureRef.current;
-    const box = boxRef.current;
-    if (!frame || !stack || !measure || !box) return;
-
-    const apply = () => {
-      if (!frame.isConnected || !stack.isConnected || !measure.isConnected || !box.isConnected) return;
-      const width = frame.clientWidth;
-      const height = frame.clientHeight;
-      const stepping = arrived !== null;
-      const stackScale = evenFitScale(width, height, stack.scrollWidth, stack.scrollHeight);
-      const wantSplit = !stepping && shouldSplitCopy(stackScale, width, height);
-      const nodes = Array.from(stack.querySelectorAll<HTMLElement>("[data-copy-block]"));
-      const cut = columnSplitIndex(
-        nodes.map((node) => node.offsetHeight),
-        nodes.map((node) => node.dataset.copyType ?? "")
-      );
-      const next = wantSplit && cut < nodes.length ? cut : null;
-      if (columns !== next) {
-        setColumns(next);
-        return;
-      }
-      onSplitRef.current(columns !== null);
-      const fitted = columns === null ? box : measure;
-      const rawScale = evenFitScale(width, height, fitted.scrollWidth, fitted.scrollHeight);
-      const fitOptions = hasInlineMedia ? { hasInlineMedia: true } : undefined;
-      const scale = displayFitScale(rawScale, width, height, fitOptions);
-      const scroll = shouldScrollCopy(rawScale, width, height, fitOptions);
-      box.style.transformOrigin = "top left";
-      box.style.transform = scale < 0.999 ? `scale(${scale})` : "none";
-      box.style.width = "100%";
-      frame.style.overflowX = "hidden";
-      frame.style.overflowY = scroll ? "auto" : "hidden";
-      frame.style.overscrollBehavior = scroll ? "contain" : "auto";
-      frame.dataset.copyScroll = scroll ? "1" : "0";
-    };
-
-    apply();
-    const observer = new ResizeObserver(apply);
-    observer.observe(frame);
-    const fonts = document.fonts?.ready.then(apply);
-    return () => {
-      observer.disconnect();
-      void fonts;
-    };
-  }, [slideKey, columns, arrived, hasInlineMedia, holdFit]);
-
   return (
-    <div
-      ref={frameRef}
-      data-slide-copy
-      data-copy-layout={columns === null ? "stack" : "split"}
-      className="relative min-h-0 min-w-0 flex-1 overflow-hidden"
-      style={{ color }}
-    >
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-0 overflow-hidden">
-        <div ref={stackRef} className="w-full overflow-hidden">
-          <SlideCopy slide={slide} display={display} arrived={null} columns={null} measure />
-        </div>
-        <div ref={measureRef} className="w-full overflow-hidden">
-          <SlideCopy slide={slide} display={display} arrived={null} columns={columns} measure />
-        </div>
-      </div>
-      <div ref={boxRef} className="w-full">
-        <SlideCopy slide={slide} display={display} arrived={arrived} columns={columns} />
-      </div>
+    <div data-slide-copy data-copy-layout="stack" className="w-full" style={{ color }}>
+      <SlideCopy slide={slide} display={display} arrived={arrived} columns={null} />
     </div>
   );
 }
@@ -537,6 +445,17 @@ function openingCount(blocks: CopyBlock[]): number {
   while (blocks[index]?.type === "kicker") index += 1;
   if (blocks[index]?.type === "title" || blocks[index]?.type === "heading") index += 1;
   return index;
+}
+
+function slideInlineMediaCount(blocks: CopyBlock[]): number {
+  let count = 0;
+  for (const block of blocks) {
+    if ("image" in block && block.image) count += 1;
+    else if (block.type === "list" && block.itemMedia) {
+      count += block.itemMedia.filter((media) => Boolean(media?.src)).length;
+    }
+  }
+  return count;
 }
 
 function SlideCopy({
@@ -573,7 +492,7 @@ function SlideCopy({
   const opening = openingCount(flow.map((index) => slide.blocks[index]));
   const title = flow.slice(0, opening);
   const body = flow.slice(opening);
-  const compactHeading = countSlideInlineMedia(slide.blocks) >= 3;
+  const compactHeading = slideInlineMediaCount(slide.blocks) >= 3;
 
   function hasInlineMedia(block: CopyBlock): boolean {
     if ("image" in block && Boolean(block.image)) return true;
@@ -774,7 +693,6 @@ export function PitchSlideStage({
   playNote = null,
   onSelectDot,
   edit = null,
-  holdFit = false,
 }: {
   slide: PitchSlide;
   slideIndex: number;
@@ -791,57 +709,53 @@ export function PitchSlideStage({
   playNote?: string | null;
   onSelectDot?: (dotIndex: number) => void;
   edit?: StageSession | null;
-  holdFit?: boolean;
 }) {
   const activeLogo = logo ?? CROWDSOURCE_CHOIR_LOGO;
   const coBranded = activeLogo.coBrandCrowdsourceChoir && activeLogo.id !== CROWDSOURCE_CHOIR_LOGO.id;
-  const [copySplit, setCopySplit] = useState(false);
-  const [splitSlideId, setSplitSlideId] = useState(slide.id);
-  if (splitSlideId !== slide.id) {
-    setSplitSlideId(slide.id);
-    setCopySplit(false);
-  }
 
   const pinned = pinnedLine(slide);
   const punchText = punchCopy(slide.blocks, slide.bottom)?.text ?? null;
   const punch = punchText && pinned && plainPitchText(punchText).trim() === pinned.text ? null : punchText;
-  const footers = (pinned ? 1 : 0) + (revealed && punch ? 1 : 0);
   const tint = SLIDE_OVERLAYS[Math.max(0, slideIndex) % SLIDE_OVERLAYS.length];
   const wash = typeof slide.wash === "number" ? slide.wash : 0.45;
 
   return (
     <StageEditContext.Provider value={edit}>
     <div
-      className={`${monoClass} relative h-full w-full overflow-hidden bg-black text-white ${motion ? "" : "deck-still"}`}
+      className={`${monoClass} relative w-full bg-black text-white ${motion ? "" : "deck-still"}`}
       data-direction={direction}
+      data-pitch-page
     >
       <style dangerouslySetInnerHTML={{ __html: DECK_CSS }} />
 
-      <div key={`${slide.id}-photo`} className="slide-photo absolute inset-0">
-        <SlideBackground slide={slide} className="h-full w-full" />
-      </div>
-      {outgoingSlide ? (
-        <div className="slide-out absolute inset-0">
-          <SlideBackground slide={outgoingSlide} className="h-full w-full" decorative />
+      <div className="sticky top-0 -mb-[100dvh] h-[100dvh] overflow-hidden">
+        <div key={`${slide.id}-photo`} className="slide-photo absolute inset-0">
+          <SlideBackground slide={slide} className="h-full w-full" />
         </div>
-      ) : null}
-      <div
-        key={`${slide.id}-wash`}
-        className="slide-wash absolute inset-0 mix-blend-multiply"
-        style={{ backgroundColor: tint, ["--wash" as string]: wash, opacity: wash }}
-      />
-      <div
-        className={`absolute inset-0 bg-gradient-to-r ${
-          copySplit ? "from-black/90 via-black/72 to-black/55" : "from-black/80 via-black/35 to-transparent"
-        }`}
-      />
-      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/25" />
-      <div className="slide-rule absolute left-0 top-0 h-1 w-full bg-[#CFFF81]" />
+        {outgoingSlide ? (
+          <div className="slide-out absolute inset-0">
+            <SlideBackground slide={outgoingSlide} className="h-full w-full" decorative />
+          </div>
+        ) : null}
+        <div
+          key={`${slide.id}-wash`}
+          className="slide-wash absolute inset-0 mix-blend-multiply"
+          style={{ backgroundColor: tint, ["--wash" as string]: wash, opacity: wash }}
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/35 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/25" />
+        <div className="slide-rule absolute left-0 top-0 h-1 w-full bg-[#CFFF81]" />
+        {playNote ? (
+          <p className="absolute bottom-14 left-1/2 z-30 w-[min(22rem,calc(100%-2rem))] -translate-x-1/2 bg-black/85 px-3 py-2 text-center text-xs text-[#CFFF81]">
+            {playNote}
+          </p>
+        ) : null}
+      </div>
 
       <div
-        className={`relative z-10 flex h-full min-w-0 flex-col px-4 ${
+        className={`relative z-10 flex min-h-[100dvh] min-w-0 flex-col px-4 ${
           coBranded ? "pt-9 sm:pt-10" : "pt-6 sm:pt-10"
-        } sm:px-24 ${footers > 1 ? "pb-56 sm:pb-64" : footers === 1 ? "pb-40 sm:pb-48" : "pb-24 sm:pb-28"}`}
+        } pb-8 sm:px-24`}
       >
         <div className="mb-6 flex items-center justify-between gap-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -874,18 +788,14 @@ export function PitchSlideStage({
             <div className="flex shrink-0 items-center gap-1 sm:gap-2">{headerControls}</div>
           ) : null}
         </div>
-        <FitCopy
+        <PageCopy
           slide={slide}
           display={displayClass}
           arrived={arrived}
           color={slide.copyColor || "#FFFFFF"}
-          holdFit={holdFit}
-          onSplit={(split) => setCopySplit((current) => (current === split ? current : split))}
         />
-      </div>
-
-      {pinned || (revealed && punch) || (edit && slide.bottom !== undefined) ? (
-        <div className={`${edit ? "" : "pointer-events-none"} absolute bottom-16 left-6 right-6 z-20 flex max-w-4xl flex-col gap-4 sm:bottom-20 sm:left-24 sm:right-24`}>
+        {pinned || (revealed && punch) || (edit && slide.bottom !== undefined) ? (
+        <div className={`${edit ? "" : "pointer-events-none"} mt-auto flex max-w-4xl flex-col gap-4 pt-12`}>
           {edit && slide.bottom !== undefined ? (
             <p
               key={`${slide.id}-punch`}
@@ -928,14 +838,8 @@ export function PitchSlideStage({
         </div>
       ) : null}
 
-      {playNote ? (
-        <p className="absolute bottom-14 left-1/2 z-30 w-[min(22rem,calc(100%-2rem))] -translate-x-1/2 bg-black/85 px-3 py-2 text-center text-xs text-[#CFFF81]">
-          {playNote}
-        </p>
-      ) : null}
-
       {slides && slides.length > 0 ? (
-        <div className="absolute bottom-6 left-0 right-0 z-20 flex items-center justify-center gap-2">
+        <div className="sticky bottom-4 z-20 mt-8 flex items-center justify-center gap-2 pb-2">
           {slides.map((item, dot) =>
             onSelectDot ? (
               <button
@@ -964,6 +868,7 @@ export function PitchSlideStage({
           )}
         </div>
       ) : null}
+      </div>
     </div>
     </StageEditContext.Provider>
   );

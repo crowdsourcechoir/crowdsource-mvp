@@ -224,11 +224,11 @@ export default function PitchSlideshow({
       if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) event.preventDefault();
     };
     const onWheel = (event: WheelEvent) => {
-      const copy = (event.target as HTMLElement | null)?.closest("[data-slide-copy]");
       const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
-      if (copy instanceof HTMLElement && copy.scrollHeight > copy.clientHeight + 4) {
-        const atStart = copy.scrollTop <= 2;
-        const atEnd = copy.scrollTop + copy.clientHeight >= copy.scrollHeight - 2;
+      const overflow = root.scrollHeight > root.clientHeight + 8;
+      if (overflow) {
+        const atStart = root.scrollTop <= 2;
+        const atEnd = root.scrollTop + root.clientHeight >= root.scrollHeight - 2;
         if ((delta > 0 && !atEnd) || (delta < 0 && !atStart)) return;
       }
       event.preventDefault();
@@ -246,6 +246,10 @@ export default function PitchSlideshow({
       root.removeEventListener("wheel", onWheel);
     };
   }, [go]);
+
+  useEffect(() => {
+    rootRef.current?.scrollTo({ top: 0 });
+  }, [index]);
 
   const slide = slides[index];
   if (!slide) return null;
@@ -363,7 +367,7 @@ export default function PitchSlideshow({
   return (
     <main
       ref={rootRef}
-      className="fixed inset-0 z-10 cursor-pointer overflow-hidden bg-black text-white"
+      className="fixed inset-0 z-10 cursor-pointer overflow-y-auto overflow-x-hidden bg-black text-white"
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
       onPointerCancel={() => {

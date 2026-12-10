@@ -371,7 +371,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
           "Duplicate a pitch from its editor",
           "Create a pitch from a prompt",
           "Edit one slide at a time by default with a persistent slide outline, or toggle Edit all for full-deck copy review",
-          "Live 16:9 desktop stage preview alongside the editor showing real typography, co-branded logos, photo grades, and two-column splits",
+          "Live scrolling page in the editor and on the public deck, with real typography, co-branded logos, and photo grades. Extra copy extends the page so it scrolls instead of cropping",
           "Playback settings with Show all vs Step by step timing and a Prev / Next click scrubber (Opening state through Step X of Y and Closing reveal)",
           "Live autosave status (Saving… / All changes saved / Retry) with Cmd/Ctrl+S manual flush",
           "Share & access popover grouping Live status, editable public address, Copy link, and password protection",

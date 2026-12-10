@@ -16,9 +16,6 @@ import { paragraphIndentChoice } from "@/lib/pitches/section-indent";
 import { clampPreviewFrameIndex, type SlidePreviewFrame } from "@/lib/pitches/preview-steps";
 import type { TextBlockType } from "@/lib/pitches/structure";
 
-const STAGE_WIDTH = 1280;
-const STAGE_HEIGHT = 720;
-
 export function PitchLivePreview({
   slide,
   slideIndex,
@@ -34,7 +31,6 @@ export function PitchLivePreview({
   logo,
   sobeca = false,
   edit = null,
-  holdFit = false,
   playing = false,
   onPlayingChange,
 }: {
@@ -52,27 +48,10 @@ export function PitchLivePreview({
   logo?: PitchLogo;
   sobeca?: boolean;
   edit?: StageSession | null;
-  holdFit?: boolean;
   playing?: boolean;
   onPlayingChange?: (playing: boolean) => void;
 }) {
   const viewportRef = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0.32);
-
-  useLayoutEffect(() => {
-    const el = viewportRef.current;
-    if (!el) return;
-    const measure = () => {
-      const width = el.clientWidth;
-      if (width > 0) {
-        setScale(width / STAGE_WIDTH);
-      }
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
 
   const authoring = Boolean(edit) && !playing;
   const [toolbarBox, setToolbarBox] = useState<{ top: number; left: number; width: number } | null>(null);
@@ -114,7 +93,7 @@ export function PitchLivePreview({
       observer.disconnect();
       window.removeEventListener("scroll", place, true);
     };
-  }, [authoring, selectedKey, slide, scale]);
+  }, [authoring, selectedKey, slide]);
 
   return (
     <div className="space-y-3 rounded-lg border border-[var(--csc-row-divider)] bg-[var(--csc-shell-bg)] p-3.5">
@@ -125,7 +104,7 @@ export function PitchLivePreview({
           <p className="text-[11px] text-white/50">
             {sobeca
               ? `Section ${slideIndex + 1} of ${slides.length} · Stage preview`
-              : `Slide ${slideIndex + 1} of ${slides.length} · 16:9 desktop stage`}
+              : `Slide ${slideIndex + 1} of ${slides.length} · scrolling page`}
           </p>
         </div>
 
@@ -165,23 +144,14 @@ export function PitchLivePreview({
         ) : null}
       </div>
 
-      {/* 16:9 scaled virtual 1280x720 desktop stage (#6) */}
       <div
         ref={viewportRef}
         data-live-slide-preview
-        className="relative aspect-video w-full overflow-hidden rounded-md border border-white/15 bg-black"
+        className="relative w-full overflow-visible rounded-md border border-white/15 bg-black"
         onPointerDown={() => {
           if (playing) onPlayingChange?.(false);
         }}
       >
-        <div
-          style={{
-            width: `${STAGE_WIDTH}px`,
-            height: `${STAGE_HEIGHT}px`,
-            transform: `scale(${scale})`,
-            transformOrigin: "top left",
-          }}
-        >
           <PitchSlideStage
             slide={slide}
             slideIndex={slideIndex}
@@ -194,9 +164,7 @@ export function PitchLivePreview({
             motion={false}
             onSelectDot={onSelectSlide}
             edit={authoring ? edit : null}
-            holdFit={authoring && holdFit}
           />
-        </div>
         {authoring && edit && toolbarBox ? (
           <StageToolbar slide={slide} edit={edit} box={toolbarBox} />
         ) : null}

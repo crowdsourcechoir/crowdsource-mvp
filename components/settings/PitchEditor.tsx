@@ -276,7 +276,6 @@ export default function PitchEditor({
   const [previewStepBySlide, setPreviewStepBySlide] = useState<Record<string, number>>({});
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [stageFocus, setStageFocus] = useState<{ slideId: string; field: StageField } | null>(null);
-  const [fitHeld, setFitHeld] = useState(false);
   const gestureRef = useRef(false);
   const [autosaveState, setAutosaveState] = useState<AutosaveState>("saved");
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -1264,7 +1263,6 @@ export default function PitchEditor({
   function focusStageField(slideId: string, field: StageField) {
     setPlayingId(null);
     setStageFocus({ slideId, field });
-    setFitHeld(true);
     if (field.kind !== "closing") {
       focusRef.current = {
         slideId,
@@ -1434,7 +1432,6 @@ export default function PitchEditor({
       onText: (field, value) => writeStageText(slideId, field, value),
       onFocus: (field) => {
         setPlayingId((current) => (current === slideId ? null : current));
-        setFitHeld(true);
         setStageFocus({ slideId, field });
         if (field.kind !== "closing") {
           focusRef.current = {
@@ -1451,9 +1448,7 @@ export default function PitchEditor({
           armHistory(`closing:${slideId}`);
         }
       },
-      onBlur: () => {
-        if (!gestureRef.current) setFitHeld(false);
-      },
+      onBlur: () => {},
       onEnterList: (blockIndex, itemIndex) => {
         rememberHistory();
         commit(addListItem(slidesRef.current ?? [], slideId, blockIndex, itemIndex));
@@ -1463,7 +1458,6 @@ export default function PitchEditor({
       onOpenMedia: (target) => setMediaTarget({ ...target, slideId }),
       onPhotoWidth: (target, width) => {
         gestureRef.current = true;
-        setFitHeld(true);
         armHistory(`photo:${slideId}:${target.kind}:${target.blockIndex}:${"itemIndex" in target ? target.itemIndex : ""}`);
         const current = readPhoto(slideId, target);
         if (!current?.src) return;
@@ -1488,12 +1482,9 @@ export default function PitchEditor({
       },
       onGestureStart: () => {
         gestureRef.current = true;
-        setFitHeld(true);
       },
       onGestureEnd: () => {
         gestureRef.current = false;
-        if (document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable) return;
-        setFitHeld(false);
       },
       onDragOverBlock: (blockIndex, event) => {
         if (!dragRef.current || dragRef.current.slideId !== slideId) return;
@@ -2232,7 +2223,6 @@ export default function PitchEditor({
                       logo={resolvedPreviewLogo}
                       sobeca={sobeca}
                       edit={stageSession(slide.id)}
-                      holdFit={fitHeld && stageFocus?.slideId === slide.id}
                       playing={playingId === slide.id}
                       onPlayingChange={(next) => {
                         setPlayingId(next ? slide.id : null);
