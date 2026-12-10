@@ -38,7 +38,7 @@ function wait(ms: number, cancelled: () => boolean): Promise<boolean> {
 }
 
 const glassButton =
-  "rounded-full border border-[#e4c8ff]/70 bg-[#7c3aed]/40 px-6 py-3 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_10px_28px_rgba(40,0,80,0.35)] backdrop-blur-md";
+  "rounded-full border border-[#e4c8ff]/45 bg-[#7c3aed]/15 px-6 py-3 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] backdrop-blur-md";
 
 /** A wide window shows the stadium, with the chant inside a phone. */
 function desktopLayout(vw: number, vh: number): boolean {
@@ -483,7 +483,8 @@ export default function FanChantDemo() {
       <img
         src="/brand/fan-chant/retro-white.png"
         alt="Fan Chant"
-        className="pointer-events-none absolute left-1/2 top-3 z-20 h-9 w-auto -translate-x-1/2"
+        className="pointer-events-none absolute left-1/2 z-20 h-9 w-auto -translate-x-1/2"
+        style={{ top: Math.max(12, frame.top + frame.height * 0.07 + 12) }}
       />
 
       {selected && phase === "idle" ? (
@@ -492,7 +493,7 @@ export default function FanChantDemo() {
           aria-label={selected.mine ? "Hearted" : "Heart"}
           aria-pressed={selected.mine}
           onClick={() => void heart(selected)}
-          className="absolute bottom-4 right-3 z-30 flex items-center gap-1.5"
+          className="absolute bottom-[18%] right-3 z-30 flex items-center gap-1.5"
         >
           <HeartIcon filled={selected.mine} />
           <span className="text-sm font-semibold" style={{ textShadow: "0 1px 8px #000" }}>
@@ -501,7 +502,7 @@ export default function FanChantDemo() {
         </button>
       ) : null}
 
-      <div className="absolute inset-x-0 bottom-4 z-30 flex justify-center px-14">
+      <div className="absolute inset-x-0 bottom-[18%] z-30 flex justify-center px-14">
         {phase === "idle" ? (
           <button
             type="button"
