@@ -1,11 +1,13 @@
 import { requireSupabaseAdmin } from "./client";
 import { sortQueueSidebarItems } from "../queue/sidebar";
+import { isHiddenFromWorkingQueue, salesTodayYmd } from "../queue/priority";
 import { classifyQueueCategory } from "../queue/category";
 import { pnwSportsPriorityTier } from "../queue/pnw-sports-priority";
 import { resolveQueueRecentlyAddedAt } from "../queue/added";
 import { resolveBusinessModelFromMetadata } from "../business-model";
 import { readSalesInitiative } from "../initiatives";
 import { readDealForecast, resolveFlagshipOffer, resolveRevenueEngine } from "../engines";
+import { readAnthemPricing } from "../pricing/metadata";
 import { classifyWorkstream, qualificationScore } from "../strategy/playbook";
 import { isFollowUpDueOnOrBeforeToday } from "../follow-up/calendar";
 import { isParkedOpportunity } from "../follow-up/parked";
@@ -214,18 +216,39 @@ export async function listQueueSidebarItems(status?: ApprovalQueueItemStatus): P
   return assembleQueueSidebar(await listQueueItems(status));
 }
 
-export async function listQueueSidebarByScope(scope: QueueScope): Promise<QueueSidebarItem[]> {
-  if (scope === "due") {
-    const today = await loadSalesTodayTasks();
-    const ids = today.tasks.map((task) => task.queueItemId).filter((id): id is string => Boolean(id));
-    if (ids.length === 0) return [];
-    const items = (await Promise.all(ids.map((id) => getQueueItem(id)))).filter((row): row is ApprovalQueueItem => Boolean(row));
-    return assembleQueueSidebar(items);
-  }
+export async function listQueueSidebarByScope(
+  scope: QueueScope,
+  options?: { includeSnoozed?: boolean }
+): Promise<QueueSidebarItem[]> {
+  if (scope === "due") return listDueQueueSidebar();
   const items = await listQueueItems(scope === "all" ? "all" : "pending");
-  const sidebar = await assembleQueueSidebar(items);
-  if (scope !== "all") return sidebar;
+  let sidebar = await assembleQueueSidebar(items);
+  if (!options?.includeSnoozed) {
+    const today = salesTodayYmd();
+    sidebar = sidebar.filter((item) => !isHiddenFromWorkingQueue(item, today));
+  }
+  if (scope !== "all") return sortQueueSidebarItems(sidebar);
   return dedupeSidebarByOrganization(sidebar);
+}
+
+/** Follow-ups: live replies, plus any reminder dated today or earlier (including parked check-ins). */
+async function listDueQueueSidebar(): Promise<QueueSidebarItem[]> {
+  const todayTasks = await loadSalesTodayTasks();
+  const taskIds = new Set(todayTasks.tasks.map((task) => task.queueItemId).filter((id): id is string => Boolean(id)));
+  const pending = await listQueueItems("pending");
+  const sidebar = await assembleQueueSidebar(pending);
+  const today = salesTodayYmd();
+  const due = sidebar.filter(
+    (item) =>
+      taskIds.has(item.queueItem.id) ||
+      (Boolean(item.nextFollowUpAt) && !isHiddenFromWorkingQueue(item, today))
+  );
+  const missing = [...taskIds].filter((id) => !due.some((item) => item.queueItem.id === id));
+  if (missing.length > 0) {
+    const extras = (await Promise.all(missing.map((id) => getQueueItem(id)))).filter((row): row is ApprovalQueueItem => Boolean(row));
+    due.push(...(await assembleQueueSidebar(extras)));
+  }
+  return sortQueueSidebarItems(due);
 }
 
 /**
@@ -264,7 +287,10 @@ export async function listQueueSidebarByFunnelStage(stage: RelationshipStage): P
       byOpp.set(item.opportunityId, item);
     }
   }
-  return assembleQueueSidebar(Array.from(byOpp.values()));
+  const sidebar = await assembleQueueSidebar(Array.from(byOpp.values()));
+  if (stage === "parked") return sidebar;
+  const today = salesTodayYmd();
+  return sidebar.filter((item) => !isHiddenFromWorkingQueue(item, today));
 }
 
 function dedupeSidebarByOrganization(items: QueueSidebarItem[]): QueueSidebarItem[] {
@@ -395,6 +421,7 @@ async function assembleQueueSidebar(
     const revenueEngine = resolveRevenueEngine(opportunity.import_metadata, organization.import_metadata);
     const flagshipOffer = resolveFlagshipOffer(opportunity.import_metadata, organization.import_metadata);
     const potentialAmount = readDealForecast(opportunity.import_metadata).potentialAmount;
+    const suggestedFee = readAnthemPricing(opportunity.import_metadata).suggestedAnthemFee;
     const salesInitiative = readSalesInitiative(organization.import_metadata);
     const workstream = classifyWorkstream({
       revenueEngine,
@@ -417,6 +444,10 @@ async function assembleQueueSidebar(
       }
     );
     const relationshipStage = (opportunity.relationship_stage as RelationshipStage | null) ?? null;
+    const outreachKind = opportunityOutreachKind({
+      lastInboundAt: opportunity.last_inbound_at ?? null,
+      lastOutboundAt: opportunity.last_outbound_at ?? null,
+    });
     const qual = qualificationScore({
       hasDecisionMaker:
         Boolean(opportunity.last_inbound_at) ||
@@ -440,10 +471,7 @@ async function assembleQueueSidebar(
       opportunityTypeKey,
       organizationTypeKey,
       recentlyAddedAt: resolveQueueRecentlyAddedAt(queueItem.createdAt, organization.import_metadata),
-      outreachKind: opportunityOutreachKind({
-        lastInboundAt: opportunity.last_inbound_at ?? null,
-        lastOutboundAt: opportunity.last_outbound_at ?? null,
-      }),
+      outreachKind,
       nextFollowUpAt,
       gmailThreadId: opportunity.gmail_thread_id ?? null,
       followUpDue,
@@ -456,6 +484,9 @@ async function assembleQueueSidebar(
       revenueEngine,
       flagshipOffer,
       potentialAmount,
+      suggestedFee,
+      salesInitiative,
+      needsContact: !queueItem.outreachDraftId && outreachKind === "none",
       workstream,
       businessCategory: businessModel.businessCategory,
       productExperience: businessModel.productExperience,

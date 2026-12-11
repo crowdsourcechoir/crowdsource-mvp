@@ -28,10 +28,11 @@ import { queueSidebarPnwSportsTier } from "@/lib/sales/queue/sidebar";
 import {
   QUEUE_FUNNEL_OPTIONS,
   funnelCountsFromStages,
-  matchesQueueFunnel,
   parseQueueFunnel,
   type QueueFunnelFilter,
 } from "@/lib/sales/queue/funnel";
+import { matchesWorkingQueue, salesTodayYmd } from "@/lib/sales/queue/priority";
+import { sortQueueSidebarItems } from "@/lib/sales/queue/sidebar";
 import {
   QUEUE_ADDED_OPTIONS,
   countQueueAdded,
@@ -119,10 +120,6 @@ import {
   type DealTypeKey,
   type ProductExperienceKey,
 } from "@/lib/sales/business-model";
-import {
-  workstreamPriority,
-  type WorkstreamKey,
-} from "@/lib/sales/strategy/playbook";
 import { formatUsd } from "@/lib/sales/engines";
 import OpportunityPortfolioPanel from "@/components/sales/OpportunityPortfolioPanel";
 import { confirmRareDelete } from "@/lib/confirm-rare-delete";
@@ -175,6 +172,7 @@ export default function ApprovalQueueClient() {
     value,
     cash: cashWindow,
     category,
+    product,
   });
   const viewParam = parseQueueSavedView(searchParams.get("view"));
   const [sidebar, setSidebar] = useState<QueueSidebarItem[]>([]);
@@ -282,10 +280,11 @@ export default function ApprovalQueueClient() {
   }, [load]);
 
   const visible = useMemo(() => {
+    const todayYmd = salesTodayYmd();
     const filtered = sidebar.filter(
       (item) =>
         matchesQueueCategory(item, category) &&
-        matchesQueueFunnel(item.relationshipStage, funnel, item.parked) &&
+        matchesWorkingQueue(item, funnel, todayYmd) &&
         matchesQueueAdded(queueItemAddedAt(item), added) &&
         matchesQueueCashWindow(item, cashWindow) &&
         matchesQueueWorkstream(item, workstream) &&
@@ -321,14 +320,14 @@ export default function ApprovalQueueClient() {
             dealType: item.dealType as DealTypeKey,
             businessCategory: item.businessCategory,
             productExperience: item.productExperience,
-            salesInitiative: undefined,
+            salesInitiative: item.salesInitiative,
             category: item.category,
             organizationTypeKey: item.organizationTypeKey,
             workstream: item.workstream,
           },
           deal
         ) &&
-        matchesQueueValue(item.potentialAmount, value)
+        matchesQueueValue(item.potentialAmount ?? item.suggestedFee, value)
     );
     const pinFocused = (rows: QueueSidebarItem[]) => {
       if (!deepLinkItem || rows.some((row) => row.queueItem.id === deepLinkItem)) return rows;
@@ -342,33 +341,8 @@ export default function ApprovalQueueClient() {
         return bT - aT;
       }));
     }
-    // Seattle & Pacific Northwest sports partner teams lead "To send" first,
-    // followed by cash-now + qualified buyers, then effort-weighted workstream.
-    return pinFocused([...filtered].sort((a, b) => {
-      if (scope === "to_send") {
-        const aPnw = queueSidebarPnwSportsTier(a);
-        const bPnw = queueSidebarPnwSportsTier(b);
-        if (aPnw !== bPnw) return bPnw - aPnw;
-      }
-      const aCash = matchesQueueCashWindow(a, "cash_now") ? 1 : 0;
-      const bCash = matchesQueueCashWindow(b, "cash_now") ? 1 : 0;
-      if (aCash !== bCash) return bCash - aCash;
-      if (a.qualificationScore !== b.qualificationScore) return b.qualificationScore - a.qualificationScore;
-      if (a.followUpDue !== b.followUpDue) return a.followUpDue ? -1 : 1;
-      const aWs = workstreamPriority((a.workstream as WorkstreamKey) || "premium");
-      const bWs = workstreamPriority((b.workstream as WorkstreamKey) || "premium");
-      if (aWs !== bWs) return bWs - aWs;
-      if (cashWindow === "cash_now") {
-        const aDate = a.eventDateEstimate ?? "9999-12-31";
-        const bDate = b.eventDateEstimate ?? "9999-12-31";
-        if (aDate !== bDate) return aDate.localeCompare(bDate);
-      }
-      if ((b.totalScore ?? 0) !== (a.totalScore ?? 0)) {
-        return (b.totalScore ?? 0) - (a.totalScore ?? 0);
-      }
-      return (b.potentialAmount ?? 0) - (a.potentialAmount ?? 0);
-    }));
-  }, [sidebar, scope, category, funnel, added, cashWindow, workstream, business, product, deal, value, deepLinkItem]);
+    return pinFocused(sortQueueSidebarItems(filtered));
+  }, [sidebar, category, funnel, added, cashWindow, workstream, business, product, deal, value, deepLinkItem]);
   const categoryCounts = useMemo(() => countQueueCategories(sidebar), [sidebar]);
   const funnelCounts = useMemo(() => funnelCountsFromStages(funnelByStage), [funnelByStage]);
   const addedCounts = useMemo(() => countQueueAdded(sidebar), [sidebar]);
@@ -377,7 +351,10 @@ export default function ApprovalQueueClient() {
   const businessCounts = useMemo(() => countQueueBusiness(sidebar), [sidebar]);
   const productCounts = useMemo(() => countQueueProducts(sidebar), [sidebar]);
   const dealCounts = useMemo(() => countQueueDeals(sidebar), [sidebar]);
-  const valueCounts = useMemo(() => countQueueValues(sidebar), [sidebar]);
+  const valueCounts = useMemo(
+    () => countQueueValues(sidebar.map((item) => ({ potentialAmount: item.potentialAmount ?? item.suggestedFee }))),
+    [sidebar]
+  );
 
   const selected = visible[selectedIndex] ?? null;
   const selectedId = selected?.queueItem.id ?? null;
@@ -981,6 +958,7 @@ export default function ApprovalQueueClient() {
       if (p.scope === "to_send" || p.scope == null) params.delete("scope");
       else if (p.scope) params.set("scope", p.scope);
       if (p.category && p.category !== "all") params.set("category", p.category);
+      if (p.product && p.product !== "all") params.set("product", p.product);
       if (p.business && p.business !== "all") params.set("business", p.business);
       if (p.deal && p.deal !== "all") params.set("deal", p.deal);
       if (p.value && p.value !== "all") params.set("value", p.value);
@@ -1047,6 +1025,9 @@ export default function ApprovalQueueClient() {
       <div className="min-w-0">
         <p className="csc-eyebrow">Prospecting</p>
         <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Queue</h1>
+        <p className="mt-1 max-w-xl text-sm text-gray-400">
+          Anthem conferences lead, including ones that still need an email. Parked deals and future reminders stay off this list until their date.
+        </p>
         {addOrgNote ? <p className="mt-2 text-sm text-[var(--csc-accent)]">{addOrgNote}</p> : null}
       </div>
       <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto">
@@ -1273,8 +1254,15 @@ export default function ApprovalQueueClient() {
               ? `${pendingCount} follow-ups`
               : scope === "all"
                 ? `${pendingCount} orgs`
-                : category === "all" && added === "all"
-                  ? `${pendingCount} to send`
+                : category === "all" &&
+                    added === "all" &&
+                    product === "all" &&
+                    business === "all" &&
+                    deal === "all" &&
+                    value === "all" &&
+                    cashWindow === "all" &&
+                    workstream === "all"
+                  ? `${pendingCount} to work · Anthem conferences first`
                   : added === "new" && category === "all"
                     ? `${pendingCount} added in last 7 days`
                     : `${pendingCount} filtered · ${sidebar.length} total`}
@@ -1301,6 +1289,9 @@ export default function ApprovalQueueClient() {
                   </span>
                   <span className="block truncate text-xs text-gray-500">{item.opportunityTitle}</span>
                   <span className="mt-0.5 block truncate text-[11px] uppercase tracking-wide text-gray-600">
+                    {item.needsContact ? (
+                      <span className="text-[var(--csc-accent)]">Needs email · </span>
+                    ) : null}
                     {(() => {
                       const pnwTier = queueSidebarPnwSportsTier(item) as PnwSportsPriorityTier;
                       const pnwLabel = pnwSportsPriorityLabel(pnwTier);
@@ -1318,7 +1309,9 @@ export default function ApprovalQueueClient() {
                       ? ` · ${DEAL_TYPES[item.dealType as DealTypeKey].shortLabel}`
                       : ""}
                     {item.editionBloom ? ` · ${item.editionBloom}` : ""}
-                    {item.potentialAmount != null ? ` · ${formatUsd(item.potentialAmount)}` : ""}
+                    {(item.potentialAmount ?? item.suggestedFee) != null
+                      ? ` · ${formatUsd((item.potentialAmount ?? item.suggestedFee) as number)}`
+                      : ""}
                     {item.qualificationScore >= 3 ? " · qualified" : item.qualificationScore > 0 ? ` · Q${item.qualificationScore}` : ""}
                     {item.eventDateEstimate ? ` · ${item.eventDateEstimate}` : ""}
                     {item.outreachKind === "replied" ? " · replied" : item.outreachKind === "sent" ? " · sent" : item.outreachKind === "bounced" ? " · bounced" : ""}

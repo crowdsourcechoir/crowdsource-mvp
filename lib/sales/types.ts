@@ -435,6 +435,12 @@ export type QueueSidebarItem = {
   flagshipOffer: string | null;
   /** Pipeline potential deal $ from import_metadata.potentialAmount. */
   potentialAmount: number | null;
+  /** Suggested Anthem fee when no quote is stored yet. Used to rank conferences. */
+  suggestedFee?: number | null;
+  /** Org sales initiative key, when tagged. */
+  salesInitiative?: string | null;
+  /** Pending row with no draft and no send yet — still needs an email. */
+  needsContact?: boolean;
   /** Playbook workstream: premium | partnership | sponsor | owned */
   workstream: WorkstreamKey;
   /** Commissioned Experiences | Owned Entertainment — derived or overridden. */

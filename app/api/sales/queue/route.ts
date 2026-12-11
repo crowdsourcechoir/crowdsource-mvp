@@ -3,6 +3,7 @@ import { loadSalesDashboardBuckets } from "@/lib/sales/db/dashboard";
 import { getQueueSidebarItem, listQueueSidebarByFunnelStage, listQueueSidebarByScope } from "@/lib/sales/db/queue";
 import { getGmailConnectionStatus } from "@/lib/sales/db/gmail";
 import { publicErrorMessage } from "@/lib/sales/http-error";
+import { surfaceAwaitingAnthemConferences } from "@/lib/sales/db/surface-anthem";
 import { parseQueueFunnel } from "@/lib/sales/queue/funnel";
 import { parseQueueScope } from "@/lib/sales/queue/scope";
 import {
@@ -31,6 +32,7 @@ export async function GET(request: Request) {
       if (!expoStatus.done) {
         await seedSeattleSportsCareerExpo().catch(() => null);
       }
+      await surfaceAwaitingAnthemConferences(25).catch(() => null);
     }
     const [buckets, gmail] = await Promise.all([
       loadSalesDashboardBuckets(),
@@ -40,7 +42,9 @@ export async function GET(request: Request) {
       funnel === "all"
         ? await listQueueSidebarByScope(scope)
         : funnel === "parked"
-          ? (await listQueueSidebarByScope("all")).filter((item) => item.parked)
+          ? (await listQueueSidebarByScope("all", { includeSnoozed: true })).filter(
+              (item) => item.parked || item.relationshipStage === "parked"
+            )
           : await listQueueSidebarByFunnelStage(funnel);
     const focusId = searchParams.get("item");
     if (focusId && !items.some((item) => item.queueItem.id === focusId)) {

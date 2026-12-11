@@ -9,6 +9,9 @@ import type { BusinessCategoryKey, DealTypeKey } from "../business-model";
 import { HIGH_VALUE_POTENTIAL_USD } from "../business-model";
 
 export type QueueSavedViewKey =
+  | "anthem"
+  | "fan_chant"
+  | "rave_choir"
   | "pnw_sports_partners"
   | "commissioned_revenue"
   | "owned_entertainment"
@@ -37,6 +40,24 @@ export type QueueSavedView = {
 };
 
 export const QUEUE_SAVED_VIEWS: QueueSavedView[] = [
+  {
+    key: "anthem",
+    label: "Anthem",
+    description: "Anthem conferences lead, including rows that still need an email",
+    params: { scope: "to_send", product: "anthem", business: "all", deal: "all", value: "all", cash: "all" },
+  },
+  {
+    key: "fan_chant",
+    label: "Fan Chant",
+    description: "Sports. Seattle and Pacific Northwest teams lead within this list",
+    params: { scope: "to_send", product: "fan_chant", business: "all", deal: "all", value: "all", cash: "all" },
+  },
+  {
+    key: "rave_choir",
+    label: "Rave Choir",
+    description: "Owned entertainment. Sponsorship and venue deals stay under Deal type",
+    params: { scope: "to_send", product: "rave_choir", business: "all", deal: "all", value: "all", cash: "all" },
+  },
   {
     key: "pnw_sports_partners",
     label: "Seattle & PNW Sports",
@@ -98,14 +119,31 @@ export function matchingSavedView(filters: {
   value: string;
   cash: string;
   category?: string;
+  product?: string;
 }): QueueSavedViewKey | null {
   const cashNorm = filters.cash === "now" ? "cash_now" : filters.cash;
+  const product = filters.product ?? "all";
   for (const view of QUEUE_SAVED_VIEWS) {
     const p = view.params;
+    if (view.key === "anthem" || view.key === "fan_chant" || view.key === "rave_choir") {
+      if (
+        filters.scope === "to_send" &&
+        product === p.product &&
+        (filters.category ?? "all") === "all" &&
+        filters.business === "all" &&
+        filters.deal === "all" &&
+        filters.value === "all" &&
+        cashNorm === "all"
+      ) {
+        return view.key;
+      }
+      continue;
+    }
     if (view.key === "pnw_sports_partners") {
       if (
         filters.scope === "to_send" &&
         filters.category === "sports" &&
+        product === "all" &&
         filters.business === "all" &&
         filters.deal === "all" &&
         filters.value === "all" &&
@@ -118,6 +156,7 @@ export function matchingSavedView(filters: {
     if (view.key === "follow_ups") {
       if (
         filters.scope === "due" &&
+        product === "all" &&
         filters.business === "all" &&
         filters.deal === "all" &&
         filters.value === "all"
@@ -126,6 +165,7 @@ export function matchingSavedView(filters: {
       }
       continue;
     }
+    if ((p.product ?? "all") !== product) continue;
     const expectedScope = p.scope ?? "all";
     const scopeOk =
       expectedScope === "all"

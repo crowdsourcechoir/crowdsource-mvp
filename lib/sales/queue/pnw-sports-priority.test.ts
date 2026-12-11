@@ -140,7 +140,7 @@ function main() {
     0
   );
 
-  // 2. Sidebar sorting puts Seattle sports -> WA sports -> OR/ID/BC sports -> national high-score items
+  // 2. Anthem conferences lead the queue. Inside Fan Chant, Seattle -> WA -> OR/ID/BC.
   const items = [
     mockSidebarItem({
       id: "nat",
@@ -182,10 +182,10 @@ function main() {
       locationRegion: "WA",
     }),
   ];
-  const sorted = sortQueueSidebarItems(items);
+  const sorted = sortQueueSidebarItems(items, "2026-12-11");
   assert.deepEqual(
     sorted.map((s) => s.queueItem.id),
-    ["sea-sports", "wa-sports", "or-sports", "nat"]
+    ["nat", "sea-sports", "wa-sports", "or-sports"]
   );
 
   // 3. Validate all seeded PNW sports partner teams & drafts

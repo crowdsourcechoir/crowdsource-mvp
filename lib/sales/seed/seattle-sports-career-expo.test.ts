@@ -302,7 +302,7 @@ function main() {
       operatorQueuedForDate: "2026-12-09",
       operatorQueueOrder: 1,
     }),
-  ]);
+  ], "2026-12-09");
   assert.deepEqual(
     sidebarItems.map((i) => i.queueItem.id),
     ["expo-1", "expo-2", "other-sports"]
