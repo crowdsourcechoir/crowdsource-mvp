@@ -243,7 +243,7 @@ async function listDueQueueSidebar(): Promise<QueueSidebarItem[]> {
       taskIds.has(item.queueItem.id) ||
       (Boolean(item.nextFollowUpAt) && !isHiddenFromWorkingQueue(item, today))
   );
-  const missing = [...taskIds].filter((id) => !due.some((item) => item.queueItem.id === id));
+  const missing = Array.from(taskIds).filter((id) => !due.some((item) => item.queueItem.id === id));
   if (missing.length > 0) {
     const extras = (await Promise.all(missing.map((id) => getQueueItem(id)))).filter((row): row is ApprovalQueueItem => Boolean(row));
     due.push(...(await assembleQueueSidebar(extras)));

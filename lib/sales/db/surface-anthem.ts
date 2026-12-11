@@ -52,7 +52,7 @@ export async function surfaceAwaitingAnthemConferences(limit = 25): Promise<numb
     ((orgTypes.data ?? []) as { id: string; key: string }[]).map((row) => [row.id, row.key])
   );
 
-  const conferenceTypeIds = [...oppTypeKey.entries()]
+  const conferenceTypeIds = Array.from(oppTypeKey.entries())
     .filter(([, key]) => key === "annual_conference" || key === "association_convention")
     .map(([id]) => id);
   const titleMatch = "title.ilike.%conference%,title.ilike.%summit%,title.ilike.%convention%,title.ilike.%congress%";
