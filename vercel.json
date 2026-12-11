@@ -86,6 +86,14 @@
       "schedule": "55 1 * * *"
     },
     {
+      "path": "/api/sales/cron/seed-pixmob",
+      "schedule": "25 17 * * *"
+    },
+    {
+      "path": "/api/sales/cron/seed-pixmob",
+      "schedule": "55 17 * * *"
+    },
+    {
       "path": "/api/sales/cron/seed-ai-conference",
       "schedule": "5 20 * * *"
     },

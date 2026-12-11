@@ -35,6 +35,12 @@ function readyContacts(contacts: Contact[]): Contact[] {
   return contacts.filter((c) => isSendableContact(c) && c.email && !isOutboundEmailBlocked(c.email));
 }
 
+function limitToEmails(contacts: Contact[], onlyEmails?: string[]): Contact[] {
+  if (!onlyEmails?.length) return contacts;
+  const allow = new Set(onlyEmails.map((email) => email.trim().toLowerCase()).filter(Boolean));
+  return contacts.filter((contact) => allow.has((contact.email ?? "").trim().toLowerCase()));
+}
+
 function isConferenceType(opportunityTypeKey?: string | null): boolean {
   return opportunityTypeKey === "annual_conference" || opportunityTypeKey === "association_convention";
 }
@@ -172,11 +178,16 @@ export async function ensureContactDrafts(input: {
    * (explicit operator remint — e.g. re-add Tyler after a hard-block).
    */
   remintApprovedEmails?: string[];
+  /** Draft only these addresses. Keeps a seed from opening a draft for every person already on the org. */
+  onlyEmails?: string[];
 }): Promise<{ drafts: OutreachDraft[]; primaryDraft: OutreachDraft; primaryContact: Contact }> {
   const remint = new Set(
     (input.remintApprovedEmails ?? []).map((e) => e.trim().toLowerCase()).filter(Boolean)
   );
-  const contacts = readyContacts(await listContactsForOrganization(input.organization.id));
+  const contacts = limitToEmails(
+    readyContacts(await listContactsForOrganization(input.organization.id)),
+    input.onlyEmails
+  );
   if (contacts.length === 0) {
     throw new Error(
       "No sendable contact — add a named person with a Hunter-verified email, or a general inbox like info@ / events@."
@@ -274,8 +285,13 @@ export async function enqueueOrgManually(input: {
   reopenDecided?: boolean;
   /** Mint fresh open drafts for these emails even if already approved/sent. */
   remintApprovedEmails?: string[];
+  /** Draft only these addresses. Keeps a seed from opening a draft for every person already on the org. */
+  onlyEmails?: string[];
 }): Promise<ManualEnqueueResult> {
-  const contacts = await listContactsForOrganization(input.organization.id);
+  const contacts = limitToEmails(
+    await listContactsForOrganization(input.organization.id),
+    input.onlyEmails
+  );
   const primary = pickPrimaryContact(contacts, input.opportunityTypeKey);
   if (!primary) {
     throw new Error(
@@ -338,6 +354,7 @@ export async function enqueueOrgManually(input: {
     opportunityTypeKey: input.opportunityTypeKey,
     eventName: input.eventOrInitiativeName,
     remintApprovedEmails: input.remintApprovedEmails,
+    onlyEmails: input.onlyEmails,
   });
 
   const queuedAt = new Date().toISOString();
