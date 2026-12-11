@@ -288,7 +288,10 @@ function dedupeSidebarByOrganization(items: QueueSidebarItem[]): QueueSidebarIte
   return sortQueueSidebarItems(Array.from(byOrg.values()));
 }
 
-async function assembleQueueSidebar(items: ApprovalQueueItem[]): Promise<QueueSidebarItem[]> {
+async function assembleQueueSidebar(
+  items: ApprovalQueueItem[],
+  options?: { includeHidden?: boolean }
+): Promise<QueueSidebarItem[]> {
   if (items.length === 0) return [];
   const db = requireSupabaseAdmin();
 
@@ -372,7 +375,7 @@ async function assembleQueueSidebar(items: ApprovalQueueItem[]): Promise<QueueSi
     if (!organization) continue;
     // Soft-hidden orgs (e.g. uncontacted state associations) stay out of the queue UI.
     // Already-contacted threads are never flagged do-not-prospect, so they remain visible.
-    if (isDoNotProspect(organization.import_metadata)) continue;
+    if (!options?.includeHidden && isDoNotProspect(organization.import_metadata)) continue;
     const opportunityTypeKey = opportunity.opportunity_type_id
       ? oppTypeKeyById.get(opportunity.opportunity_type_id) ?? null
       : null;
@@ -579,6 +582,14 @@ export async function countPendingQueueItems(): Promise<number> {
   const { count, error } = await db.from("approval_queue_items").select("id", { count: "exact", head: true }).eq("status", "pending");
   if (error) throw new Error(error.message);
   return count ?? 0;
+}
+
+/** One sidebar row for a search/deep link, including accounts the bulk list hides. */
+export async function getQueueSidebarItem(id: string): Promise<QueueSidebarItem | null> {
+  const item = await getQueueItem(id);
+  if (!item) return null;
+  const rows = await assembleQueueSidebar([item], { includeHidden: true });
+  return rows[0] ?? null;
 }
 
 export async function getQueueItem(id: string): Promise<ApprovalQueueItem | null> {

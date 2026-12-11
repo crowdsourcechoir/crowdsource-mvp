@@ -77,6 +77,10 @@ export default function SalesSearchBox({
       onPick(hit);
       return;
     }
+    if (hit.queueItemId) {
+      router.push(`/admin/sales/queue?scope=all&item=${encodeURIComponent(hit.queueItemId)}`);
+      return;
+    }
     router.push(`/admin/sales/organizations/${hit.organizationId}`);
   }
 

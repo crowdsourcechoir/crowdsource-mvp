@@ -330,16 +330,21 @@ export default function ApprovalQueueClient() {
         ) &&
         matchesQueueValue(item.potentialAmount, value)
     );
+    const pinFocused = (rows: QueueSidebarItem[]) => {
+      if (!deepLinkItem || rows.some((row) => row.queueItem.id === deepLinkItem)) return rows;
+      const extra = sidebar.find((row) => row.queueItem.id === deepLinkItem);
+      return extra ? [extra, ...rows] : rows;
+    };
     if (added === "new") {
-      return [...filtered].sort((a, b) => {
+      return pinFocused([...filtered].sort((a, b) => {
         const aT = Date.parse(queueItemAddedAt(a) ?? "") || 0;
         const bT = Date.parse(queueItemAddedAt(b) ?? "") || 0;
         return bT - aT;
-      });
+      }));
     }
     // Seattle & Pacific Northwest sports partner teams lead "To send" first,
     // followed by cash-now + qualified buyers, then effort-weighted workstream.
-    return [...filtered].sort((a, b) => {
+    return pinFocused([...filtered].sort((a, b) => {
       if (scope === "to_send") {
         const aPnw = queueSidebarPnwSportsTier(a);
         const bPnw = queueSidebarPnwSportsTier(b);
@@ -362,8 +367,8 @@ export default function ApprovalQueueClient() {
         return (b.totalScore ?? 0) - (a.totalScore ?? 0);
       }
       return (b.potentialAmount ?? 0) - (a.potentialAmount ?? 0);
-    });
-  }, [sidebar, scope, category, funnel, added, cashWindow, workstream, business, product, deal, value]);
+    }));
+  }, [sidebar, scope, category, funnel, added, cashWindow, workstream, business, product, deal, value, deepLinkItem]);
   const categoryCounts = useMemo(() => countQueueCategories(sidebar), [sidebar]);
   const funnelCounts = useMemo(() => funnelCountsFromStages(funnelByStage), [funnelByStage]);
   const addedCounts = useMemo(() => countQueueAdded(sidebar), [sidebar]);
@@ -506,15 +511,12 @@ export default function ApprovalQueueClient() {
           setCategory("all");
           return;
         }
-        if (scope !== "all") {
-          setJumpToQueueItemId(hit.queueItemId);
-          setScope("all");
-          return;
-        }
+        router.push(`/admin/sales/queue?scope=all&item=${encodeURIComponent(hit.queueItemId)}`);
+        return;
       }
       router.push(`/admin/sales/organizations/${hit.organizationId}`);
     },
-    [visible, sidebar, selectItem, router, scope]
+    [visible, sidebar, selectItem, router]
   );
 
   useEffect(() => {

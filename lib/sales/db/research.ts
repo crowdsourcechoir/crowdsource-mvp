@@ -99,6 +99,30 @@ export async function listFindingsForOrganization(organizationId: string): Promi
   return (data ?? []).map(rowToFinding);
 }
 
+/**
+ * Organization page list. Skips claim_value and source excerpts — those blobs are what made
+ * opening a researched conference (one select * per finding source, plus full agent outputs)
+ * die with "TypeError: fetch failed".
+ */
+const DISPLAY_FINDING_COLUMNS =
+  "id, pipeline_run_id, organization_id, opportunity_id, source_id, claim_type, claim_text, confidence, origin, created_at, research_sources(url)";
+
+export async function listDisplayFindingsForOrganization(
+  organizationId: string
+): Promise<(ResearchFinding & { sourceUrl: string })[]> {
+  const db = requireSupabaseAdmin();
+  const { data, error } = await db
+    .from("research_findings")
+    .select(DISPLAY_FINDING_COLUMNS)
+    .eq("organization_id", organizationId)
+    .order("created_at", { ascending: true });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => ({
+    ...rowToFinding(row as Record<string, unknown>),
+    sourceUrl: ((row as Record<string, unknown>).research_sources as { url?: string } | null)?.url ?? "",
+  }));
+}
+
 export async function listFindingsWithSourcesForOpportunity(
   organizationId: string,
   opportunityId: string
@@ -106,7 +130,7 @@ export async function listFindingsWithSourcesForOpportunity(
   const db = requireSupabaseAdmin();
   const { data, error } = await db
     .from("research_findings")
-    .select("*, research_sources(url)")
+    .select(DISPLAY_FINDING_COLUMNS)
     .eq("organization_id", organizationId)
     .or(`opportunity_id.eq.${opportunityId},opportunity_id.is.null`)
     .order("created_at", { ascending: true });

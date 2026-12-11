@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { loadSalesDashboardBuckets } from "@/lib/sales/db/dashboard";
-import { listQueueSidebarByFunnelStage, listQueueSidebarByScope } from "@/lib/sales/db/queue";
+import { getQueueSidebarItem, listQueueSidebarByFunnelStage, listQueueSidebarByScope } from "@/lib/sales/db/queue";
 import { getGmailConnectionStatus } from "@/lib/sales/db/gmail";
 import { publicErrorMessage } from "@/lib/sales/http-error";
 import { parseQueueFunnel } from "@/lib/sales/queue/funnel";
@@ -36,12 +36,17 @@ export async function GET(request: Request) {
       loadSalesDashboardBuckets(),
       getGmailConnectionStatus(),
     ]);
-    const items =
+    let items =
       funnel === "all"
         ? await listQueueSidebarByScope(scope)
         : funnel === "parked"
           ? (await listQueueSidebarByScope("all")).filter((item) => item.parked)
           : await listQueueSidebarByFunnelStage(funnel);
+    const focusId = searchParams.get("item");
+    if (focusId && !items.some((item) => item.queueItem.id === focusId)) {
+      const focus = await getQueueSidebarItem(focusId).catch(() => null);
+      if (focus) items = [focus, ...items];
+    }
     return NextResponse.json(
       {
         items,

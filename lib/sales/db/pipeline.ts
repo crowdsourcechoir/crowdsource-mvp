@@ -108,6 +108,33 @@ export async function listAgentRuns(pipelineRunId: string): Promise<AgentRun[]> 
   return (data ?? []).map(rowToAgentRun);
 }
 
+const AGENT_SUMMARY_COLUMNS = "id, pipeline_run_id, stage, status, error, created_at";
+const AGENT_SUMMARY_CHUNK = 150;
+
+/** Stage chips on the organization page. Omits input/output JSON, which is large enough to time out the Supabase fetch. */
+export async function listAgentRunSummariesForPipelineRuns(pipelineRunIds: string[]): Promise<Map<string, AgentRun[]>> {
+  const map = new Map<string, AgentRun[]>();
+  const unique = Array.from(new Set(pipelineRunIds.filter(Boolean)));
+  if (unique.length === 0) return map;
+  const db = requireSupabaseAdmin();
+  for (let i = 0; i < unique.length; i += AGENT_SUMMARY_CHUNK) {
+    const chunk = unique.slice(i, i + AGENT_SUMMARY_CHUNK);
+    const { data, error } = await db
+      .from("agent_runs")
+      .select(AGENT_SUMMARY_COLUMNS)
+      .in("pipeline_run_id", chunk)
+      .order("created_at", { ascending: true });
+    if (error) throw new Error(error.message);
+    for (const row of data ?? []) {
+      const run = rowToAgentRun(row as Record<string, unknown>);
+      const list = map.get(run.pipelineRunId) ?? [];
+      list.push(run);
+      map.set(run.pipelineRunId, list);
+    }
+  }
+  return map;
+}
+
 /**
  * Latest succeeded brief-stage output for an opportunity — the 15-second gut-check the queue UI
  * shows. Briefs are stored only on agent_runs (no dedicated briefs table); input was

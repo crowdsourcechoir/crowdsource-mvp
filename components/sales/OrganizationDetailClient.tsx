@@ -6,6 +6,7 @@ import type { AgentRun, Contact, Opportunity, Organization, PipelineRun, Researc
 import { PERSONA_STRATEGIES } from "@/lib/sales/outreach/persona";
 import ClientSpaces from "@/components/spaces/ClientSpaces";
 import OrganizationWork from "@/components/sales/OrganizationWork";
+import { apiErrorFromBody, publicErrorMessage, readApiJson } from "@/lib/sales/http-error";
 
 type PipelineRunWithStages = PipelineRun & { agentRuns: AgentRun[] };
 type FindingWithUrl = ResearchFinding & { sourceUrl: string };
@@ -16,6 +17,7 @@ type DetailResponse = {
   opportunities: Opportunity[];
   pipelineRuns: PipelineRunWithStages[];
   findings: FindingWithUrl[];
+  historyError?: string | null;
 };
 
 const STAGE_STATUS_COLOR: Record<string, string> = {
@@ -42,12 +44,12 @@ export default function OrganizationDetailClient({ orgId }: { orgId: string }) {
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/sales/organizations/${orgId}`, { cache: "no-store" });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Failed to load organization");
-      setData(json);
+      const json = await readApiJson(res);
+      if (!res.ok) throw new Error(apiErrorFromBody(json, "Failed to load organization"));
+      setData(json as DetailResponse);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load organization");
+      setError(publicErrorMessage(err, "Failed to load organization"));
     }
   }, [orgId]);
 
@@ -63,11 +65,11 @@ export default function OrganizationDetailClient({ orgId }: { orgId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ organizationId: orgId }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Pipeline run failed");
+      const json = await readApiJson(res);
+      if (!res.ok) throw new Error(apiErrorFromBody(json, "Pipeline run failed"));
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Pipeline run failed");
+      setError(publicErrorMessage(err, "Pipeline run failed"));
     } finally {
       setRunning(false);
     }
@@ -93,15 +95,16 @@ export default function OrganizationDetailClient({ orgId }: { orgId: string }) {
           roleTitle: contactRole.trim() || null,
         }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Could not add contact");
+      const json = await readApiJson(res);
+      if (!res.ok) throw new Error(apiErrorFromBody(json, "Could not add contact"));
       setContactName("");
       setContactEmail("");
       setContactRole("");
-      setContactMessage(json.message ?? "Contact added.");
+      const body = json as { message?: string };
+      setContactMessage(body.message ?? "Contact added.");
       await load();
     } catch (err) {
-      setContactError(err instanceof Error ? err.message : "Could not add contact");
+      setContactError(publicErrorMessage(err, "Could not add contact"));
     } finally {
       setAddingContact(false);
     }
@@ -115,17 +118,30 @@ export default function OrganizationDetailClient({ orgId }: { orgId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isExistingClient: !data.organization.isExistingClient }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? "Failed to update");
+      const json = await readApiJson(res);
+      if (!res.ok) throw new Error(apiErrorFromBody(json, "Failed to update"));
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update");
+      setError(publicErrorMessage(err, "Failed to update"));
     } finally {
       setTogglingClient(false);
     }
   }
 
-  if (error) return <p className="text-red-400">{error}</p>;
+  if (!data && error) {
+    return (
+      <div>
+        <p className="text-red-400">{error}</p>
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="mt-3 rounded-full border border-[var(--csc-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--csc-accent)]"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
   if (!data) return <p className="text-gray-400">Loading…</p>;
 
   const { organization, contacts, opportunities, pipelineRuns, findings } = data;
@@ -277,6 +293,9 @@ export default function OrganizationDetailClient({ orgId }: { orgId: string }) {
         {contactMessage && <p className="mt-2 text-sm text-emerald-400">{contactMessage}</p>}
         {contactError && <p className="mt-2 text-sm text-red-400">{contactError}</p>}
       </section>
+
+      {error ? <p className="text-sm text-red-400">{error}</p> : null}
+      {data.historyError ? <p className="text-sm text-red-400">{data.historyError}</p> : null}
 
       <section className="rounded-xl border border-gray-800 p-4">
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Research findings ({findings.length})</h2>

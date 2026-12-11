@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { getOrganization, updateOrganization } from "@/lib/sales/db/organizations";
 import { listContactsForOrganization } from "@/lib/sales/db/contacts";
 import { listOpportunitiesForOrganization } from "@/lib/sales/db/opportunities";
-import { listPipelineRunsForOrganization, listAgentRuns } from "@/lib/sales/db/pipeline";
-import { listFindingsForOrganization, getSource } from "@/lib/sales/db/research";
+import { listAgentRunSummariesForPipelineRuns, listPipelineRunsForOrganization } from "@/lib/sales/db/pipeline";
+import { listDisplayFindingsForOrganization } from "@/lib/sales/db/research";
+import type { AgentRun, PipelineRun, ResearchFinding } from "@/lib/sales/types";
 import { deleteOrganizationFromQueue } from "@/lib/sales/organizations/delete-organization";
 import { publicErrorMessage } from "@/lib/sales/http-error";
 
@@ -15,27 +16,43 @@ export async function GET(_request: Request, { params }: { params: Promise<{ org
     const organization = await getOrganization(orgId);
     if (!organization) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-    const [contacts, opportunities, pipelineRuns, findings] = await Promise.all([
+    const [contacts, opportunities] = await Promise.all([
       listContactsForOrganization(orgId),
       listOpportunitiesForOrganization(orgId),
-      listPipelineRunsForOrganization(orgId),
-      listFindingsForOrganization(orgId),
     ]);
 
-    const agentRunsByPipeline = await Promise.all(pipelineRuns.map((run) => listAgentRuns(run.id)));
-    const pipelineRunsWithStages = pipelineRuns.map((run, i) => ({ ...run, agentRuns: agentRunsByPipeline[i] }));
-
-    const sourceIds = Array.from(new Set(findings.map((f) => f.sourceId)));
-    const sources = await Promise.all(sourceIds.map((id) => getSource(id)));
-    const sourceUrlById = new Map(sources.filter(Boolean).map((s) => [s!.id, s!.url]));
-    const findingsWithUrl = findings.map((f) => ({ ...f, sourceUrl: sourceUrlById.get(f.sourceId) ?? "" }));
+    let pipelineRunsWithStages: (PipelineRun & { agentRuns: AgentRun[] })[] = [];
+    let findingsWithUrl: (ResearchFinding & { sourceUrl: string })[] = [];
+    let historyError: string | null = null;
+    try {
+      const [pipelineRuns, findings] = await Promise.all([
+        listPipelineRunsForOrganization(orgId),
+        listDisplayFindingsForOrganization(orgId),
+      ]);
+      const summaries = await listAgentRunSummariesForPipelineRuns(pipelineRuns.map((run) => run.id));
+      pipelineRunsWithStages = pipelineRuns.map((run) => ({
+        ...run,
+        agentRuns: summaries.get(run.id) ?? [],
+      }));
+      findingsWithUrl = findings;
+    } catch (err) {
+      console.error("organization history", orgId, err);
+      historyError = publicErrorMessage(err, "Research history could not load");
+    }
 
     return NextResponse.json(
-      { organization, contacts, opportunities, pipelineRuns: pipelineRunsWithStages, findings: findingsWithUrl },
+      {
+        organization,
+        contacts,
+        opportunities,
+        pipelineRuns: pipelineRunsWithStages,
+        findings: findingsWithUrl,
+        historyError,
+      },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : "Server error" }, { status: 500 });
+    return NextResponse.json({ error: publicErrorMessage(err, "Failed to load organization") }, { status: 500 });
   }
 }
 
@@ -100,7 +117,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ or
     const organization = await updateOrganization(orgId, patch);
     return NextResponse.json({ organization });
   } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : "Server error" }, { status: 500 });
+    return NextResponse.json({ error: publicErrorMessage(err, "Could not update organization") }, { status: 500 });
   }
 }
 
