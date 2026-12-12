@@ -14,6 +14,7 @@ function main() {
   const body = nextExport >= 0 ? src.slice(fnStart, nextExport) : src.slice(fnStart);
   assert.match(body, /\.range\(/, "listQueueItems must paginate with .range()");
   assert.match(body, /pageSize\s*=\s*1000/, "listQueueItems should page in 1000-row chunks");
+  assert.match(body, /Promise\.all\(/, "listQueueItems should fetch pages together");
   // Pending path must not be a single unpaged select (historical bug).
   assert.doesNotMatch(
     body,

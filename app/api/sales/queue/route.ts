@@ -1,5 +1,6 @@
+import { waitUntil } from "@vercel/functions";
 import { NextResponse } from "next/server";
-import { loadSalesDashboardBuckets } from "@/lib/sales/db/dashboard";
+import { countRelationshipStages } from "@/lib/sales/db/funnel-counts";
 import { getQueueSidebarItem, listQueueSidebarByFunnelStage, listQueueSidebarByScope } from "@/lib/sales/db/queue";
 import { getGmailConnectionStatus } from "@/lib/sales/db/gmail";
 import { publicErrorMessage } from "@/lib/sales/http-error";
@@ -18,34 +19,38 @@ import {
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
+/** Seeds and the no-email conference backfill must not block the list Joel just opened. */
+function warmQueueInBackground() {
+  const task = (async () => {
+    const pnwStatus = await getPnwSportsPartnerTeamsSeedStatus().catch(() => ({ done: true }));
+    if (!pnwStatus.done) await seedPnwSportsPartnerTeams().catch(() => null);
+    const expoStatus = await getSeattleSportsCareerExpoSeedStatus().catch(() => ({ done: true }));
+    if (!expoStatus.done) await seedSeattleSportsCareerExpo().catch(() => null);
+    await surfaceAwaitingAnthemConferences(25).catch(() => null);
+  })();
+  waitUntil(task);
+}
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const scope = parseQueueScope(searchParams.get("scope"));
     const funnel = parseQueueFunnel(searchParams.get("funnel"));
-    if (scope === "to_send" && funnel === "all") {
-      const pnwStatus = await getPnwSportsPartnerTeamsSeedStatus().catch(() => ({ done: true }));
-      if (!pnwStatus.done) {
-        await seedPnwSportsPartnerTeams().catch(() => null);
-      }
-      const expoStatus = await getSeattleSportsCareerExpoSeedStatus().catch(() => ({ done: true }));
-      if (!expoStatus.done) {
-        await seedSeattleSportsCareerExpo().catch(() => null);
-      }
-      await surfaceAwaitingAnthemConferences(25).catch(() => null);
-    }
-    const [buckets, gmail] = await Promise.all([
-      loadSalesDashboardBuckets(),
-      getGmailConnectionStatus(),
-    ]);
-    let items =
+    if (scope === "to_send" && funnel === "all") warmQueueInBackground();
+    const itemsPromise =
       funnel === "all"
-        ? await listQueueSidebarByScope(scope)
+        ? listQueueSidebarByScope(scope)
         : funnel === "parked"
-          ? (await listQueueSidebarByScope("all", { includeSnoozed: true })).filter(
-              (item) => item.parked || item.relationshipStage === "parked"
+          ? listQueueSidebarByScope("all", { includeSnoozed: true }).then((rows) =>
+              rows.filter((item) => item.parked || item.relationshipStage === "parked")
             )
-          : await listQueueSidebarByFunnelStage(funnel);
+          : listQueueSidebarByFunnelStage(funnel);
+    const [funnelByStage, gmail, loaded] = await Promise.all([
+      countRelationshipStages(),
+      getGmailConnectionStatus(),
+      itemsPromise,
+    ]);
+    let items = loaded;
     const focusId = searchParams.get("item");
     if (focusId && !items.some((item) => item.queueItem.id === focusId)) {
       const focus = await getQueueSidebarItem(focusId).catch(() => null);
@@ -57,8 +62,8 @@ export async function GET(request: Request) {
         gmail,
         scope,
         funnel,
-        funnelByStage: buckets.funnelByStage,
-        funnelCount: buckets.funnelCount,
+        funnelByStage,
+        funnelCount: funnelByStage.awareness + funnelByStage.interest + funnelByStage.purchase + funnelByStage.lost,
       },
       { headers: { "Cache-Control": "no-store" } }
     );

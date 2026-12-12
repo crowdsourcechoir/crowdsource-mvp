@@ -149,19 +149,22 @@ export async function surfaceAwaitingAnthemConferences(limit = 25): Promise<numb
 
   candidates.sort((a, b) => b.value - a.value || a.eventDate.localeCompare(b.eventDate) || a.org.name.localeCompare(b.org.name));
 
-  let queued = 0;
-  for (const candidate of candidates) {
-    if (queued >= limit) break;
-    await createOrUpdateQueueItem({
-      opportunityId: candidate.opp.id,
-      outreachDraftId: null,
-      prospectScoreId: candidate.scoreId,
-    });
-    await updateOpportunityImportMetadata(candidate.opp.id, {
-      ...(candidate.opp.import_metadata ?? {}),
-      queueWithoutEmail: true,
-    });
-    queued += 1;
+  const batch = candidates.slice(0, limit);
+  const WRITE_CONCURRENCY = 5;
+  for (let i = 0; i < batch.length; i += WRITE_CONCURRENCY) {
+    await Promise.all(
+      batch.slice(i, i + WRITE_CONCURRENCY).map(async (candidate) => {
+        await createOrUpdateQueueItem({
+          opportunityId: candidate.opp.id,
+          outreachDraftId: null,
+          prospectScoreId: candidate.scoreId,
+        });
+        await updateOpportunityImportMetadata(candidate.opp.id, {
+          ...(candidate.opp.import_metadata ?? {}),
+          queueWithoutEmail: true,
+        });
+      })
+    );
   }
-  return queued;
+  return batch.length;
 }

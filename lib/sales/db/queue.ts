@@ -19,16 +19,22 @@ import type { ApprovalQueueItem, ApprovalQueueItemKind, ApprovalQueueItemStatus,
 
 const IN_CHUNK = 150;
 
+const CHUNK_CONCURRENCY = 4;
+
 async function fetchInChunks<T>(
   ids: string[],
   run: (chunk: string[]) => Promise<{ data: T[] | null; error: { message: string } | null }>
 ): Promise<T[]> {
   const unique = Array.from(new Set(ids.filter(Boolean)));
+  const chunks: string[][] = [];
+  for (let i = 0; i < unique.length; i += IN_CHUNK) chunks.push(unique.slice(i, i + IN_CHUNK));
   const out: T[] = [];
-  for (let i = 0; i < unique.length; i += IN_CHUNK) {
-    const { data, error } = await run(unique.slice(i, i + IN_CHUNK));
-    if (error) throw new Error(error.message);
-    if (data) out.push(...data);
+  for (let i = 0; i < chunks.length; i += CHUNK_CONCURRENCY) {
+    const batch = await Promise.all(chunks.slice(i, i + CHUNK_CONCURRENCY).map((chunk) => run(chunk)));
+    for (const { data, error } of batch) {
+      if (error) throw new Error(error.message);
+      if (data) out.push(...data);
+    }
   }
   return out;
 }
@@ -189,20 +195,27 @@ export async function listQueueItems(status?: ApprovalQueueItemStatus | "all"): 
   const db = requireSupabaseAdmin();
   // PostgREST silently caps unpaged selects at 1000. Pending used to take that path ordered
   // oldest-first, which dropped recently seeded Elevate/Amplify rows from "To send" / Last 7 days.
+  // Pages are fetched together so a long pending list is one round trip, not one per thousand rows.
   const pageSize = 1000;
+  let countQuery = db.from("approval_queue_items").select("id", { count: "exact", head: true });
+  if (status !== "all") countQuery = countQuery.eq("status", status ?? "pending");
+  const { count, error: countErr } = await countQuery;
+  if (countErr) throw new Error(countErr.message);
+  const total = Math.min(count ?? 0, 9000);
+  if (total === 0) return [];
+  const pages = Math.ceil(total / pageSize);
+  const pageResults = await Promise.all(
+    Array.from({ length: pages }, (_, page) => {
+      const from = page * pageSize;
+      let query = db.from("approval_queue_items").select("*").order("created_at", { ascending: true });
+      if (status !== "all") query = query.eq("status", status ?? "pending");
+      return query.range(from, from + pageSize - 1);
+    })
+  );
   const out: ApprovalQueueItem[] = [];
-  let from = 0;
-  for (;;) {
-    let query = db.from("approval_queue_items").select("*").order("created_at", { ascending: true });
-    if (status !== "all") {
-      query = query.eq("status", status ?? "pending");
-    }
-    const { data, error } = await query.range(from, from + pageSize - 1);
+  for (const { data, error } of pageResults) {
     if (error) throw new Error(error.message);
-    const rows = (data ?? []).map(rowToQueueItem);
-    out.push(...rows);
-    if (rows.length < pageSize || from > 8000) break;
-    from += pageSize;
+    out.push(...(data ?? []).map(rowToQueueItem));
   }
   return out;
 }
