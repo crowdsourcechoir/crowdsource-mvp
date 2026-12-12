@@ -1,4 +1,4 @@
-import { fanChantCaptureRates, fanChantTimingFrom, formatChantCount, noteForward, orderedChants, publicChants, toggleHeart, type FanChant } from "./logic";
+import { fanChantCaptureRates, fanChantShareFrom, fanChantTimingFrom, formatChantCount, noteForward, orderedChants, publicChants, toggleHeart, type FanChant } from "./logic";
 
 function chant(id: string, createdAt: string, hearts: string[] = []): FanChant {
   return {
@@ -70,5 +70,10 @@ const forwarded = noteForward(chant("a", "2026-01-01T00:00:00.000Z"));
 if (forwarded.forwards !== 1) throw new Error("forwarding should count that video");
 const shownForward = publicChants([forwarded], "phone-1");
 if (shownForward[0].forwards !== 1) throw new Error("the public chant should show how many times it was forwarded");
+
+if (fanChantShareFrom(undefined) !== "Watch this chant") throw new Error("a missing share line should use the starter sentence");
+if (fanChantShareFrom("  Go   Hawks  ") !== "Go Hawks") throw new Error("a share line should collapse extra spaces");
+if (fanChantShareFrom("   ") !== "Watch this chant") throw new Error("a blank share line should use the starter sentence");
+if (fanChantShareFrom("x".repeat(200)).length !== 140) throw new Error("a share line should stay short");
 
 console.log("fan-chant logic tests: ok");

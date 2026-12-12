@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { SettingsButton, SettingsPanel } from "@/components/settings/ui";
-import { DEFAULT_FAN_CHANT_TIMING, type FanChantTiming } from "@/lib/fan-chant/logic";
+import { DEFAULT_FAN_CHANT_SHARE, DEFAULT_FAN_CHANT_TIMING, type FanChantTiming } from "@/lib/fan-chant/logic";
 
 export default function FanChantSettings() {
   const [password, setPassword] = useState("");
   const [custom, setCustom] = useState(false);
   const [starter, setStarter] = useState<string | null>(null);
   const [timing, setTiming] = useState<FanChantTiming>(DEFAULT_FAN_CHANT_TIMING);
+  const [shareText, setShareText] = useState(DEFAULT_FAN_CHANT_SHARE);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -16,10 +17,11 @@ export default function FanChantSettings() {
   useEffect(() => {
     void fetch("/api/fan-chant/access")
       .then((res) => res.json())
-      .then((body: { custom?: boolean; starter?: string | null; timing?: FanChantTiming }) => {
+      .then((body: { custom?: boolean; starter?: string | null; timing?: FanChantTiming; shareText?: string }) => {
         setCustom(Boolean(body.custom));
         setStarter(body.starter ?? null);
         if (body.timing) setTiming(body.timing);
+        if (typeof body.shareText === "string") setShareText(body.shareText);
       })
       .catch(() => setError("Could not read the demo password."));
   }, []);
@@ -146,6 +148,51 @@ export default function FanChantSettings() {
         </label>
         <SettingsButton type="submit" variant="primary" disabled={saving}>
           {saving ? "Saving…" : "Save timing"}
+        </SettingsButton>
+      </form>
+    </SettingsPanel>
+    <SettingsPanel
+      eyebrow="Demo"
+      title="Share line"
+      description="This sentence goes out with the link when a fan forwards a chant. Change it for the team or the game."
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          setSaving(true);
+          setError(null);
+          setNote(null);
+          void fetch("/api/fan-chant/access", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ shareText }),
+          })
+            .then(async (res) => {
+              const body = (await res.json().catch(() => ({}))) as { error?: string; shareText?: string };
+              if (!res.ok) {
+                setError(body.error || "Could not save the share line.");
+                return;
+              }
+              if (typeof body.shareText === "string") setShareText(body.shareText);
+              setNote("The share line is updated.");
+            })
+            .catch(() => setError("Could not save the share line."))
+            .finally(() => setSaving(false));
+        }}
+        className="flex flex-wrap items-end gap-3"
+      >
+        <label className="block min-w-[18rem] flex-1 text-sm text-white/70">
+          Sentence
+          <input
+            type="text"
+            maxLength={140}
+            value={shareText}
+            onChange={(event) => setShareText(event.target.value)}
+            className="mt-1 w-full rounded-lg border border-white/15 bg-transparent px-3 py-2 text-sm text-white focus:border-[var(--csc-accent)] focus:outline-none"
+          />
+        </label>
+        <SettingsButton type="submit" variant="primary" disabled={saving}>
+          {saving ? "Saving…" : "Save share line"}
         </SettingsButton>
       </form>
     </SettingsPanel>

@@ -3,7 +3,9 @@ import path from "path";
 import { supabaseAdmin } from "@/lib/supabase-server";
 import {
   CONSENT_TEXT,
+  DEFAULT_FAN_CHANT_SHARE,
   DEFAULT_FAN_CHANT_TIMING,
+  fanChantShareFrom,
   fanChantTimingFrom,
   MAX_VIDEO_BYTES,
   noteForward,
@@ -25,9 +27,15 @@ type FanChantState = {
   passwordHash: string | null;
   chants: FanChant[];
   timing: FanChantTiming;
+  shareText: string;
 };
 
-const EMPTY: FanChantState = { passwordHash: null, chants: [], timing: DEFAULT_FAN_CHANT_TIMING };
+const EMPTY: FanChantState = {
+  passwordHash: null,
+  chants: [],
+  timing: DEFAULT_FAN_CHANT_TIMING,
+  shareText: DEFAULT_FAN_CHANT_SHARE,
+};
 
 function localDir(): string {
   return path.join(process.cwd(), ".data", "fan-chant");
@@ -79,10 +87,10 @@ async function writeState(state: FanChantState): Promise<void> {
 }
 
 function normalize(raw: unknown): FanChantState {
-  const source = (raw ?? {}) as { passwordHash?: unknown; chants?: unknown; timing?: unknown };
+  const source = (raw ?? {}) as { passwordHash?: unknown; chants?: unknown; timing?: unknown; shareText?: unknown };
   const passwordHash = typeof source.passwordHash === "string" && source.passwordHash.includes(":") ? source.passwordHash : null;
   const chants = Array.isArray(source.chants) ? source.chants.map(normalizeChant).filter((item): item is FanChant => Boolean(item)) : [];
-  return { passwordHash, chants, timing: fanChantTimingFrom(source.timing) };
+  return { passwordHash, chants, timing: fanChantTimingFrom(source.timing), shareText: fanChantShareFrom(source.shareText) };
 }
 
 function normalizeChant(raw: unknown): FanChant | null {
@@ -120,6 +128,20 @@ export async function writePasswordHash(passwordHash: string | null): Promise<vo
 
 export async function readTiming(): Promise<FanChantTiming> {
   return (await readState()).timing;
+}
+
+export async function readShareText(): Promise<string> {
+  return (await readState()).shareText;
+}
+
+export async function writeShareText(shareText: string): Promise<string> {
+  const next = fanChantShareFrom(shareText);
+  await locked(async () => {
+    const state = await readState();
+    state.shareText = next;
+    await writeState(state);
+  });
+  return next;
 }
 
 export async function writeTiming(timing: FanChantTiming): Promise<FanChantTiming> {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEFAULT_FAN_CHANT_TIMING, fanChantCaptureRates, formatChantCount, MAX_VIDEO_BYTES, type FanChantTiming, type PublicChant } from "@/lib/fan-chant/logic";
+import { DEFAULT_FAN_CHANT_SHARE, DEFAULT_FAN_CHANT_TIMING, fanChantCaptureRates, fanChantShareFrom, formatChantCount, MAX_VIDEO_BYTES, type FanChantTiming, type PublicChant } from "@/lib/fan-chant/logic";
 
 function deviceId(): string {
   const key = "fan-chant-device";
@@ -164,6 +164,7 @@ export default function FanChantDemo() {
   const [chants, setChants] = useState<PublicChant[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [timing, setTiming] = useState<FanChantTiming>(DEFAULT_FAN_CHANT_TIMING);
+  const [shareText, setShareText] = useState(DEFAULT_FAN_CHANT_SHARE);
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [beat, setBeat] = useState<"countdown" | "recording">("countdown");
@@ -199,7 +200,6 @@ export default function FanChantDemo() {
   const heartsAhead = useRef<Record<string, boolean>>({});
   const heartToken = useRef<Record<string, number>>({});
   const forwardsAhead = useRef<Record<string, number>>({});
-  const clipRef = useRef<{ id: string; file: File } | null>(null);
   const linkRead = useRef(false);
   const linkedId = useRef<string | null>(null);
   const soundChosen = useRef(false);
@@ -209,7 +209,7 @@ export default function FanChantDemo() {
     if (!phone.current) phone.current = deviceId();
     const res = await fetch(`/api/fan-chant/chants?deviceId=${encodeURIComponent(phone.current)}`, { cache: "no-store" });
     if (!res.ok) return;
-    const body = (await res.json()) as { chants: PublicChant[]; timing?: FanChantTiming };
+    const body = (await res.json()) as { chants: PublicChant[]; timing?: FanChantTiming; shareText?: unknown };
     if (!linkRead.current) {
       linkRead.current = true;
       const fromLink = new URLSearchParams(window.location.search).get("v");
@@ -232,6 +232,7 @@ export default function FanChantDemo() {
       }),
     );
     if (body.timing) setTiming(body.timing);
+    if (body.shareText !== undefined) setShareText(fanChantShareFrom(body.shareText));
     setSelectedId((current) => {
       if (current && body.chants.some((chant) => chant.id === current)) return current;
       const linked = linkedId.current;
@@ -246,24 +247,6 @@ export default function FanChantDemo() {
     if (url.searchParams.get("v") === selectedId) return;
     url.searchParams.set("v", selectedId);
     window.history.replaceState(null, "", `${url.pathname}${url.search}`);
-  }, [selectedId, phase]);
-
-  useEffect(() => {
-    if (!selectedId || phase !== "idle") return;
-    let cancel = false;
-    void fetch(`/api/fan-chant/video/${selectedId}`)
-      .then(async (res) => {
-        if (!res.ok || cancel) return;
-        const blob = await res.blob();
-        if (cancel || blob.size === 0) return;
-        const type = blob.type || "video/webm";
-        const ext = type.includes("mp4") ? "mp4" : "webm";
-        clipRef.current = { id: selectedId, file: new File([blob], `fan-chant.${ext}`, { type }) };
-      })
-      .catch(() => undefined);
-    return () => {
-      cancel = true;
-    };
   }, [selectedId, phase]);
 
   useEffect(() => {
@@ -614,13 +597,11 @@ export default function FanChantDemo() {
 
   async function forward(chant: PublicChant) {
     const url = chantLink(chant.id);
-    const cached = clipRef.current?.id === chant.id ? clipRef.current.file : null;
-    const payload: ShareData = { title: "Fan Chant", text: "Watch this chant", url };
+    const payload: ShareData = { title: "Fan Chant", text: shareText, url };
     let sent = false;
     try {
       if (typeof navigator.share === "function") {
-        const withFile = Boolean(cached && navigator.canShare?.({ files: [cached] }));
-        await navigator.share(withFile ? { ...payload, files: [cached!] } : payload);
+        await navigator.share(payload);
         sent = true;
       } else {
         await navigator.clipboard.writeText(url);

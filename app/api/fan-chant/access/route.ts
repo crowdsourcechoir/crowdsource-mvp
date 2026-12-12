@@ -7,8 +7,8 @@ import {
   hashFanChantPassword,
   passwordMatches,
 } from "@/lib/fan-chant/access";
-import { fanChantTimingFrom } from "@/lib/fan-chant/logic";
-import { readPasswordHash, readTiming, writePasswordHash, writeTiming } from "@/lib/fan-chant/store";
+import { fanChantShareFrom, fanChantTimingFrom } from "@/lib/fan-chant/logic";
+import { readPasswordHash, readShareText, readTiming, writePasswordHash, writeShareText, writeTiming } from "@/lib/fan-chant/store";
 import { signedInOwner } from "@/lib/operators/current";
 
 export const dynamic = "force-dynamic";
@@ -19,8 +19,9 @@ export async function GET() {
   }
   const hash = await readPasswordHash();
   const timing = await readTiming();
+  const shareText = await readShareText();
   return NextResponse.json(
-    { protected: true, custom: Boolean(hash), starter: hash ? null : DEFAULT_FAN_CHANT_PASSWORD, timing },
+    { protected: true, custom: Boolean(hash), starter: hash ? null : DEFAULT_FAN_CHANT_PASSWORD, timing, shareText },
     { headers: { "Cache-Control": "no-store" } }
   );
 }
@@ -33,11 +34,13 @@ export async function PATCH(request: Request) {
     password?: unknown;
     clear?: boolean;
     timing?: unknown;
+    shareText?: unknown;
   };
   const timing = body.timing ? await writeTiming(fanChantTimingFrom(body.timing)) : undefined;
+  const shareText = "shareText" in body ? await writeShareText(fanChantShareFrom(body.shareText)) : undefined;
   if (body.clear) {
     await writePasswordHash(null);
-    return NextResponse.json({ custom: false, timing: timing ?? (await readTiming()) });
+    return NextResponse.json({ custom: false, timing: timing ?? (await readTiming()), shareText: shareText ?? (await readShareText()) });
   }
   const password = typeof body.password === "string" ? body.password.trim() : "";
   if (password) {
@@ -45,9 +48,9 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Use at least 4 characters." }, { status: 400 });
     }
     await writePasswordHash(hashFanChantPassword(password));
-    return NextResponse.json({ custom: true, timing: timing ?? (await readTiming()) });
+    return NextResponse.json({ custom: true, timing: timing ?? (await readTiming()), shareText: shareText ?? (await readShareText()) });
   }
-  if (timing) return NextResponse.json({ timing });
+  if (timing || shareText) return NextResponse.json({ timing: timing ?? (await readTiming()), shareText: shareText ?? (await readShareText()) });
   return NextResponse.json({ error: "Use at least 4 characters." }, { status: 400 });
 }
 

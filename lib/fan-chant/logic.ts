@@ -40,6 +40,16 @@ export const DEFAULT_FAN_CHANT_TIMING: FanChantTiming = {
   recordSeconds: 10,
 };
 
+/** The sentence sent with a forwarded chant. Editable per game in Settings. */
+export const DEFAULT_FAN_CHANT_SHARE = "Watch this chant";
+
+/** A short line for the share sheet. Blank falls back to the starter sentence. */
+export function fanChantShareFrom(raw: unknown): string {
+  const text = typeof raw === "string" ? raw.trim().replace(/\s+/g, " ") : "";
+  if (!text) return DEFAULT_FAN_CHANT_SHARE;
+  return text.slice(0, 140);
+}
+
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
   const number = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(number)) return fallback;

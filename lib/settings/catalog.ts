@@ -339,7 +339,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         id: "fan-chant",
         domain: "Song Garden",
         title: "Fan Chant",
-        description: "The Fan Chant presentation, the demo password, and how long a fan counts down and records",
+        description: "The Fan Chant presentation, the demo password, how long a fan records, and the line sent with a forwarded chant",
         href: "/admin/settings/fan-chant",
         statusLabel: "Password",
         status: "live",
@@ -350,6 +350,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
           "Starter password until a custom one is saved",
           "Countdown before a take",
           "Length of a take",
+          "Share line sent with a forwarded chant",
         ],
       },
       {
