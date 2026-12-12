@@ -788,6 +788,41 @@ export function PitchSlideStage({
   const punch = punchText && pinned && plainPitchText(punchText).trim() === pinned.text ? null : punchText;
   const tint = SLIDE_OVERLAYS[Math.max(0, slideIndex) % SLIDE_OVERLAYS.length];
   const wash = typeof slide.wash === "number" ? slide.wash : 0.45;
+  const hasFoot = Boolean(pinned || (revealed && punch) || (edit && slide.bottom !== undefined));
+  const pager =
+    slides && slides.length > 0 ? (
+      <div
+        data-slide-pager
+        className={`z-20 flex items-center justify-center gap-2 pb-2 ${
+          hasFoot ? "pointer-events-auto mt-2" : "sticky bottom-4 mt-auto"
+        }`}
+      >
+        {slides.map((item, dot) =>
+          onSelectDot ? (
+            <button
+              key={item.id}
+              type="button"
+              aria-label={`Slide ${dot + 1}`}
+              aria-current={dot === slideIndex ? "true" : undefined}
+              className={`h-1.5 rounded-full transition-all duration-500 ${
+                dot === slideIndex ? "w-8 bg-[#CFFF81]" : "w-2 bg-white/45 hover:bg-white"
+              }`}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => {
+                event.stopPropagation();
+                onSelectDot(dot);
+              }}
+            />
+          ) : (
+            <span
+              key={item.id}
+              aria-hidden="true"
+              className={`h-1.5 rounded-full ${dot === slideIndex ? "w-8 bg-[#CFFF81]" : "w-2 bg-white/45"}`}
+            />
+          )
+        )}
+      </div>
+    ) : null;
 
   return (
     <StageEditContext.Provider value={edit}>
@@ -864,7 +899,7 @@ export function PitchSlideStage({
           arrived={arrived}
           color={slide.copyColor || "#FFFFFF"}
         />
-        {pinned || (revealed && punch) || (edit && slide.bottom !== undefined) ? (
+        {hasFoot ? (
         <div className={`${edit ? "" : "pointer-events-none"} mt-auto flex w-full flex-col gap-4 pt-12`}>
           {edit && slide.bottom !== undefined ? (
             <p
@@ -905,39 +940,11 @@ export function PitchSlideStage({
               )}
             </p>
           ) : null}
+          {pager}
         </div>
-      ) : null}
-
-      {slides && slides.length > 0 ? (
-        <div className="sticky bottom-4 z-20 mt-8 flex items-center justify-center gap-2 pb-2">
-          {slides.map((item, dot) =>
-            onSelectDot ? (
-              <button
-                key={item.id}
-                type="button"
-                aria-label={`Slide ${dot + 1}`}
-                aria-current={dot === slideIndex ? "true" : undefined}
-                className={`h-1.5 rounded-full transition-all duration-500 ${
-                  dot === slideIndex ? "w-8 bg-[#CFFF81]" : "w-2 bg-white/45 hover:bg-white"
-                }`}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onSelectDot(dot);
-                }}
-              />
-            ) : (
-              <span
-                key={item.id}
-                aria-hidden="true"
-                className={`h-1.5 rounded-full ${
-                  dot === slideIndex ? "w-8 bg-[#CFFF81]" : "w-2 bg-white/45"
-                }`}
-              />
-            )
-          )}
-        </div>
-      ) : null}
+      ) : (
+        pager
+      )}
       </div>
     </div>
     </StageEditContext.Provider>
