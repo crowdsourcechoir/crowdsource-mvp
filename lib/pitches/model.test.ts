@@ -5,6 +5,7 @@ import { gatherSlides } from "./gather";
 import { initialMeetingSlides } from "./initial-meeting";
 import { nafsaLaSlides } from "./nafsa-la";
 import { nafsaSlides } from "./nafsa";
+import { yearInReviewSlides } from "./year-in-review";
 import {
   acceptSlides,
   addCustomPitchLogo,
@@ -19,6 +20,7 @@ import {
   NAFSA_ID,
   NAFSA_LA_ID,
   FAN_CHANT_ID,
+  YEAR_IN_REVIEW_ID,
   listLoadedPitches,
   listMasterPitchLogos,
   mergeSlides,
@@ -89,6 +91,7 @@ assert.equal(reserved.pitch.passwordHash, "salt:hash");
 
 const listed = listLoadedPitches(empty, sobeca);
 assert.deepEqual(listed.map((pitch) => pitch.id), [
+  YEAR_IN_REVIEW_ID,
   FAN_CHANT_ID,
   GATHER_PITCH_ID,
   NAFSA_LA_ID,
@@ -99,6 +102,15 @@ assert.deepEqual(listed.map((pitch) => pitch.id), [
   INITIAL_MEETING_ID,
   SOBECA_PITCH_ID,
 ]);
+const yearPitch = listed.find((pitch) => pitch.id === YEAR_IN_REVIEW_ID);
+assert.equal(yearPitch?.href, "/pitch/year-in-review");
+assert.equal(yearPitch?.live, false);
+assert.equal(yearPitch?.slides.length, yearInReviewSlides.length);
+assert.equal(yearPitch?.title, "Escape the Aquarium. Return to the Ocean.");
+const yearLive = applyPitchPatch(empty, yearPitch!, { live: true }, "2026-12-13T19:00:00.000Z");
+assert.ok(!("error" in yearLive));
+if ("error" in yearLive) throw new Error("year live failed");
+assert.equal(findLoadedPitch(yearLive.state, YEAR_IN_REVIEW_ID, sobeca)?.live, true);
 const fanChantPitch = listed.find((pitch) => pitch.id === FAN_CHANT_ID);
 assert.equal(fanChantPitch?.href, "/fan-chant");
 assert.equal(fanChantPitch?.category, "sports");
@@ -208,7 +220,7 @@ assert.equal("passwordHash" in toAdmin(meetingRow!), false);
 assert.equal(findLoadedPitch(assigned.state, INITIAL_MEETING_ID, sobeca)?.updatedAt, "2026-11-05T03:00:00.000Z");
 const afterAssign = listLoadedPitches(assigned.state, sobeca).map((pitch) => pitch.id);
 assert.ok(afterAssign.indexOf(INITIAL_MEETING_ID) < afterAssign.indexOf("strategy"));
-assert.equal(afterAssign[0], FAN_CHANT_ID);
+assert.equal(afterAssign[0], YEAR_IN_REVIEW_ID);
 
 const filed = applyPitchPatch(
   empty,
