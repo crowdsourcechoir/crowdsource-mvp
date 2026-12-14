@@ -4,6 +4,7 @@ import {
   addListBlock,
   addListItem,
   addTableBlock,
+  addTableColumn,
   addTableRow,
   addTextBlock,
   duplicateSlide,
@@ -188,6 +189,50 @@ if ("error" in rowed) throw new Error(rowed.error);
 const table = rowed.slides[0]?.blocks[tableIndex];
 assert.equal(table?.type === "table" ? table.rows.length : 0, 2);
 assert.equal("error" in removeTableRow(tabled.slides, "title", tableIndex, 0), true);
+
+const columned = addTableColumn(rowed.slides, "title", tableIndex);
+if ("error" in columned) throw new Error(columned.error);
+const widened = columned.slides[0]?.blocks[tableIndex];
+assert.equal(widened?.type === "table" ? widened.headers.length : 0, 3);
+assert.equal(widened?.type === "table" ? widened.headers[2] : "missing", "");
+assert.equal(widened?.type === "table" ? widened.rows.every((row) => row.length === 3 && row[2] === "") : false, true);
+assert.equal(widened?.type === "table" ? widened.rows[0]?.[0] : "", "");
+const acceptedColumn = acceptSlides(columned.slides);
+const savedTable = acceptedColumn?.[0]?.blocks[tableIndex];
+assert.equal(savedTable?.type === "table" ? savedTable.headers.length : 0, 3);
+
+const closeIndex = start[1]!.blocks.findIndex((block) => block.type === "table");
+const closeColumn = addTableColumn(start, "close", closeIndex);
+if ("error" in closeColumn) throw new Error(closeColumn.error);
+const closeTable = closeColumn.slides[1]?.blocks[closeIndex];
+assert.deepEqual(closeTable?.type === "table" ? closeTable.headers : [], ["A", "B", ""]);
+assert.deepEqual(closeTable?.type === "table" ? closeTable.rows : [], [["1", "2", ""]]);
+
+const shortColumn = addTableColumn(
+  [{ id: "short", ...photo, blocks: [{ type: "table", headers: ["A", "B"], rows: [["only"]] }] }],
+  "short",
+  0
+);
+if ("error" in shortColumn) throw new Error(shortColumn.error);
+const shortTable = shortColumn.slides[0]?.blocks[0];
+assert.deepEqual(shortTable?.type === "table" ? shortTable.rows : [], [["only", "", ""]]);
+
+const fullColumns = {
+  ...rowed,
+  slides: rowed.slides.map((slide, index) =>
+    index === 0
+      ? {
+          ...slide,
+          blocks: slide.blocks.map((block, blockIndex) =>
+            blockIndex === tableIndex && block.type === "table"
+              ? { ...block, headers: Array.from({ length: 40 }, () => "Col"), rows: block.rows.map(() => Array.from({ length: 40 }, () => "")) }
+              : block
+          ),
+        }
+      : slide
+  ),
+};
+assert.equal("error" in addTableColumn(fullColumns.slides, "title", tableIndex), true);
 
 const full = Array.from({ length: 40 }, (_, index) => ({
   id: `slide-${index + 1}`,

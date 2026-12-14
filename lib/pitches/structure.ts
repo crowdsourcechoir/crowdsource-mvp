@@ -5,6 +5,7 @@ export const MAX_PITCH_SLIDES = 40;
 export const MAX_SLIDE_BLOCKS = 40;
 const MAX_LIST_ITEMS = 40;
 const MAX_TABLE_ROWS = 40;
+const MAX_TABLE_COLUMNS = 40;
 
 export type TextBlockType = "title" | "heading" | "heading2" | "heading3" | "kicker" | "line" | "paragraph";
 
@@ -350,6 +351,24 @@ export function addTableRow(slides: PitchSlide[], slideId: string, blockIndex: n
     if (block.type !== "table") return block;
     if (block.rows.length >= MAX_TABLE_ROWS) return { error: "This table already has 40 rows." };
     return { ...block, rows: [...block.rows, block.headers.map(() => "")] };
+  });
+}
+
+/** One empty header, and one empty cell on every row. Same blank default as a new row. */
+export function addTableColumn(slides: PitchSlide[], slideId: string, blockIndex: number): SlideEdit {
+  return mapBlock(slides, slideId, blockIndex, (block) => {
+    if (block.type !== "table") return block;
+    if (block.headers.length >= MAX_TABLE_COLUMNS) return { error: "This table already has 40 columns." };
+    const width = block.headers.length + 1;
+    return {
+      ...block,
+      headers: [...block.headers, ""],
+      rows: block.rows.map((row) => {
+        const next = row.slice();
+        while (next.length < width) next.push("");
+        return next;
+      }),
+    };
   });
 }
 

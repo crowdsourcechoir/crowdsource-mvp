@@ -432,6 +432,9 @@ function StageToolbar({
           <button type="button" className={toolButton(false)} onClick={() => edit.onAddTableRow(active.blockIndex)}>
             Add row
           </button>
+          <button type="button" className={toolButton(false)} onClick={() => edit.onAddTableColumn(active.blockIndex)}>
+            Add column
+          </button>
           {active.kind === "table-cell" && block.rows.length > 1 ? (
             <button type="button" className={toolButton(false)} onClick={() => edit.onDeleteTableRow(active.blockIndex, active.row)}>
               Delete row

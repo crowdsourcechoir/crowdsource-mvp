@@ -63,6 +63,7 @@ export type StageSession = {
   onDeleteBlock: (blockIndex: number) => void;
   onDeleteListItem: (blockIndex: number, itemIndex: number) => void;
   onAddTableRow: (blockIndex: number) => void;
+  onAddTableColumn: (blockIndex: number) => void;
   onDeleteTableRow: (blockIndex: number, rowIndex: number) => void;
   onInsert: (index: number, choice: TextBlockType | "list" | "table" | "photo") => void;
   onShareRow: (blockIndex: number) => void;

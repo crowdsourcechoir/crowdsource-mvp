@@ -20,6 +20,7 @@ import {
 } from "@/lib/pitches/editor-shell";
 import {
   addListItem,
+  addTableColumn,
   addTableRow,
   besideDestination,
   blockForAddChoice,
@@ -1656,6 +1657,10 @@ export default function PitchEditor({
       onAddTableRow: (blockIndex) => {
         rememberHistory();
         commit(addTableRow(slidesRef.current ?? [], slideId, blockIndex));
+      },
+      onAddTableColumn: (blockIndex) => {
+        rememberHistory();
+        commit(addTableColumn(slidesRef.current ?? [], slideId, blockIndex));
       },
       onDeleteTableRow: (blockIndex, rowIndex) => {
         rememberHistory();
