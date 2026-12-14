@@ -134,6 +134,14 @@
       "schedule": "45 4 * * *"
     },
     {
+      "path": "/api/sales/cron/seed-vivid-presents",
+      "schedule": "50 4 * * *"
+    },
+    {
+      "path": "/api/sales/cron/seed-vivid-presents",
+      "schedule": "35 8 * * *"
+    },
+    {
       "path": "/api/sales/cron/seed-figma-config-2027",
       "schedule": "2,7,12,17,22,27,32,37,42,47,52,57 * * * *"
     },
