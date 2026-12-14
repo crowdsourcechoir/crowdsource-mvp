@@ -27,6 +27,7 @@ import { seedWorldHealthExpoContacts } from "@/lib/sales/seed/seed-world-health-
 import { EUDEMONIA_COMPARABLE_SEEDS } from "@/lib/sales/seed/eudemonia-comparables";
 import { seedEudemoniaComparables } from "@/lib/sales/seed/seed-eudemonia-comparables";
 import { seedElxAnnualCongress } from "@/lib/sales/seed/seed-elx-annual-congress";
+import { seedFanaticsFest } from "@/lib/sales/seed/seed-fanatics-fest";
 import { seedArtsWaWfea } from "@/lib/sales/seed/artswa-wfea";
 import { seedEeFundraisingPartnership } from "@/lib/sales/seed/seed-ee-fundraising-partnership";
 import { seedFigmaConfig2027 } from "@/lib/sales/seed/figma-config-2027";
@@ -170,6 +171,14 @@ export async function POST(request: Request) {
       const result = await seedElxAnnualCongress({ force: Boolean(body.force) });
       return NextResponse.json({
         preset: "elx-annual-congress",
+        ...result,
+      });
+    }
+
+    if (body?.preset === "fanatics-fest") {
+      const result = await seedFanaticsFest({ force: Boolean(body.force) });
+      return NextResponse.json({
+        preset: "fanatics-fest",
         ...result,
       });
     }
