@@ -3,9 +3,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { QueueItemDetail } from "@/lib/sales/types";
 import { emailDomainsForOrganization } from "@/lib/sales/enrichment/email-domain";
+import {
+  PLAYBOOK_KEYS,
+  ROLE_PLAYBOOKS,
+  defaultPlaybooksFor,
+  type PlaybookKey,
+} from "@/lib/sales/enrichment/role-playbooks";
 import { apiErrorFromBody, publicErrorMessage, readApiJson } from "@/lib/sales/http-error";
-
-const SUGGESTIONS = ["events team", "director of development", "marketing", "programming", "executive"];
 
 export type FindMoreFoundMeta = {
   targetQueueItemId?: string | null;
@@ -19,6 +23,8 @@ export default function FindMoreContactsForm({
   domainHint,
   websiteUrl,
   contactEmails,
+  orgMetadata,
+  dealHint,
   open,
   onOpenChange,
   onFound,
@@ -29,6 +35,10 @@ export default function FindMoreContactsForm({
   domainHint?: string | null;
   websiteUrl?: string | null;
   contactEmails?: Array<string | null | undefined> | null;
+  /** Organization import metadata, used to pick the roles that matter for this kind of deal. */
+  orgMetadata?: Record<string, unknown> | null;
+  /** Queue item title / description, so a partnership deal leads with partnership roles. */
+  dealHint?: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onFound: (detail: QueueItemDetail | null, message: string, meta?: FindMoreFoundMeta) => void;
@@ -43,7 +53,10 @@ export default function FindMoreContactsForm({
     contactEmails,
   });
   const mailbox = mailboxPlan.domains[0] ?? null;
+  const defaults = defaultPlaybooksFor({ importMetadata: orgMetadata, hints: dealHint });
+  const defaultsKey = defaults.join(",");
   const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<PlaybookKey[]>(defaults);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -52,22 +65,25 @@ export default function FindMoreContactsForm({
     if (!open) return;
     setError(null);
     setInfo(null);
-    const t = window.setTimeout(() => inputRef.current?.focus(), 30);
-    return () => window.clearTimeout(t);
-  }, [open]);
+    setSelected(defaultsKey.split(",") as PlaybookKey[]);
+  }, [open, defaultsKey]);
+
+  function toggle(key: PlaybookKey) {
+    setSelected((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!query.trim() || busy) return;
+    if (busy) return;
     setBusy(true);
     setError(null);
     setInfo(null);
-    onNotice?.(`Searching Hunter for “${query.trim()}”…`);
+    onNotice?.(`Searching Hunter for ${query.trim() ? `“${query.trim()}”` : lookingFor || "the right people"}…`);
     try {
       const res = await fetch(`/api/sales/queue/${itemId}/find-contacts`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: query.trim() }),
+        body: JSON.stringify({ query: query.trim(), playbooks: selected }),
       });
       const data = await readApiJson(res);
       if (!res.ok) throw new Error(apiErrorFromBody(data, "Could not find contacts"));
@@ -96,6 +112,15 @@ export default function FindMoreContactsForm({
     }
   }
 
+  const lookingFor = selected.map((k) => ROLE_PLAYBOOKS[k].label).join(" + ");
+  const linkedinRoleWords = (selected.length > 0 ? selected : defaults)
+    .slice(0, 2)
+    .map((k) => ROLE_PLAYBOOKS[k].jobTitles.slice(0, 2).join(" OR "))
+    .join(" OR ");
+  const linkedinSearchUrl = `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(
+    `${orgName} ${linkedinRoleWords}`
+  )}`;
+
   return (
     <>
       <button
@@ -122,48 +147,60 @@ export default function FindMoreContactsForm({
             onClick={(e) => e.stopPropagation()}
           >
             <h2 id={titleId} className="text-lg font-semibold text-white">
-              Find more contacts
+              Find the right people
             </h2>
             <p className="mt-2 text-sm text-gray-400">
-              Search {orgName}
-              {mailbox ? ` at ${mailbox}` : ""} by role, or paste names and emails from a reply — Hunter fills
-              titles when it can.
+              {orgName}
+              {mailbox ? ` (${mailbox})` : ""}. Pick who matters for this deal, or just press Find. Hunter also checks
+              related company mailboxes and ranks the best fits.
               {mailboxPlan.skippedEventHost
                 ? ` The event page ${mailboxPlan.eventUrl || mailboxPlan.skippedEventHost} is not an email domain, so Hunter will not search it.`
                 : ""}
             </p>
+            <p className="mt-4 text-xs font-medium uppercase tracking-wide text-gray-500">Who to look for</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label="Role goals">
+              {PLAYBOOK_KEYS.map((key) => {
+                const on = selected.includes(key);
+                const suggested = defaults.includes(key);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={on}
+                    title={ROLE_PLAYBOOKS[key].blurb}
+                    onClick={() => toggle(key)}
+                    className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                      on
+                        ? "border-[var(--csc-accent)]/50 bg-[var(--csc-accent)]/15 text-[var(--csc-accent)]"
+                        : "border-white/15 text-gray-300 hover:border-[var(--csc-accent)]/40 hover:text-white"
+                    }`}
+                  >
+                    {ROLE_PLAYBOOKS[key].label}
+                    {suggested && !on ? <span className="ml-1 text-gray-500">suggested</span> : null}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs text-gray-500">
+              {selected.length > 0
+                ? `Looking for: ${selected.map((k) => ROLE_PLAYBOOKS[k].blurb.toLowerCase()).join("; ")}.`
+                : "Nothing picked: Hunter will use the suggested roles for this org."}
+            </p>
             <label className="mt-4 block text-xs font-medium uppercase tracking-wide text-gray-500" htmlFor={`${titleId}-q`}>
-              Who should we look for?
+              Anything specific? (optional)
             </label>
             <textarea
               id={`${titleId}-q`}
               ref={inputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              required
-              rows={3}
-              placeholder={"e.g. events team\nor Khalilah Elliott: kelliott@org.org"}
+              rows={2}
+              placeholder={"e.g. head of fan experience\nor paste Khalilah Elliott: kelliott@org.org"}
               className="mt-1.5 w-full resize-y rounded-lg border border-white/15 bg-black px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:border-[var(--csc-accent)] focus:outline-none"
             />
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {SUGGESTIONS.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => setQuery(s)}
-                  className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                    query === s
-                      ? "border-[var(--csc-accent)]/50 bg-[var(--csc-accent)]/15 text-[var(--csc-accent)]"
-                      : "border-white/15 text-gray-300 hover:border-[var(--csc-accent)]/40 hover:text-white"
-                  }`}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
             <p className="mt-2 text-xs text-gray-500">
-              Role search: ~1 Hunter credit per 10 people. Manual search is uncapped — dig as deep as you
-              want on this org. Paste Name: email to add those people and look up titles.
+              About 1 Hunter credit for each search that finds people. Searches that find nobody are free. Manual search is
+              uncapped.
             </p>
             {error && (
               <p className="mt-3 rounded-lg border border-red-400/40 bg-red-400/10 px-3 py-2 text-sm text-red-300">
@@ -171,8 +208,17 @@ export default function FindMoreContactsForm({
               </p>
             )}
             {!error && info && (
-              <p className="mt-3 rounded-lg border border-[var(--csc-accent)]/40 bg-[var(--csc-accent)]/10 px-3 py-2 text-sm text-white">
+              <p className="mt-3 whitespace-pre-line rounded-lg border border-[var(--csc-accent)]/40 bg-[var(--csc-accent)]/10 px-3 py-2 text-sm text-white">
                 {info}
+              </p>
+            )}
+            {(info || error) && (
+              <p className="mt-2 text-xs text-gray-500">
+                Not who you wanted?{" "}
+                <a href={linkedinSearchUrl} target="_blank" rel="noopener noreferrer" className="csc-link">
+                  Search LinkedIn for these roles
+                </a>
+                , then paste the profile into Add contact and Hunter will look for the email.
               </p>
             )}
             <div className="mt-4 flex justify-end gap-2">
@@ -186,10 +232,10 @@ export default function FindMoreContactsForm({
               </button>
               <button
                 type="submit"
-                disabled={busy || !query.trim()}
+                disabled={busy}
                 className="rounded-lg bg-[var(--csc-accent)] px-3 py-1.5 text-sm font-semibold text-black hover:opacity-90 disabled:opacity-50"
               >
-                {busy ? "Searching Hunter…" : "Search Hunter"}
+                {busy ? "Searching Hunter…" : "Find people"}
               </button>
             </div>
           </form>

@@ -8,6 +8,13 @@ import { describeEmailDomainChoice, emailDomainsForOrganization } from "@/lib/sa
 import { getHunterAccountCredits } from "@/lib/sales/enrichment/hunter-account";
 import { describeFindQuery, hunterPersonMatchesQuery, parseFindQuery } from "@/lib/sales/enrichment/find-query";
 import { searchHunterDomain, type HunterDomainSearchPerson } from "@/lib/sales/enrichment/hunter-domain-search";
+import { defaultPlaybooksFor } from "@/lib/sales/enrichment/role-playbooks";
+import { buildFindRequest, runSmartFind, type SmartFindOutcome, type SmartPick } from "@/lib/sales/enrichment/smart-find";
+import {
+  describeFoundRole,
+  describeSmartResult,
+  rememberedHunterDomains,
+} from "@/lib/sales/enrichment/smart-find-message";
 import {
   hunterContactSlotsRemaining,
   hunterCreditBudgetRemaining,
@@ -33,7 +40,10 @@ export type FindMoreContactsMode = "manual" | "automated";
 
 export type FindMoreContactsInput = {
   itemId: string;
+  /** Free text or pasted names. Optional in manual mode: empty means "best fit for this org". */
   query: string;
+  /** Role goals the operator picked (see role-playbooks). Empty falls back to the org's defaults. */
+  playbooks?: string[];
   /**
    * `manual` (default) — operator Find more / Search Hunter: no per-org contact or credit cap.
    * `automated` — pipeline / overnight: keep top-3 / ≤3 credits per org.
@@ -50,6 +60,10 @@ export type FindMoreContactsResult = {
   matched: number;
   query: string;
   domain: string | null;
+  /** Mailbox domains Hunter was asked about, in order (smart manual search only). */
+  searchedDomains?: string[];
+  /** What the search looked for, e.g. "Partnerships & sponsorship + Events & programming". */
+  lookedFor?: string | null;
   /** When paste emails belong to another CRM org, UI should jump here. */
   targetQueueItemId?: string | null;
   targetOrganizationName?: string | null;
@@ -88,8 +102,9 @@ function creditPhrase(delta: number | null): string {
  * the same contacts grid (no screen change). Does not steal the selected contact.
  */
 export async function findMoreContactsForQueueItem(input: FindMoreContactsInput): Promise<FindMoreContactsResult> {
-  const query = input.query.trim();
-  if (!query) throw new Error("Say who to look for — e.g. events team, director of development.");
+  const query = (input.query ?? "").trim();
+  const mode: FindMoreContactsMode = input.mode === "automated" ? "automated" : "manual";
+  if (!query && mode === "automated") throw new Error("Say who to look for — e.g. events team, director of development.");
 
   const config = getEnrichmentConfigStatus();
   if (!config.ready) {
@@ -162,11 +177,14 @@ export async function findMoreContactsForQueueItem(input: FindMoreContactsInput)
   }
 
   const parsed = parseFindQuery(query);
-  if (parsed.keywords.length === 0 && parsed.jobTitles.length === 0 && parsed.departments.length === 0) {
+  if (
+    mode === "automated" &&
+    parsed.keywords.length === 0 &&
+    parsed.jobTitles.length === 0 &&
+    parsed.departments.length === 0
+  ) {
     throw new Error("Say who to look for — e.g. events team, director of development.");
   }
-
-  const mode: FindMoreContactsMode = input.mode === "automated" ? "automated" : "manual";
   const existing = await listContactsForOrganization(organization.id);
   plan = emailDomainsForOrganization({
     websiteUrl: organization.websiteUrl,
@@ -200,53 +218,101 @@ export async function findMoreContactsForQueueItem(input: FindMoreContactsInput)
     };
   }
 
-  const searchLimit =
-    mode === "automated"
-      ? Math.min(MAX_RESULTS_PER_AUTOMATED_SEARCH, Math.max(1, slotsLeft))
-      : MAX_RESULTS_PER_MANUAL_SEARCH;
   const before = await getHunterAccountCredits();
-  // Manual search may try the company domain, then the parent host. Automated
-  // enrichment uses only the company mailbox so it does not spend the org cap
-  // on the event page.
-  const domainsToTry = mode === "automated" ? plan.domains.slice(0, 1) : plan.domains.slice(0, 2);
   const domainsAttempted: string[] = [];
   let domainUsed = domain;
   let search: Awaited<ReturnType<typeof searchHunterDomain>> | null = null;
+  let smart: SmartFindOutcome | null = null;
+  let smartLabel: string | null = null;
+  let smartReturned = 0;
+  let orgMeta: Record<string, unknown> | null = organization.importMetadata;
 
-  const runSearch = (candidate: string, filtered: boolean) =>
-    searchHunterDomain({
-      domain: candidate,
-      limit: searchLimit,
-      type: "personal",
-      requiredFields: ["full_name"],
-      ...(filtered
-        ? {
-            jobTitles: parsed.jobTitles,
-            departments: parsed.departments,
-            seniority: parsed.seniority,
-            decisionMaker: parsed.decisionMaker,
-          }
-        : {}),
+  if (mode === "manual") {
+    // Smart manual find: role playbooks, org-aware defaults, related mailbox domains, ranked locally.
+    const remembered = rememberedHunterDomains(organization.importMetadata);
+    const request = buildFindRequest({
+      query,
+      playbookKeys: input.playbooks,
+      defaults: defaultPlaybooksFor({
+        importMetadata: organization.importMetadata,
+        hints: [opportunity.title, opportunity.eventOrInitiativeName, opportunity.description].filter(Boolean).join(" "),
+      }),
     });
+    smartLabel = request.label;
+    const searchDomains = Array.from(new Set([...remembered, ...plan.domains.slice(0, 2)]));
+    smart = await runSmartFind({
+      request,
+      domains: searchDomains,
+      orgName: organization.name,
+      search: (args) =>
+        searchHunterDomain({
+          domain: args.domain,
+          limit: args.limit,
+          offset: args.offset,
+          type: "personal",
+          requiredFields: ["full_name"],
+          jobTitles: args.jobTitles,
+          departments: args.departments,
+          seniority: args.seniority,
+          decisionMaker: args.decisionMaker ?? null,
+        }),
+    });
+    for (const attempt of smart.attempts) if (!domainsAttempted.includes(attempt.domain)) domainsAttempted.push(attempt.domain);
+    domainUsed = smart.productiveDomains[0] ?? searchDomains[0] ?? domain;
+    smartReturned = smart.attempts.reduce((sum, a) => sum + (a.accepted ? a.returned : 0), 0);
+    search = {
+      ok: !smart.error,
+      people: smart.picks.map((pick) => pick.person),
+      results: smartReturned,
+      error: smart.error,
+      httpStatus: null,
+    };
+    if (smart.productiveDomains.length > 0) {
+      orgMeta = {
+        ...(organization.importMetadata ?? {}),
+        hunterDomains: Array.from(new Set([...smart.productiveDomains, ...remembered])).slice(0, 4),
+      };
+    }
+  } else {
+    const searchLimit = Math.min(MAX_RESULTS_PER_AUTOMATED_SEARCH, Math.max(1, slotsLeft));
+    // Automated enrichment uses only the company mailbox so it does not spend the org cap
+    // on the event page.
+    const domainsToTry = plan.domains.slice(0, 1);
 
-  for (const candidate of domainsToTry) {
-    domainUsed = candidate;
-    domainsAttempted.push(candidate);
-    search = await runSearch(candidate, true);
-    if (!search.ok || search.people.length > 0) break;
+    const runSearch = (candidate: string, filtered: boolean) =>
+      searchHunterDomain({
+        domain: candidate,
+        limit: searchLimit,
+        type: "personal",
+        requiredFields: ["full_name"],
+        ...(filtered
+          ? {
+              jobTitles: parsed.jobTitles,
+              departments: parsed.departments,
+              seniority: parsed.seniority,
+              decisionMaker: parsed.decisionMaker,
+            }
+          : {}),
+      });
 
-    const spentSoFar = creditDelta(before.creditsUsed, (await getHunterAccountCredits()).creditsUsed) ?? 0;
-    const canAffordBroad = mode === "manual" || creditBudget - spentSoFar >= 1;
-    const wantsBroad = parsed.jobTitles.length > 0 || parsed.departments.length > 0;
-    // Broad fallback only on the company domain. A second domain is the parent host, tried once.
-    if (candidate !== domainsToTry[0] || !wantsBroad || !canAffordBroad) continue;
-    const broad = await runSearch(candidate, false);
-    if (broad.ok) {
-      search = broad;
-      if (broad.people.length > 0) break;
-    } else {
-      search = broad;
-      break;
+    for (const candidate of domainsToTry) {
+      domainUsed = candidate;
+      domainsAttempted.push(candidate);
+      search = await runSearch(candidate, true);
+      if (!search.ok || search.people.length > 0) break;
+
+      const spentSoFar = creditDelta(before.creditsUsed, (await getHunterAccountCredits()).creditsUsed) ?? 0;
+      const canAffordBroad = creditBudget - spentSoFar >= 1;
+      const wantsBroad = parsed.jobTitles.length > 0 || parsed.departments.length > 0;
+      if (!wantsBroad || !canAffordBroad) continue;
+      const broad = await runSearch(candidate, false);
+      if (broad.ok) {
+        search = broad;
+        if (broad.people.length > 0) break;
+      } else {
+        search = broad;
+        break;
+      }
     }
   }
 
@@ -261,7 +327,7 @@ export async function findMoreContactsForQueueItem(input: FindMoreContactsInput)
   if (!search || !search.ok) {
     if ((credits.delta ?? 0) > 0) {
       await updateOrganization(organization.id, {
-        importMetadata: withHunterCreditsSpent(organization.importMetadata, credits.delta ?? 0),
+        importMetadata: withHunterCreditsSpent(orgMeta, credits.delta ?? 0),
       });
     }
     return {
@@ -295,8 +361,12 @@ export async function findMoreContactsForQueueItem(input: FindMoreContactsInput)
     );
   };
 
+  // Smart manual results are already ranked and qualified by role; automated keeps keyword matching.
+  const pickByEmail = new Map<string, SmartPick>((smart?.picks ?? []).map((pick) => [pick.person.email, pick]));
   const people = search.people;
-  const matchedPeople = people.filter(matchesQuery);
+  const matchedPeople = smart
+    ? people.filter((p) => isPlausibleEmail(p.email) && Boolean(personFullName(p)))
+    : people.filter(matchesQuery);
 
   const existingEmails = new Set(
     existing.map((c) => c.normalizedEmail ?? normalizeEmail(c.email)).filter((e): e is string => Boolean(e))
@@ -307,7 +377,7 @@ export async function findMoreContactsForQueueItem(input: FindMoreContactsInput)
 
   // Rank by seniority. Automated mode only fills remaining per-org slots.
   const takeLimit = mode === "automated" ? Math.max(0, slotsLeft) : matchedPeople.length;
-  const ranked = pickTopHunterPeople(matchedPeople, takeLimit);
+  const ranked = smart ? matchedPeople : pickTopHunterPeople(matchedPeople, takeLimit);
 
   const added: FindMoreContactsResult["added"] = [];
   let skippedExisting = 0;
@@ -350,15 +420,13 @@ export async function findMoreContactsForQueueItem(input: FindMoreContactsInput)
       emailVerificationStatus:
         verified.status === "unverified" ? "valid_format" : verified.status,
       importMetadata: {
-        hunterQuery: query,
+        hunterQuery: query || smartLabel || "best fit",
         hunterDomainSearch: true,
         hunterConfidence: person.confidence,
         hunterDepartment: person.department,
         hunterSeniority: person.seniority,
         hunterVerifier: verified.hunterStatus,
-        roleDescription: person.position
-          ? `${person.position} — found via Hunter for “${query}”.`
-          : `Found via Hunter for “${query}”.`,
+        roleDescription: describeFoundRole(person, pickByEmail.get(email), query, smartLabel),
       },
     });
 
@@ -378,7 +446,7 @@ export async function findMoreContactsForQueueItem(input: FindMoreContactsInput)
   credits.available = afterAll.creditsAvailable;
   if ((credits.delta ?? 0) > 0) {
     await updateOrganization(organization.id, {
-      importMetadata: withHunterCreditsSpent(organization.importMetadata, credits.delta ?? 0),
+      importMetadata: withHunterCreditsSpent(orgMeta, credits.delta ?? 0),
     });
   }
 
@@ -413,6 +481,10 @@ export async function findMoreContactsForQueueItem(input: FindMoreContactsInput)
     }
   }
 
+  if (orgMeta !== organization.importMetadata && (credits.delta ?? 0) <= 0) {
+    await updateOrganization(organization.id, { importMetadata: orgMeta });
+  }
+
   const refreshed = await getQueueItem(item.id);
   const detail = refreshed ? await assembleQueueItemDetailFromQueueItem(refreshed) : await assembleQueueItemDetailFromQueueItem(item);
   const who = describeFindQuery(parsed);
@@ -424,7 +496,19 @@ export async function findMoreContactsForQueueItem(input: FindMoreContactsInput)
   );
 
   let message: string;
-  if (added.length === 0 && matchedPeople.length === 0) {
+  if (smart) {
+    message = describeSmartResult({
+      smart,
+      label: smartLabel ?? "best fit",
+      added,
+      skippedExisting,
+      skippedInvalid,
+      domainsAttempted,
+      orgName: organization.name,
+      creditBit,
+      reopenBit,
+    });
+  } else if (added.length === 0 && matchedPeople.length === 0) {
     message =
       people.length === 0
         ? `Hunter found nobody at ${where} for “${who}”.${creditBit}`
@@ -446,10 +530,12 @@ export async function findMoreContactsForQueueItem(input: FindMoreContactsInput)
     added,
     skippedExisting,
     skippedInvalid,
-    hunterReturned: people.length,
+    hunterReturned: smart ? smartReturned : people.length,
     matched: matchedPeople.length,
     query,
     domain: domainUsed,
+    searchedDomains: domainsAttempted,
+    lookedFor: smartLabel,
     credits,
     hunter: { attempted: true, error: search.error },
     message,

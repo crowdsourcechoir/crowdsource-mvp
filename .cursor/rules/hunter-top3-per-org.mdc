@@ -21,6 +21,7 @@ Joel would rather spend Hunter on **new orgs / opportunities** than deep-mine on
 - **No per-org contact or credit cap** — Joel can keep searching when he chooses.
 - Still ranks matches by seniority; still tracks `hunterCreditsSpent` for visibility.
 - Manual / pasted contacts do **not** count against the 3 Hunter slots.
+- Manual find is **smart find** (`lib/sales/enrichment/smart-find.ts`, `role-playbooks.ts`): role playbooks per deal type (org initiative picks the defaults), related mailbox domains (`fanatics.com` → `fanaticsinc.com`, same-company check), ranked locally, ~1 credit per search that returns people (empty searches are free). Automated mode is unchanged and keeps its caps.
 
 Constants: `MAX_HUNTER_CONTACTS_PER_ORG`, `MAX_HUNTER_CREDITS_PER_ORG` in `lib/sales/enrichment/hunter-org-budget.ts`.
 Spend tracked on `organization.importMetadata.hunterCreditsSpent`.

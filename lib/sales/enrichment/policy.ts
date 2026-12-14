@@ -27,7 +27,7 @@ export const HUNTER_COST_RULES: { action: string; cost: string }[] = [
   },
   {
     action: "Manual Find more / Search Hunter",
-    cost: "Uncapped — operator chooses when to dig deeper on one org",
+    cost: "Uncapped — operator chooses when to dig deeper on one org. Smart find uses role playbooks, checks related mailbox domains, and costs ~1 credit per search that returns people (empty searches are free)",
   },
   { action: "Account balance", cost: "Free" },
 ];

@@ -40,7 +40,7 @@ export type ParsedFindQuery = {
   keywords: string[];
 };
 
-const FILLER = new Set([
+export const FILLER = new Set([
   "a",
   "an",
   "and",

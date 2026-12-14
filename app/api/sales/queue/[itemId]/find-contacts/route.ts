@@ -6,7 +6,10 @@ import { findMoreContactsForQueueItem } from "@/lib/sales/seed/find-more-contact
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-/** Find more contacts for this queue org via Hunter Domain Search. */
+/**
+ * Find the right people for this queue org via Hunter Domain Search.
+ * Body: { query?, playbooks? }. Both optional: empty means the best fit for this org's initiative.
+ */
 export async function POST(request: Request, { params }: { params: Promise<{ itemId: string }> }) {
   try {
     requireSupabaseAdmin();
@@ -20,6 +23,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ ite
     const result = await findMoreContactsForQueueItem({
       itemId,
       query: typeof body?.query === "string" ? body.query : "",
+      playbooks: Array.isArray(body?.playbooks)
+        ? body.playbooks.filter((key: unknown): key is string => typeof key === "string").slice(0, 8)
+        : [],
       mode: "manual",
     });
     return NextResponse.json(result);

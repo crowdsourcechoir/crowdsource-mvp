@@ -33,6 +33,8 @@ export type HunterDomainSearchResult = {
   ok: boolean;
   people: HunterDomainSearchPerson[];
   results: number;
+  /** Company name Hunter has for the domain; present even when no emails matched. */
+  organization?: string | null;
   error: string | null;
   httpStatus: number | null;
 };
@@ -110,7 +112,7 @@ export async function searchHunterDomain(input: HunterDomainSearchInput): Promis
     }
 
     const body = (await res.json()) as {
-      data?: { emails?: Record<string, unknown>[] };
+      data?: { emails?: Record<string, unknown>[]; organization?: string | null };
       meta?: { results?: number };
     };
     const people = (body.data?.emails ?? []).map(mapPerson).filter((p): p is HunterDomainSearchPerson => Boolean(p));
@@ -118,6 +120,7 @@ export async function searchHunterDomain(input: HunterDomainSearchInput): Promis
       ok: true,
       people,
       results: body.meta?.results ?? people.length,
+      organization: typeof body.data?.organization === "string" ? body.data.organization : null,
       error: null,
       httpStatus: res.status,
     };
