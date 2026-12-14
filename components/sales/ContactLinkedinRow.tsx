@@ -6,8 +6,8 @@ import { apiErrorFromBody, publicErrorMessage, readApiJson } from "@/lib/sales/h
 import { buildLinkedinConnectionNote, buildLinkedinDirectMessage } from "@/lib/sales/linkedin/note";
 import { readLinkedinState, type LinkedinOutreachState } from "@/lib/sales/linkedin/state";
 
-const BUTTON =
-  "rounded-md border border-white/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-gray-400 transition-colors hover:border-[var(--csc-accent)]/50 hover:text-[var(--csc-accent)] disabled:opacity-50";
+const ACTION =
+  "text-[11px] font-medium text-gray-400 transition-colors hover:text-[var(--csc-accent)] disabled:opacity-50";
 
 async function copyText(text: string): Promise<void> {
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
@@ -44,15 +44,14 @@ export default function ContactLinkedinRow({
   onMessage: (message: string) => void;
 }) {
   const [busy, setBusy] = useState<"find" | "state" | null>(null);
+  const [more, setMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastCopied, setLastCopied] = useState<LinkedinOutreachState["kind"]>(null);
 
   if (!contact.linkedinUrl) {
     if (contact.email) return null;
     return (
-      <p className="mt-2 text-[11px] text-gray-500">
-        No email yet. Add their LinkedIn profile with Edit to use the LinkedIn route.
-      </p>
+      <p className="mt-1 text-[11px] text-gray-500">No email. Add their LinkedIn link with Edit.</p>
     );
   }
 
@@ -124,28 +123,25 @@ export default function ContactLinkedinRow({
   }
 
   const locked = Boolean(disabled) || busy !== null;
+  const hasStatus = Boolean(state.sentAt || state.repliedAt);
   return (
-    <div className="mt-2 border-t border-white/10 pt-2" onClick={(e) => e.stopPropagation()}>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="csc-eyebrow">LinkedIn</span>
+    <div className="mt-1.5" onClick={(e) => e.stopPropagation()}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <a
           href={contact.linkedinUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="rounded-md border border-[var(--csc-accent)]/40 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--csc-accent)] hover:bg-[var(--csc-accent)]/10"
+          className="text-[11px] font-semibold text-[var(--csc-accent)] hover:underline"
         >
-          Open profile
+          LinkedIn
         </a>
-        <button type="button" className={BUTTON} disabled={locked} onClick={() => void copy("connection_note")}>
+        <button type="button" className={ACTION} disabled={locked} onClick={() => void copy("connection_note")}>
           Copy note
-        </button>
-        <button type="button" className={BUTTON} disabled={locked} onClick={() => void copy("direct_message")}>
-          Copy message
         </button>
         {!contact.email ? (
           <button
             type="button"
-            className={BUTTON}
+            className={ACTION}
             disabled={locked}
             title="Hunter Email Finder from this profile. 1 credit only if an email is found."
             onClick={() => void findEmail()}
@@ -153,28 +149,34 @@ export default function ContactLinkedinRow({
             {busy === "find" ? "Looking…" : "Find email"}
           </button>
         ) : null}
-      </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-gray-400">
         {state.repliedAt ? (
-          <span className="font-medium text-[var(--csc-accent)]">Replied {shortDate(state.repliedAt)}</span>
+          <span className="text-[11px] font-medium text-[var(--csc-accent)]">Replied {shortDate(state.repliedAt)}</span>
         ) : state.sentAt ? (
           <>
-            <span className="font-medium text-[var(--csc-accent)]">
-              {state.kind === "direct_message" ? "Message" : "Connection note"} sent {shortDate(state.sentAt)}
-            </span>
-            <button type="button" className={BUTTON} disabled={locked} onClick={() => void record("replied")}>
+            <span className="text-[11px] font-medium text-[var(--csc-accent)]">Sent {shortDate(state.sentAt)}</span>
+            <button type="button" className={ACTION} disabled={locked} onClick={() => void record("replied")}>
               Mark replied
             </button>
           </>
         ) : (
-          <button type="button" className={BUTTON} disabled={locked} onClick={() => void record("sent")}>
+          <button type="button" className={ACTION} disabled={locked} onClick={() => void record("sent")}>
             Mark sent
           </button>
         )}
-        {state.sentAt || state.repliedAt ? (
-          <button type="button" className={BUTTON} disabled={locked} onClick={() => void record("reset")}>
-            Undo
-          </button>
+        <button type="button" className={ACTION} onClick={() => setMore((v) => !v)} aria-expanded={more}>
+          {more ? "Less" : "More"}
+        </button>
+        {more ? (
+          <>
+            <button type="button" className={ACTION} disabled={locked} onClick={() => void copy("direct_message")}>
+              Copy message
+            </button>
+            {hasStatus ? (
+              <button type="button" className={ACTION} disabled={locked} onClick={() => void record("reset")}>
+                Undo
+              </button>
+            ) : null}
+          </>
         ) : null}
       </div>
       {error ? <p className="mt-1 text-[11px] text-red-400">{error}</p> : null}
