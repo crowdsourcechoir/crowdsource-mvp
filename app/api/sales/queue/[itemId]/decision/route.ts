@@ -21,6 +21,8 @@ import { draftToPlainText, coalesceDraftBody } from "@/lib/sales/outreach/email-
 import { isSendableContact } from "@/lib/sales/dedupe";
 import { verifyEmailAddress } from "@/lib/sales/enrichment/verify-email";
 import { isOutboundEmailBlocked } from "@/lib/sales/outreach/send-blocklist";
+import { defaultOpenDraftsToLatestSend } from "@/lib/sales/outreach/apply-sent-copy";
+import { isExternalSentDraft } from "@/lib/sales/outreach/external-sent";
 import { pickNextRemainingInitialDraft, shouldBlockInitialGmailSend } from "@/lib/sales/outreach/send-guard";
 import type { ApprovalQueueItemStatus, OpportunityStatus } from "@/lib/sales/types";
 
@@ -273,6 +275,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ ite
     // emailed, even if a duplicate open draft remains.
     let remaining = false;
     let nextDetail = null;
+    if (isApprove && item.kind === "initial" && finalSubject && finalBody && !isExternalSentDraft({ aiSubject: finalSubject, aiBody: finalBody })) {
+      try {
+        await defaultOpenDraftsToLatestSend({
+          organizationId: opportunity.organizationId,
+          opportunityId: opportunity.id,
+          sentContactId: draft?.contactId ?? null,
+          subject: finalSubject,
+          body: finalBody,
+        });
+      } catch (err) {
+        console.warn("[reuse-sent-copy]", err instanceof Error ? err.message : err);
+      }
+    }
+
     if (isApprove && item.kind === "initial") {
       const orgContacts = await listContactsForOrganization(opportunity.organizationId);
       const readyIds = new Set(

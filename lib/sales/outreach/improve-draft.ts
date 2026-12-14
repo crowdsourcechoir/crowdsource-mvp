@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { callStructured } from "@/lib/sales/openai/client";
+import { CONFERENCE_SENT_EXAMPLE } from "@/lib/sales/outreach/conference-voice";
 import { SPORTS_VOICE_REFERENCE_EMAILS } from "@/lib/sales/outreach/sports-voice";
 import { stripEmailSignature } from "@/lib/sales/outreach/signature";
 
@@ -8,23 +9,7 @@ const ImproveDraftSchema = z.object({
   body: z.string(),
 });
 
-const CONFERENCE_VOICE = `--- CONFERENCE EXAMPLE ---
-Hi Lorena,
-
-I hope you're doing well!
-
-I'm Joel DeJong, founder of Crowdsource Choir. All four of my children have attended independent schools, so I've come to really appreciate this community.
-
-I wanted to reach out because I think Crowdsource Choir could be a unique way to bring the CAIS Trustee/School Head Conference theme to life. Together, attendees co-create and sing an original anthem inspired by the conference, transforming the theme into a shared experience that's joyful, memorable, and deeply participatory.
-
-I've included a bit more about the experience here:
-www.crowdsourcechoir.com
-If it feels like it could be a fit, I'd love to schedule a quick call and learn more about the conference.
-
-Thanks, and I hope we have a chance to connect.
-
-Best,
-Joel`;
+const CONFERENCE_VOICE = `--- CONFERENCE EXAMPLE (sent) ---\n${CONFERENCE_SENT_EXAMPLE}`;
 
 /**
  * Rewrite a queue draft in Joel's sent-email voice. Does not send.
@@ -42,7 +27,7 @@ export async function improveOutreachDraft(input: {
     input.initiativeHint === "sports"
       ? "This is sports / fan-culture outreach. Prefer the SPORTS examples (belonging, game-day, season-long participation)."
       : input.initiativeHint === "conference"
-        ? "This is conference / association outreach. Prefer the conference example (theme, attendees become the choir)."
+        ? "This is conference / association outreach. Follow the conference example: Boston proof, singing clip, and the same closing ask. Change the name, the event, and the two middle paragraphs."
         : "Infer sports vs conference from the organization and opportunity.";
 
   const result = await callStructured({
@@ -52,11 +37,10 @@ export async function improveOutreachDraft(input: {
 
 Voice rules from Joel's real sends:
 - First person, plain, warm, not salesy. No "synergies", "excited to connect", "leverage", "game-changer".
-- Open with Hi {first name}. Introduce as founder of Crowdsource Choir. Local/personal context when it fits (e.g. "I've been a 12", schools his kids attended) — do not invent personal facts that are not already in the draft or the sports examples.
-- For sports: three concrete possibilities (team/camp cohesion, stadium anthem with fans, season-long chants), then a one-line throughline, then a role-specific ask.
-- For conferences: name the event, describe attendees co-creating an anthem so they become the message.
-- Close with the book URL as www.crowdsourcechoir.com (no https) and "Best,\\nJoel" — never include the American Songwriter signature block.
-- Keep roughly the same length as Joel's Seahawks emails. Do not add attachments or pricing.
+- Open with Hi {first name}. Do not invent personal facts.
+- For sports: follow the SPORTS EXAMPLES (three possibilities, throughline, role-specific ask, website line, Best / Joel). Do not add the Boston story.
+- For conferences: follow the CONFERENCE EXAMPLE. Keep the Boston proof, the video link, and "Are you the right person to connect with about this?" Swap the event and the two middle paragraphs.
+- Never include the American Songwriter signature block. Do not add attachments or pricing.
 
 ${hint}
 

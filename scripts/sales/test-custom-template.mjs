@@ -12,9 +12,10 @@ const nahq = buildCustomizedTemplateDraft({
 assert.match(nahq.subject, /NAHQ Next/);
 assert.match(nahq.body, /Hi Alison/);
 assert.match(nahq.body, /NAHQ Next/);
-assert.match(nahq.body, /Events and Marketing/);
-assert.match(nahq.body, /www\.crowdsourcechoir\.com\/book/);
-assert.match(nahq.body, /^- A shared anthem/m);
+assert.match(nahq.body, /2,000\+ educators/);
+assert.match(nahq.body, /youtube\.com\/shorts\/xihYC2S7Fp0/);
+assert.match(nahq.body, /Are you the right person to connect with about this\?/);
+assert.doesNotMatch(nahq.body, /I hope you're doing well/);
 assert.doesNotMatch(nahq.body, /Seahawks|Pacific Northwest Ballet|I thought it might be a unique fit|the the /);
 assert.equal(looksLikeGenericTemplateDraft(nahq.body), false);
 assert.equal(draftNeedsTemplateRedraft("With Mariners — ballpark ritual", "Crowdsourcing a Seattle Mariners choir"), true);

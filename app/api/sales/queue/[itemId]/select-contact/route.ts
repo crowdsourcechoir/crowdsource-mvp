@@ -3,7 +3,8 @@ import { getQueueItem, reopenQueueItem, setQueueItemOutreachDraft } from "@/lib/
 import { getOpportunity, updateOpportunityStatus } from "@/lib/sales/db/opportunities";
 import { getOrganization } from "@/lib/sales/db/organizations";
 import { getContact } from "@/lib/sales/db/contacts";
-import { listDraftsForOpportunity } from "@/lib/sales/db/outreach";
+import { getDraft, listDraftsForOpportunity } from "@/lib/sales/db/outreach";
+import { refreshStaleConferenceDraft } from "@/lib/sales/outreach/refresh-stale-default";
 import { ensureContactDrafts } from "@/lib/sales/seed/enqueue-manual";
 import { isGenericMailboxEmail, isSendableContact, looksLikePersonName } from "@/lib/sales/dedupe";
 import { isOutboundEmailBlocked } from "@/lib/sales/outreach/send-blocklist";
@@ -79,6 +80,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ ite
       draft = (created?.drafts ?? []).find((d) => d.contactId === contactId) ?? created?.primaryDraft ?? null;
     }
     if (!draft) return NextResponse.json({ error: "Could not create draft for contact" }, { status: 500 });
+
+    await refreshStaleConferenceDraft(draft.id).catch(() => null);
+    draft = (await getDraft(draft.id)) ?? draft;
 
     await setQueueItemOutreachDraft(itemId, draft.id);
     return NextResponse.json({ draftId: draft.id, contactId, draft });

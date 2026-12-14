@@ -45,6 +45,16 @@ async function main() {
   assert.match(thomas.body, /^Hi Thomas,/);
   assert.match(thomas.body, /Thanks, Thomas!/);
 
+  const leah = draftCopyForContact(
+    "ANA",
+    contact({ fullName: "Leah Chen", email: "leah@ana.net", roleTitle: "Director of Events" }),
+    { opportunityTypeKey: "annual_conference", eventName: "ANA Creator Marketing Conference" }
+  );
+  assert.match(leah.subject, /ANA Creator Marketing Conference/);
+  assert.match(leah.body, /^Hi Leah,/);
+  assert.match(leah.body, /youtube\.com\/shorts\/xihYC2S7Fp0/);
+  assert.doesNotMatch(leah.body, /I hope you're doing well/);
+
   console.log("enqueue-manual inbox draft tests passed");
 }
 

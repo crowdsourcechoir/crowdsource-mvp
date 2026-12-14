@@ -14,6 +14,8 @@ import {
   thanksSignOff,
 } from "@/lib/sales/dedupe";
 import { isOutboundEmailBlocked } from "@/lib/sales/outreach/send-blocklist";
+import { buildConferenceDefaultEmail } from "@/lib/sales/outreach/conference-voice";
+import { latestSentInitialCopy, personalizeSentCopy } from "@/lib/sales/outreach/reuse-sent-copy";
 import { buildSeahawksEmail } from "@/lib/sales/outreach/sports-voice";
 import { computeTotalScore } from "@/lib/sales/scoring/score";
 import { SCORE_COMPONENT_KEYS, type Contact, type Organization, type OutreachDraft, type ScoreComponentKey } from "@/lib/sales/types";
@@ -61,16 +63,8 @@ function conferenceEventName(orgName: string, eventName?: string | null): string
   return event || `${orgName} annual conference`;
 }
 
-function conferenceDraft(firstName: string, event: string): { subject: string; body: string } {
-  const thanks = thanksSignOff(firstName);
-  const ask =
-    firstName === "there"
-      ? `If it feels like it could be a fit, I'd love to connect — or please forward this to whoever handles programming. If this year is already set, I'd be glad to talk about next year.`
-      : `If it feels like it could be a fit, I'd love to connect. If this year is already set, I'd be glad to talk about next year — or connect with whoever handles programming.`;
-  return {
-    subject: `Crowdsource Choir + ${event}`,
-    body: `Hi ${firstName},\n\nI hope you're doing well!\n\nI'm Joel DeJong, founder of Crowdsource Choir — a participatory musical experience where the audience becomes the choir. I wanted to reach out because I think it could be a natural fit for ${event}.\n\nWe create experiences that move people from being an audience to actually creating something together. Attendees contribute their voices and ideas, and we bring those contributions together into an original anthem that the whole room performs.\n\nI've included a bit more about the experience here:\nwww.crowdsourcechoir.com\n\n${ask}\n\n${thanks}\n\nBest,\nJoel`,
-  };
+function conferenceDraft(firstName: string, event: string, organizationName: string): { subject: string; body: string } {
+  return buildConferenceDefaultEmail({ firstName, event, organizationName });
 }
 
 function fundraiserDraft(firstName: string, orgName: string, event: string): { subject: string; body: string } {
@@ -142,7 +136,7 @@ export function draftCopyForContact(
   }
 
   if (isConferenceType(opts?.opportunityTypeKey)) {
-    return conferenceDraft(firstName, conferenceEventName(orgName, opts?.eventName));
+    return conferenceDraft(firstName, conferenceEventName(orgName, opts?.eventName), orgName);
   }
 
   if (/\bathletics\b/i.test(orgName)) {
@@ -207,10 +201,13 @@ export async function ensureContactDrafts(input: {
         CONTACT_CONTEXT_IN_EMAIL.test(open.aiBody) ||
         (open.editedBody != null && CONTACT_CONTEXT_IN_EMAIL.test(open.editedBody));
       if (bodyHasContext) {
-        const copy = draftCopyForContact(input.organization.name, contact, {
-          opportunityTypeKey: input.opportunityTypeKey,
-          eventName: input.eventName,
-        });
+        const sent = latestSentInitialCopy(existing);
+        const copy = sent
+          ? personalizeSentCopy(sent, contactGreetingName(contact))
+          : draftCopyForContact(input.organization.name, contact, {
+              opportunityTypeKey: input.opportunityTypeKey,
+              eventName: input.eventName,
+            });
         const clearedEdited = open.editedBody != null && CONTACT_CONTEXT_IN_EMAIL.test(open.editedBody);
         drafts.push(
           await updateDraftAiCopy(open.id, {
@@ -236,10 +233,13 @@ export async function ensureContactDrafts(input: {
       drafts.push(alreadyHandled);
       continue;
     }
-    const copy = draftCopyForContact(input.organization.name, contact, {
-      opportunityTypeKey: input.opportunityTypeKey,
-      eventName: input.eventName,
-    });
+    const sent = latestSentInitialCopy(existing);
+    const copy = sent
+      ? personalizeSentCopy(sent, contactGreetingName(contact))
+      : draftCopyForContact(input.organization.name, contact, {
+          opportunityTypeKey: input.opportunityTypeKey,
+          eventName: input.eventName,
+        });
     const created = await createOutreachDraft({
       opportunityId: input.opportunityId,
       contactId: contact.id,

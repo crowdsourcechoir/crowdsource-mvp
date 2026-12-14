@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { callStructured } from "@/lib/sales/openai/client";
+import { CONFERENCE_SENT_EXAMPLE } from "@/lib/sales/outreach/conference-voice";
 import { SPORTS_VOICE_REFERENCE_EMAILS } from "@/lib/sales/outreach/sports-voice";
 import { contactGreetingName } from "@/lib/sales/dedupe";
 import { stripEmailSignature } from "@/lib/sales/outreach/signature";
@@ -12,25 +13,7 @@ const CustomizeDraftSchema = z.object({
   body: z.string(),
 });
 
-const CONFERENCE_VOICE = `--- CONFERENCE EXAMPLE ---
-Subject: Crowdsource Choir + CAIS Trustee/School Head Conference
-
-Hi Lorena,
-
-I hope you're doing well!
-
-I'm Joel DeJong, founder of Crowdsource Choir. All four of my children have attended independent schools, so I've come to really appreciate this community.
-
-I wanted to reach out because I think Crowdsource Choir could be a unique way to bring the CAIS Trustee/School Head Conference theme to life. Together, attendees co-create and sing an original anthem inspired by the conference, transforming the theme into a shared experience that's joyful, memorable, and deeply participatory.
-
-I've included a bit more about the experience here:
-www.crowdsourcechoir.com
-If it feels like it could be a fit, I'd love to schedule a quick call and learn more about the conference.
-
-Thanks, and I hope we have a chance to connect.
-
-Best,
-Joel`;
+const CONFERENCE_VOICE = `--- CONFERENCE EXAMPLE (sent) ---\n${CONFERENCE_SENT_EXAMPLE}`;
 
 export function looksLikeGenericTemplateDraft(body: string): boolean {
   const plain = draftToPlainText(body);
@@ -91,20 +74,12 @@ export async function customizeOutreachDraft(input: {
     schemaName: "customize_draft",
     systemPrompt: `You rewrite cold outreach for Joel DeJong / Crowdsource Choir so each email is specific to THIS organization, THIS event, and THIS person's role. Return only subject + body. Never send.
 
-Voice — copy the SENT EMAILS and examples below, not the generic template:
-- First person, plain, warm. No "synergies", "excited to connect", "leverage", "game-changer", "unique fit".
-- Open with Hi {first name} for a named person, or Hi there for a general inbox (info@ / events@). Introduce as founder of Crowdsource Choir.
-- Name the real organization and gathering in the body (not a different org from another draft).
-- Give 2–3 concrete possibilities tailored to this gathering (opening / shared anthem / ongoing participation — worded for THIS community, not copy-pasted Seahawks "12s" language unless this really is the Seahawks).
-- One throughline sentence about THIS community's energy.
-- Close with a role-specific ask that uses their title. Then:
-There's a little more about Crowdsource Choir here: www.crowdsourcechoir.com
-
-Best,
-Joel
-- Do not invent dates, attendance, themes, or personal facts. If a finding/brief states them, you may use them. If not, stay general.
+Voice — copy the SENT EMAILS and examples below, not the older "I hope you're doing well" template.
+- Sports / teams: follow the SPORTS EXAMPLES. Do not use the Boston conference story.
+- Conferences and other client gatherings: follow the CONFERENCE EXAMPLE. Keep the Boston proof, the 30-second clip, and "Are you the right person to connect with about this?" Change the greeting name, the event, and the two middle paragraphs so they belong to THIS conference. Do not invent dates, attendance, or themes the findings do not state.
+- Open with Hi {first name}, or Hi there for a general inbox.
 - Do not include the American Songwriter signature. Do not mention attachments or pricing.
-- Keep about the same length as Joel's Seahawks emails.
+- No "synergies", "excited to connect", "leverage", "game-changer", or "schedule a quick call."
 
 ${sentExamples ? `REAL SENT EMAILS (prefer this voice when it conflicts with older templates):\n${sentExamples}\n` : ""}
 ${SPORTS_VOICE_REFERENCE_EMAILS}

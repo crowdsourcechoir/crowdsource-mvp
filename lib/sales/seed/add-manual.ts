@@ -6,11 +6,12 @@ import {
 } from "@/lib/sales/db/organizations";
 import { findOrganizationTypeByKey } from "@/lib/sales/db/lookups";
 import { assembleQueueItemDetailFromQueueItem } from "@/lib/sales/db/assemble";
-import { createOutreachDraft } from "@/lib/sales/db/outreach";
+import { createOutreachDraft, listDraftsForOpportunity } from "@/lib/sales/db/outreach";
 import { createOrUpdateQueueItem, getQueueItem, setQueueItemOutreachDraft } from "@/lib/sales/db/queue";
 import { getOpportunity, updateOpportunityStatus } from "@/lib/sales/db/opportunities";
 import { requireSupabaseAdmin } from "@/lib/sales/db/client";
-import { extractDomain, isGenericMailboxEmail, isPlausibleEmail, isSendableContact, looksLikeGenericRoleName, looksLikePersonName, genericMailboxLabel, normalizeEmail } from "@/lib/sales/dedupe";
+import { contactGreetingName, extractDomain, isGenericMailboxEmail, isPlausibleEmail, isSendableContact, looksLikeGenericRoleName, looksLikePersonName, genericMailboxLabel, normalizeEmail } from "@/lib/sales/dedupe";
+import { latestSentInitialCopy, personalizeSentCopy } from "@/lib/sales/outreach/reuse-sent-copy";
 import { enrichContactEmail } from "@/lib/sales/enrichment";
 import { verifyEmailAddress } from "@/lib/sales/enrichment/verify-email";
 import {
@@ -375,10 +376,13 @@ export async function addContactToQueueItem(input: {
         message: `Saved ${contact.fullName} but could not open a send draft yet.`,
       };
     }
-    const copy = draftCopyForContact(organization.name, contact, {
-      opportunityTypeKey,
-      eventName: opportunity.eventOrInitiativeName,
-    });
+    const sent = latestSentInitialCopy(await listDraftsForOpportunity(opportunity.id));
+    const copy = sent
+      ? personalizeSentCopy(sent, contactGreetingName(contact))
+      : draftCopyForContact(organization.name, contact, {
+          opportunityTypeKey,
+          eventName: opportunity.eventOrInitiativeName,
+        });
     draft = await createOutreachDraft({
       opportunityId: opportunity.id,
       contactId: contact.id,

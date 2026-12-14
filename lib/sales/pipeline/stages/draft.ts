@@ -2,6 +2,14 @@ import { callStructured } from "../../openai/client";
 import { DraftFillSchema } from "../../openai/schemas";
 import { listFindingsWithSourcesForOpportunity } from "../../db/research";
 import { findApprovedTemplate, createOutreachDraft, listDraftsForOpportunity } from "../../db/outreach";
+import {
+  CONFERENCE_BODY_TEMPLATE,
+  CONFERENCE_FILL_PROMPT,
+  communityPhrase,
+  eventPhrase,
+  isConferenceOutreach,
+} from "../../outreach/conference-voice";
+import { latestSentInitialCopy, personalizeSentCopy } from "../../outreach/reuse-sent-copy";
 import { resolveIndustrySegmentIdForOrganization } from "../../db/lookups";
 import { estimateDraftConfidence, formatFeedbackFewShots, listRecentAcceptedEditFeedback } from "../../db/feedback";
 import { indexFindingsForPrompt, resolveFindingIds } from "../context";
@@ -137,12 +145,33 @@ export async function runDraftStage(
     };
   }
 
+  const sentToSomeoneElse = latestSentInitialCopy(existingDrafts);
+  if (sentToSomeoneElse && sentToSomeoneElse.contactId !== contact.id) {
+    const copy = personalizeSentCopy(sentToSomeoneElse, contactGreetingName(contact));
+    const cloned = await createOutreachDraft({
+      opportunityId: opportunity.id,
+      contactId: contact.id,
+      pipelineRunId,
+      templateId: null,
+      kind: "initial",
+      aiSubject: copy.subject,
+      aiBody: copy.body,
+      confidenceScore: 1,
+    });
+    return { output: { draftId: cloned.id, skippedReason: null } };
+  }
+
+  const conferenceLike = isConferenceOutreach({
+    title: opportunity.title,
+    eventOrInitiativeName: opportunity.eventOrInitiativeName,
+  });
+
   // Resolved segment, not org.industrySegmentId directly — an org with no override still
   // inherits one from its organization_type (see lookups.ts), so this always reflects the same
   // "effective" segment a human reading the org's type would expect.
   const industrySegmentId = await resolveIndustrySegmentIdForOrganization(org);
   const template = await findApprovedTemplate(opportunity.opportunityTypeId, industrySegmentId);
-  if (!template) {
+  if (!template && !conferenceLike) {
     return { output: { draftId: null, skippedReason: "No approved outreach template available." } };
   }
 
@@ -177,19 +206,30 @@ export async function runDraftStage(
   const result = await callStructured({
     schema: DraftFillSchema,
     schemaName: "draft_fill",
-    systemPrompt: fewShots ? `${SYSTEM_PROMPT}\n\n${fewShots}` : SYSTEM_PROMPT,
+    systemPrompt: conferenceLike
+      ? fewShots
+        ? `${CONFERENCE_FILL_PROMPT}\n\n${fewShots}`
+        : CONFERENCE_FILL_PROMPT
+      : fewShots
+        ? `${SYSTEM_PROMPT}\n\n${fewShots}`
+        : SYSTEM_PROMPT,
     userContent,
   });
 
   const contactFirstName = contactGreetingName(contact);
+  const eventName = (opportunity.eventOrInitiativeName ?? "").trim() || opportunity.title;
   // Sanitize before fill so a stale DB template that still says "I've attached..." cannot
-  // ship — cold outreach always links to /book (see lib/sales/outreach/bookUrl.ts).
+  // ship — cold outreach always links to the website (see lib/sales/outreach/bookUrl.ts).
+  const bodyTemplate =
+    conferenceLike || !template ? CONFERENCE_BODY_TEMPLATE : replaceAttachmentInTemplate(template.bodyTemplate);
   const body = replaceAttachmentWithBookLink(
-    fillTemplate(replaceAttachmentInTemplate(template.bodyTemplate), {
+    fillTemplate(bodyTemplate, {
       contact_first_name: contactFirstName,
       opening_reason: result.parsed.openingReason,
       fit_reason: result.parsed.fitReason,
       opportunity_title: opportunity.title,
+      event_phrase: eventPhrase(eventName),
+      community_phrase: communityPhrase(org.name),
       sender_name: SALES_SENDER_NAME,
       // Deterministic, not AI-authored — the "ask" always matches the assigned persona strategy
       // exactly, same rationale as the rest of the template-fill approach (see SYSTEM_PROMPT above).
@@ -204,7 +244,7 @@ export async function runDraftStage(
     opportunityId: opportunity.id,
     contactId: contact.id,
     pipelineRunId,
-    templateId: template.id,
+    templateId: template?.id ?? null,
     kind: "initial",
     aiSubject: result.parsed.subject,
     aiBody: body,

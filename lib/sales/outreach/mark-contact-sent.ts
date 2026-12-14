@@ -7,6 +7,7 @@ import {
   updateOpportunityTouchTimestamps,
 } from "@/lib/sales/db/opportunities";
 import { listDraftsForOpportunity, updateDraftDecision, createOutreachDraft } from "@/lib/sales/db/outreach";
+import { defaultOpenDraftsToLatestSend } from "@/lib/sales/outreach/apply-sent-copy";
 import {
   decideQueueItem,
   getQueueItem,
@@ -162,6 +163,23 @@ export async function markContactSent(input: {
   );
   await Promise.all(writes);
 
+  const sentSubject = (input.editedSubject ?? draft.editedSubject ?? draft.aiSubject ?? "").trim();
+  const sentBody = (input.editedBody ?? draft.editedBody ?? draft.aiBody ?? "").trim();
+  if (item.kind === "initial" && sentSubject && sentBody) {
+    try {
+      await defaultOpenDraftsToLatestSend({
+        organizationId: opportunity.organizationId,
+        opportunityId: opportunity.id,
+        sentContactId: input.contactId,
+        subject: sentSubject,
+        body: sentBody,
+      });
+    } catch (err) {
+      console.warn("[reuse-sent-copy]", err instanceof Error ? err.message : err);
+    }
+  }
+  const draftsAfterCopy = await listDraftsForOpportunity(opportunity.id);
+
   const readyIds = new Set(
     orgContacts
       .filter(
@@ -173,12 +191,12 @@ export async function markContactSent(input: {
       .map((c) => c.id)
   );
   const next = pickNextRemainingInitialDraft({
-    drafts,
+    drafts: draftsAfterCopy,
     readyContactIds: readyIds,
     justSentDraftId: draft.id,
     justSentContactId: input.contactId,
   });
-  const nextDraft = next ? drafts.find((d) => d.id === next.id) ?? null : null;
+  const nextDraft = next ? draftsAfterCopy.find((d) => d.id === next.id) ?? null : null;
 
   const markedCurrent = item.outreachDraftId === draft.id;
   let remaining = item.kind !== "initial" || Boolean(nextDraft);
