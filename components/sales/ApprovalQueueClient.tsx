@@ -1791,6 +1791,7 @@ export default function ApprovalQueueClient() {
                   orgName={current.organization.name}
                   domainHint={current.organization.domain}
                   websiteUrl={current.organization.websiteUrl}
+                  contactEmails={(current.contacts ?? []).map((contact) => contact.email)}
                   open={findContactsOpen}
                   onOpenChange={setFindContactsOpen}
                   onNotice={(message) => setFindContactsNotice({ itemId: current.queueItem.id, message })}

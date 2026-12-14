@@ -138,12 +138,12 @@ export async function findMoreContactsForQueueItem(input: FindMoreContactsInput)
     };
   }
 
-  const plan = emailDomainsForOrganization({
+  let plan = emailDomainsForOrganization({
     websiteUrl: organization.websiteUrl,
     domain: organization.domain,
     organizationName: organization.name,
   });
-  const domain = plan.domains[0] ?? null;
+  let domain = plan.domains[0] ?? null;
   const emptyCredits = { beforeUsed: null, afterUsed: null, delta: null, available: null };
   if (!domain) {
     return {
@@ -168,6 +168,13 @@ export async function findMoreContactsForQueueItem(input: FindMoreContactsInput)
 
   const mode: FindMoreContactsMode = input.mode === "automated" ? "automated" : "manual";
   const existing = await listContactsForOrganization(organization.id);
+  plan = emailDomainsForOrganization({
+    websiteUrl: organization.websiteUrl,
+    domain: organization.domain,
+    organizationName: organization.name,
+    contactEmails: existing.map((contact) => contact.email),
+  });
+  domain = plan.domains[0] ?? domain;
   const slotsLeft = hunterContactSlotsRemaining(existing);
   const creditBudget = hunterCreditBudgetRemaining(organization);
 

@@ -18,6 +18,7 @@ export default function FindMoreContactsForm({
   orgName,
   domainHint,
   websiteUrl,
+  contactEmails,
   open,
   onOpenChange,
   onFound,
@@ -27,6 +28,7 @@ export default function FindMoreContactsForm({
   orgName: string;
   domainHint?: string | null;
   websiteUrl?: string | null;
+  contactEmails?: Array<string | null | undefined> | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onFound: (detail: QueueItemDetail | null, message: string, meta?: FindMoreFoundMeta) => void;
@@ -38,6 +40,7 @@ export default function FindMoreContactsForm({
     websiteUrl: websiteUrl ?? domainHint,
     domain: domainHint,
     organizationName: orgName,
+    contactEmails,
   });
   const mailbox = mailboxPlan.domains[0] ?? null;
   const [query, setQuery] = useState("");

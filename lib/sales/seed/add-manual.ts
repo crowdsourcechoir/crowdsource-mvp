@@ -1,4 +1,4 @@
-import { createContact, findExistingContact, updateContact } from "@/lib/sales/db/contacts";
+import { createContact, findExistingContact, listContactsForOrganization, updateContact } from "@/lib/sales/db/contacts";
 import {
   createOrganization,
   findExistingOrganization,
@@ -84,7 +84,8 @@ export function parseManualContactInput(
 export async function hunterFindEmail(
   fullName: string,
   domainOrUrl: string | null | undefined,
-  organizationName?: string | null
+  organizationName?: string | null,
+  contactEmails?: Array<string | null | undefined> | null
 ): Promise<{ email: string | null; creditsUsed: boolean; error: string | null }> {
   const names = splitPersonName(fullName);
   const domain =
@@ -92,6 +93,7 @@ export async function hunterFindEmail(
       websiteUrl: domainOrUrl,
       domain: domainOrUrl,
       organizationName,
+      contactEmails,
     }).domains[0] ?? extractDomain(domainOrUrl ?? null);
   if (!names) return { email: null, creditsUsed: false, error: "Use a first and last name." };
   if (!domain) {
@@ -357,7 +359,13 @@ export async function addContactToQueueItem(input: {
 
   if (!hunter.attempted && !email && looksLikePersonName(fullName) && !parsed.isGenericMailbox) {
     hunter.attempted = true;
-    const found = await hunterFindEmail(fullName, organization.websiteUrl ?? organization.domain, organization.name);
+    const siblings = await listContactsForOrganization(organization.id);
+    const found = await hunterFindEmail(
+      fullName,
+      organization.websiteUrl ?? organization.domain,
+      organization.name,
+      siblings.map((contact) => contact.email)
+    );
     hunter.error = found.error;
     if (found.email) {
       email = found.email;

@@ -4,6 +4,7 @@ import { findExistingOrganization } from "@/lib/sales/db/organizations";
 import { listOpportunitiesForOrganization, updateOpportunityStatus } from "@/lib/sales/db/opportunities";
 import { createOrUpdateQueueItem, getInitialQueueItemByOpportunity, getQueueItem } from "@/lib/sales/db/queue";
 import { extractDomain, normalizeEmail } from "@/lib/sales/dedupe";
+import { emailDomainsForOrganization } from "@/lib/sales/enrichment/email-domain";
 import { getHunterAccountCredits } from "@/lib/sales/enrichment/hunter-account";
 import { searchHunterDomain, type HunterDomainSearchPerson } from "@/lib/sales/enrichment/hunter-domain-search";
 import { verifyEmailAddress } from "@/lib/sales/enrichment/verify-email";
@@ -63,8 +64,17 @@ async function resolvePasteTarget(input: {
         .filter((d): d is string => Boolean(d))
     )
   );
-  const currentDomain = extractDomain(input.organization.websiteUrl ?? input.organization.domain);
-  if (domains.length !== 1 || !domains[0] || domains[0] === currentDomain) {
+  const mailboxPlan = emailDomainsForOrganization({
+    websiteUrl: input.organization.websiteUrl,
+    domain: input.organization.domain,
+    organizationName: input.organization.name,
+  });
+  const currentDomains = new Set(
+    [extractDomain(input.organization.websiteUrl ?? input.organization.domain), ...mailboxPlan.domains].filter(
+      (domain): domain is string => Boolean(domain)
+    )
+  );
+  if (domains.length !== 1 || !domains[0] || currentDomains.has(domains[0])) {
     return {
       organization: input.organization,
       opportunity: input.opportunity,

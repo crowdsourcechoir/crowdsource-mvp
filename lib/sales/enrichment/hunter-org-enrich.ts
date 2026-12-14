@@ -272,7 +272,7 @@ export async function enrichOrganizationWithHunter(
   if (organization.isExistingClient) return empty("existing_client");
   if (isDoNotProspect(organization.importMetadata)) return empty("do_not_prospect");
 
-  const domain =
+  let domain =
     emailDomainsForOrganization({
       websiteUrl: organization.websiteUrl,
       domain: organization.domain,
@@ -356,6 +356,15 @@ export async function enrichOrganizationWithHunter(
       contacts = await listContactsForOrganization(organization.id);
     }
   }
+
+  // Contacts already on the prospect can name the real mailbox when the website is only an event page.
+  domain =
+    emailDomainsForOrganization({
+      websiteUrl: organization.websiteUrl,
+      domain: organization.domain,
+      organizationName: organization.name,
+      contactEmails: contacts.map((contact) => contact.email),
+    }).domains[0] ?? domain;
 
   // Step 2: Hunter Email Finder for named people missing an email OR stuck on a generic inbox, plus hints.
   if (!isSharedOrPlatformDomain(domain)) {
