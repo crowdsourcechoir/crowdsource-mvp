@@ -54,6 +54,8 @@ import AddOrganizationForm, { AddOrgPlusButton } from "@/components/sales/AddOrg
 import ScanBusinessCardModal, { ScanCardButton } from "@/components/sales/ScanBusinessCardModal";
 import AddContactForm from "@/components/sales/AddContactForm";
 import EditContactForm from "@/components/sales/EditContactForm";
+import ContactLinkedinRow from "@/components/sales/ContactLinkedinRow";
+import { linkedinStatusLabel, readLinkedinState } from "@/lib/sales/linkedin/state";
 import SalesSearchBox from "@/components/sales/SalesSearchBox";
 import FindMoreContactsForm from "@/components/sales/FindMoreContactsForm";
 import QueueOrgWorkspace, { QueueOpportunityNotes } from "@/components/sales/QueueOrgWorkspace";
@@ -1580,7 +1582,9 @@ export default function ApprovalQueueClient() {
                             onClick={() => void selectContact(c.id)}
                             title={
                               !c.email
-                                ? "Add an email before selecting this contact"
+                                ? c.linkedinUrl
+                                  ? "No email. Use the LinkedIn buttons below, or find an email first."
+                                  : "Add an email before selecting this contact"
                                 : c.emailVerificationStatus === "invalid"
                                   ? "Override bounce before selecting"
                                   : undefined
@@ -1599,7 +1603,16 @@ export default function ApprovalQueueClient() {
                               {c.emailVerificationStatus === "invalid" ? (
                                 <span className="ml-2 text-xs font-medium text-red-400">bounce</span>
                               ) : !c.email ? (
-                                <span className="ml-2 text-xs font-medium text-amber-400">needs email</span>
+                                c.linkedinUrl ? (
+                                  <span
+                                    className="ml-2 text-xs font-medium text-[var(--csc-accent)]"
+                                    title="No email. Reach them on LinkedIn from the buttons below."
+                                  >
+                                    {linkedinStatusLabel(readLinkedinState(c.importMetadata))?.text ?? "LinkedIn route"}
+                                  </span>
+                                ) : (
+                                  <span className="ml-2 text-xs font-medium text-amber-400">needs email</span>
+                                )
                               ) : c.emailVerificationStatus === "risky" ? (
                                 <span className="ml-2 text-xs font-medium text-amber-400" title="Hunter catch-all / accept_all — you decide">
                                   catch-all
@@ -1711,6 +1724,37 @@ export default function ApprovalQueueClient() {
                             </a>
                           )}
                         </button>
+                        <ContactLinkedinRow
+                          contact={c}
+                          orgName={current.organization.name}
+                          queueItemId={current.queueItem.id}
+                          disabled={busy}
+                          onMessage={showCopyStatus}
+                          onContactUpdated={(updated, message) => {
+                            replaceDetail(current.queueItem.id, {
+                              ...current,
+                              contacts: (current.contacts ?? []).map((x) => (x.id === updated.id ? updated : x)),
+                              contact: current.contact?.id === updated.id ? updated : current.contact,
+                            });
+                            showCopyStatus(message);
+                          }}
+                          onFoundEmail={(detail, message) => {
+                            if (detail) {
+                              draftIdentityRef.current = "";
+                              replaceDetail(current.queueItem.id, detail);
+                              const d = detail.draft;
+                              if (d) {
+                                setEditedSubject(coalesceDraftSubject(d.editedSubject, d.aiSubject));
+                                setEditedBody(stripEmailSignature(coalesceDraftBody(d.editedBody, d.aiBody)));
+                              }
+                              if (detail.queueItem.id !== current.queueItem.id) {
+                                setJumpToQueueItemId(detail.queueItem.id);
+                                if (scope !== "all" && scope !== "to_send") setScope("to_send");
+                              }
+                            }
+                            showCopyStatus(message);
+                          }}
+                        />
                       </div>
                     </li>
                   );

@@ -15,12 +15,13 @@ export default function AddContactForm({
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [roleTitle, setRoleTitle] = useState("");
+  const [linkedinUrl, setLinkedinUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!fullName.trim() && !email.trim()) return;
+    if (!fullName.trim() && !email.trim() && !linkedinUrl.trim()) return;
     setBusy(true);
     setError(null);
     try {
@@ -31,6 +32,7 @@ export default function AddContactForm({
           fullName: fullName.trim(),
           email: email.trim() || null,
           roleTitle: roleTitle.trim() || null,
+          linkedinUrl: linkedinUrl.trim() || null,
         }),
       });
       const data = await readApiJson(res);
@@ -39,6 +41,7 @@ export default function AddContactForm({
       setFullName("");
       setEmail("");
       setRoleTitle("");
+      setLinkedinUrl("");
       setOpen(false);
       onAdded(body.detail ?? null, body.message ?? "Contact added.");
     } catch (err) {
@@ -60,8 +63,8 @@ export default function AddContactForm({
         </button>
       ) : (
         <form onSubmit={submit} className="rounded-lg border border-white/15 bg-black p-3">
-          <p className="text-xs text-gray-500">Named person, or a general inbox like info@ / events@. Leave email blank to let Hunter look up a person from this org’s website.</p>
-          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+          <p className="text-xs text-gray-500">Named person, or a general inbox like info@ / events@. Leave email blank to let Hunter look up a person from this org’s website. Paste a LinkedIn profile link for someone whose email is hard to find. Hunter tries the profile first, and if there is no email you get a LinkedIn route on their card.</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <input
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
@@ -80,12 +83,19 @@ export default function AddContactForm({
               placeholder="Role (optional)"
               className="rounded-lg border border-white/15 bg-black px-2 py-1.5 text-sm text-white placeholder:text-gray-600 focus:border-[var(--csc-accent)] focus:outline-none"
             />
+            <input
+              value={linkedinUrl}
+              onChange={(e) => setLinkedinUrl(e.target.value)}
+              placeholder="LinkedIn profile link (optional)"
+              inputMode="url"
+              className="rounded-lg border border-white/15 bg-black px-2 py-1.5 text-sm text-white placeholder:text-gray-600 focus:border-[var(--csc-accent)] focus:outline-none"
+            />
           </div>
           {error && <p className="mt-2 text-xs text-red-400">{error}</p>}
           <div className="mt-2 flex gap-2">
             <button
               type="submit"
-              disabled={busy || (!fullName.trim() && !email.trim())}
+              disabled={busy || (!fullName.trim() && !email.trim() && !linkedinUrl.trim())}
               className="rounded-lg bg-[var(--csc-accent)] px-3 py-1 text-xs font-semibold text-black hover:opacity-90 disabled:opacity-50"
             >
               {busy ? "Adding…" : "Add contact"}

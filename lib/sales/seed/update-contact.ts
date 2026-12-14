@@ -14,6 +14,7 @@ import {
 import { verifyEmailAddress } from "@/lib/sales/enrichment/verify-email";
 import { draftCopyForContact, ensureContactDrafts } from "@/lib/sales/seed/enqueue-manual";
 import { parseManualContactInput } from "@/lib/sales/seed/add-manual";
+import { normalizeLinkedinProfileUrl } from "@/lib/sales/linkedin/url";
 import type { Contact, QueueItemDetail } from "@/lib/sales/types";
 
 async function opportunityTypeKeyFor(opportunityTypeId: string | null | undefined): Promise<string | null> {
@@ -46,6 +47,10 @@ export async function updateQueueContact(input: {
   fullName: string;
   email?: string | null;
   roleTitle?: string | null;
+  /** undefined = keep, null or "" = clear, string = replace (must be a linkedin.com/in link). */
+  linkedinUrl?: string | null;
+  /** Status Hunter already returned for `email`, so the paid Verifier call is skipped. */
+  knownEmailVerification?: Contact["emailVerificationStatus"];
 }): Promise<UpdateQueueContactResult> {
   const existing = await getContact(input.contactId);
   if (!existing) throw new Error("Contact not found.");
@@ -66,12 +71,36 @@ export async function updateQueueContact(input: {
       ? input.roleTitle?.trim() || (parsed.isGenericMailbox ? "General inbox" : null)
       : existing.roleTitle;
 
+  let linkedinUrl = existing.linkedinUrl;
+  if (input.linkedinUrl !== undefined) {
+    const raw = input.linkedinUrl?.trim() ?? "";
+    if (!raw) {
+      linkedinUrl = null;
+    } else {
+      const normalized = normalizeLinkedinProfileUrl(raw);
+      if (!normalized) throw new Error("Paste a LinkedIn profile link (linkedin.com/in/...).");
+      linkedinUrl = normalized;
+    }
+  }
+
   let emailVerificationStatus = existing.emailVerificationStatus;
   let importMetadata = existing.importMetadata ? { ...existing.importMetadata } : null;
   let messageExtra = "";
 
   if (!nextEmail) {
     emailVerificationStatus = "unverified";
+  } else if (emailChanged && input.knownEmailVerification) {
+    emailVerificationStatus = input.knownEmailVerification;
+    if (importMetadata && "hunterBounceOverride" in importMetadata) {
+      const rest = { ...importMetadata };
+      delete rest.hunterBounceOverride;
+      delete rest.hunterBounceOverrideAt;
+      delete rest.hunterBounceOverrideEmail;
+      importMetadata = Object.keys(rest).length ? rest : null;
+    }
+    if (input.knownEmailVerification === "risky") {
+      messageExtra = ` Hunter flagged ${nextEmail} as accept_all (catch-all) — send if you trust it.`;
+    }
   } else if (emailChanged) {
     const verified = await verifyEmailAddress(nextEmail);
     emailVerificationStatus =
@@ -97,6 +126,7 @@ export async function updateQueueContact(input: {
     fullName,
     email: nextEmail,
     roleTitle,
+    linkedinUrl,
     emailVerificationStatus,
     importMetadata,
   });
@@ -186,7 +216,9 @@ export async function updateQueueContact(input: {
   }
 
   const needsEmailNote = !nextEmail
-    ? " Add an email to draft outreach."
+    ? linkedinUrl
+      ? " No email yet. Use the LinkedIn route, or add an email to draft outreach."
+      : " Add an email to draft outreach."
     : emailVerificationStatus === "invalid"
       ? ""
       : selected

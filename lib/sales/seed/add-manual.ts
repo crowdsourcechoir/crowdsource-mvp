@@ -16,6 +16,11 @@ import { enrichContactEmail } from "@/lib/sales/enrichment";
 import { emailDomainsForOrganization } from "@/lib/sales/enrichment/email-domain";
 import { verifyEmailAddress } from "@/lib/sales/enrichment/verify-email";
 import {
+  contactStatusFromFinderVerification,
+  findEmailByLinkedin,
+} from "@/lib/sales/enrichment/hunter-linkedin";
+import { guessNameFromLinkedinUrl, normalizeLinkedinProfileUrl } from "@/lib/sales/linkedin/url";
+import {
   SALES_INITIATIVES,
   isSalesInitiativeKey,
   withSalesInitiative,
@@ -114,6 +119,7 @@ async function upsertNamedContact(input: {
   email: string;
   roleTitle: string | null;
   emailVerificationStatus?: Contact["emailVerificationStatus"];
+  linkedinUrl?: string | null;
 }): Promise<{ contact: Contact; created: boolean }> {
   const status = input.emailVerificationStatus ?? "unverified";
   const existing = await findExistingContact(input.organizationId, input.email, input.fullName);
@@ -123,6 +129,7 @@ async function upsertNamedContact(input: {
       roleTitle: input.roleTitle ?? existing.roleTitle,
       email: input.email,
       emailVerificationStatus: status,
+      ...(input.linkedinUrl ? { linkedinUrl: input.linkedinUrl } : {}),
     });
     return { contact, created: false };
   }
@@ -131,6 +138,7 @@ async function upsertNamedContact(input: {
     fullName: input.fullName,
     roleTitle: input.roleTitle,
     email: input.email,
+    linkedinUrl: input.linkedinUrl ?? null,
     source: "manual",
     emailVerificationStatus: status,
   });
@@ -286,6 +294,7 @@ export async function addContactToQueueItem(input: {
   fullName: string;
   email?: string | null;
   roleTitle?: string | null;
+  linkedinUrl?: string | null;
 }): Promise<AddQueueContactResult> {
   const item = await getQueueItem(input.itemId);
   if (!item) throw new Error("Queue item not found.");
@@ -296,14 +305,57 @@ export async function addContactToQueueItem(input: {
   const organization = await getOrganization(opportunity.organizationId);
   if (!organization) throw new Error("Organization not found.");
 
-  const parsed = parseManualContactInput(input.fullName, input.email ?? null);
+  let nameInput = input.fullName;
+  let linkedinUrl: string | null = null;
+  const rawLinkedin = input.linkedinUrl?.trim() ?? "";
+  if (rawLinkedin) {
+    linkedinUrl = normalizeLinkedinProfileUrl(rawLinkedin);
+    if (!linkedinUrl) throw new Error("Paste a LinkedIn profile link (linkedin.com/in/...).");
+  } else {
+    const pasted = normalizeLinkedinProfileUrl(nameInput);
+    if (pasted) {
+      linkedinUrl = pasted;
+      nameInput = "";
+    }
+  }
+
+  let hunter = { attempted: false, found: false, error: null as string | null };
+  let emailInput = input.email ?? null;
+  let knownVerification: Contact["emailVerificationStatus"] | null = null;
+
+  if (linkedinUrl && !normalizeEmail(emailInput)) {
+    const names = looksLikePersonName(nameInput) ? splitPersonName(nameInput) : null;
+    hunter.attempted = true;
+    const found = await findEmailByLinkedin({
+      linkedinUrl,
+      firstName: names?.firstName ?? null,
+      lastName: names?.lastName ?? null,
+      domain: extractDomain(organization.websiteUrl ?? organization.domain),
+    });
+    if (found.status === "found" && found.email) {
+      emailInput = found.email;
+      knownVerification = contactStatusFromFinderVerification(found.verification);
+      hunter.found = true;
+    } else {
+      hunter.error = found.error;
+    }
+    if (!looksLikePersonName(nameInput)) {
+      const fromHunter = [found.person?.firstName, found.person?.lastName].filter(Boolean).join(" ");
+      nameInput = looksLikePersonName(fromHunter) ? fromHunter : (guessNameFromLinkedinUrl(linkedinUrl) ?? "");
+    }
+    if (!looksLikePersonName(nameInput) && !emailInput) {
+      throw new Error("Add the person's name too. Hunter does not have this LinkedIn profile indexed.");
+    }
+  }
+
+  const parsed = parseManualContactInput(nameInput, emailInput);
   if (!parsed.displayName && !parsed.email) {
     throw new Error("Use a first and last name, or a general inbox like info@ or events@.");
   }
   const fullName = parsed.displayName ?? "";
   let email = parsed.email ?? "";
-  let hunter = { attempted: false, found: false, error: null as string | null };
-  if (!email && looksLikePersonName(fullName) && !parsed.isGenericMailbox) {
+
+  if (!hunter.attempted && !email && looksLikePersonName(fullName) && !parsed.isGenericMailbox) {
     hunter.attempted = true;
     const found = await hunterFindEmail(fullName, organization.websiteUrl ?? organization.domain, organization.name);
     hunter.error = found.error;
@@ -315,30 +367,42 @@ export async function addContactToQueueItem(input: {
   }
 
   if (!email || !isPlausibleEmail(email)) {
-    const contact = await createContact({
-      organizationId: organization.id,
-      fullName,
-      roleTitle: input.roleTitle?.trim() || null,
-      source: "manual",
-      emailVerificationStatus: "unverified",
-    });
+    const existingByName = linkedinUrl ? await findExistingContact(organization.id, null, fullName) : null;
+    const contact = existingByName
+      ? await updateContact(existingByName.id, {
+          linkedinUrl,
+          roleTitle: input.roleTitle?.trim() || existingByName.roleTitle,
+        })
+      : await createContact({
+          organizationId: organization.id,
+          fullName,
+          roleTitle: input.roleTitle?.trim() || null,
+          linkedinUrl,
+          source: "manual",
+          emailVerificationStatus: "unverified",
+        });
     return {
       contact,
       hunter,
       selected: false,
       detail: await assembleQueueItemDetailFromQueueItem(item),
-      message:
-        hunter.error ??
-        `Saved ${fullName} as a contact card — add their email on the card (or re-add with an email) to draft outreach.`,
+      message: linkedinUrl
+        ? `Saved ${fullName} with their LinkedIn profile. No email found, so use the LinkedIn route on their card.`
+        : (hunter.error ??
+          `Saved ${fullName} as a contact card — add their email on the card (or re-add with an email) to draft outreach.`),
     };
   }
 
-  const verified = await verifyEmailAddress(email);
+  const verified =
+    knownVerification && hunter.found
+      ? { status: knownVerification, error: null, hunterStatus: knownVerification === "risky" ? "accept_all" : "valid" }
+      : await verifyEmailAddress(email);
   if (verified.status === "invalid") {
     const contact = await createContact({
       organizationId: organization.id,
       fullName,
       roleTitle: input.roleTitle?.trim() || null,
+      linkedinUrl,
       email,
       source: "manual",
       emailVerificationStatus: "invalid",
@@ -358,6 +422,7 @@ export async function addContactToQueueItem(input: {
     email,
     roleTitle: input.roleTitle?.trim() || (parsed.isGenericMailbox ? "General inbox" : null),
     emailVerificationStatus: verified.status === "unverified" ? "valid_format" : verified.status,
+    linkedinUrl,
   });
 
   // Queue for send even when Hunter returns accept_all / risky — Joel decides in the queue.

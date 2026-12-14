@@ -15,6 +15,10 @@ export {
 /** Product-fixed Hunter cost rules, shown as readouts in Settings. */
 export const HUNTER_COST_RULES: { action: string; cost: string }[] = [
   { action: "Email Finder", cost: "1 credit only when an email is found — misses are free" },
+  {
+    action: "Email Finder by LinkedIn profile",
+    cost: "1 credit only when an email is found — misses are free. Falls back to name + org website. Run by hand from a contact card",
+  },
   { action: "Email Verifier", cost: "0.5 credit per completed check — unknown / failed are free" },
   { action: "Domain Search", cost: "1 credit per 1–10 emails returned" },
   {

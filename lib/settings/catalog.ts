@@ -103,6 +103,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
           "Credits: plan, used, remaining, renew/reset date",
           "Cost model readout + period usage",
           "Find / verify policy (caps)",
+          "LinkedIn profile lookup cost (manual, from a contact card)",
           "Refresh credits; optional test find",
         ],
       },

@@ -19,6 +19,7 @@ export default function EditContactForm({
   const [fullName, setFullName] = useState(contact.fullName ?? "");
   const [email, setEmail] = useState(normalizeEmail(contact.email) ?? contact.email ?? "");
   const [roleTitle, setRoleTitle] = useState(contact.roleTitle ?? "");
+  const [linkedinUrl, setLinkedinUrl] = useState(contact.linkedinUrl ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,6 +36,7 @@ export default function EditContactForm({
           fullName: fullName.trim(),
           email: email.trim() || null,
           roleTitle: roleTitle.trim() || null,
+          linkedinUrl: linkedinUrl.trim() || null,
           queueItemId,
         }),
       });
@@ -51,8 +53,8 @@ export default function EditContactForm({
 
   return (
     <form onSubmit={submit} className="rounded-lg border border-white/15 bg-black p-3">
-      <p className="text-xs text-gray-500">Fix name, email, or role. Trailing punctuation on emails is stripped on save.</p>
-      <div className="mt-2 grid gap-2 sm:grid-cols-3">
+      <p className="text-xs text-gray-500">Fix name, email, role, or LinkedIn profile link. Trailing punctuation on emails is stripped on save.</p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <input
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
@@ -73,6 +75,13 @@ export default function EditContactForm({
           value={roleTitle}
           onChange={(e) => setRoleTitle(e.target.value)}
           placeholder="Role (optional)"
+          className="rounded-lg border border-white/15 bg-black px-2 py-1.5 text-sm text-white placeholder:text-gray-600 focus:border-[var(--csc-accent)] focus:outline-none"
+        />
+        <input
+          value={linkedinUrl}
+          onChange={(e) => setLinkedinUrl(e.target.value)}
+          placeholder="LinkedIn profile link"
+          inputMode="url"
           className="rounded-lg border border-white/15 bg-black px-2 py-1.5 text-sm text-white placeholder:text-gray-600 focus:border-[var(--csc-accent)] focus:outline-none"
         />
       </div>

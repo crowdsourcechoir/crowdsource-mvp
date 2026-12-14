@@ -15,12 +15,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
       fullName?: unknown;
       email?: unknown;
       roleTitle?: unknown;
+      linkedinUrl?: unknown;
       queueItemId?: unknown;
     };
     const fullName = typeof body.fullName === "string" ? body.fullName : "";
     const email = typeof body.email === "string" ? body.email : body.email === null ? null : undefined;
     const roleTitle =
       typeof body.roleTitle === "string" ? body.roleTitle : body.roleTitle === null ? null : undefined;
+    const linkedinUrl =
+      typeof body.linkedinUrl === "string" ? body.linkedinUrl : body.linkedinUrl === null ? null : undefined;
     const queueItemId = typeof body.queueItemId === "string" ? body.queueItemId : null;
 
     if (!fullName.trim() && !(typeof email === "string" && email.trim())) {
@@ -36,11 +39,12 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
       fullName,
       email,
       roleTitle,
+      linkedinUrl,
     });
     return NextResponse.json(result);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Update failed";
-    const status = /not found/i.test(message) ? 404 : /first and last name|inbox email|required/i.test(message) ? 400 : 500;
+    const status = /not found/i.test(message) ? 404 : /first and last name|inbox email|required|linkedin/i.test(message) ? 400 : 500;
     return NextResponse.json({ error: message }, { status });
   }
 }

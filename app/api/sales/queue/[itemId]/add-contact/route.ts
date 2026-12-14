@@ -6,7 +6,7 @@ import { publicErrorMessage } from "@/lib/sales/http-error";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-/** Add a named person or a general inbox (info@ / events@) to the org on this queue item. */
+/** Add a named person, a LinkedIn profile, or a general inbox (info@ / events@) to the org on this queue item. */
 export async function POST(request: Request, { params }: { params: Promise<{ itemId: string }> }) {
   try {
     requireSupabaseAdmin();
@@ -22,6 +22,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ ite
       fullName: typeof body?.fullName === "string" ? body.fullName : "",
       email: typeof body?.email === "string" ? body.email : null,
       roleTitle: typeof body?.roleTitle === "string" ? body.roleTitle : null,
+      linkedinUrl: typeof body?.linkedinUrl === "string" ? body.linkedinUrl : null,
     });
     return NextResponse.json(result);
   } catch (err) {
