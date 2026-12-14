@@ -28,6 +28,7 @@ import { EUDEMONIA_COMPARABLE_SEEDS } from "@/lib/sales/seed/eudemonia-comparabl
 import { seedEudemoniaComparables } from "@/lib/sales/seed/seed-eudemonia-comparables";
 import { seedElxAnnualCongress } from "@/lib/sales/seed/seed-elx-annual-congress";
 import { seedFanaticsFest } from "@/lib/sales/seed/seed-fanatics-fest";
+import { seedMicrosoftIgnite } from "@/lib/sales/seed/seed-microsoft-ignite";
 import { seedVividPresents } from "@/lib/sales/seed/seed-vivid-presents";
 import { seedArtsWaWfea } from "@/lib/sales/seed/artswa-wfea";
 import { seedEeFundraisingPartnership } from "@/lib/sales/seed/seed-ee-fundraising-partnership";
@@ -172,6 +173,14 @@ export async function POST(request: Request) {
       const result = await seedElxAnnualCongress({ force: Boolean(body.force) });
       return NextResponse.json({
         preset: "elx-annual-congress",
+        ...result,
+      });
+    }
+
+    if (body?.preset === "microsoft-ignite") {
+      const result = await seedMicrosoftIgnite({ force: Boolean(body.force) });
+      return NextResponse.json({
+        preset: "microsoft-ignite",
         ...result,
       });
     }

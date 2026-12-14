@@ -118,6 +118,10 @@
       "schedule": "27 4 * * *"
     },
     {
+      "path": "/api/sales/cron/seed-microsoft-ignite",
+      "schedule": "28 4 * * *"
+    },
+    {
       "path": "/api/sales/cron/seed-artswa-wfea",
       "schedule": "30 4 * * *"
     },
