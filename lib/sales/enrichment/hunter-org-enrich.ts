@@ -5,6 +5,7 @@ import {
   markContactEnriched,
   updateContact,
 } from "@/lib/sales/db/contacts";
+import { isSpeakerOnlyTitle } from "@/lib/sales/contacts/speaker";
 import { updateOrganization } from "@/lib/sales/db/organizations";
 import { emailDomainsForOrganization } from "@/lib/sales/enrichment/email-domain";
 import {
@@ -147,7 +148,7 @@ export function buyerFitHunterRank(
   const base = hunterPersonRank(person);
   const pos = (person.position ?? "").toLowerCase();
   const dept = (person.department ?? "").toLowerCase();
-  if (isNonBuyerBackOfficeRole(person.position, person.department)) {
+  if (isNonBuyerBackOfficeRole(person.position, person.department) || isSpeakerOnlyTitle(person.position)) {
     return base - 120;
   }
 
@@ -565,7 +566,8 @@ export async function enrichOrganizationWithHunter(
             isPlausibleEmail(p.email) &&
             !isGenericMailboxEmail(p.email) &&
             Boolean(personFullName(p)) &&
-            !isNonBuyerBackOfficeRole(p.position, p.department)
+            !isNonBuyerBackOfficeRole(p.position, p.department) &&
+            !isSpeakerOnlyTitle(p.position)
         );
 
       let candidates = eligible(search.people);

@@ -1,5 +1,6 @@
 /** Normalization + duplicate-detection helpers shared by import scripts, the normalization stage, and API routes. */
 
+import { isSpeakerFlagged } from "@/lib/sales/contacts/speaker";
 import type { Contact } from "./types";
 
 export function normalizeOrgName(name: string): string {
@@ -112,6 +113,7 @@ export function hasVerifiedEmail(contact: Contact | null | undefined): boolean {
  */
 export function isSelectableContact(contact: Contact | null | undefined): boolean {
   if (!contact?.email || !isPlausibleEmail(contact.email)) return false;
+  if (isSpeakerFlagged(contact.importMetadata)) return false;
   if (contact.duplicateOfContactId) return false;
   if (contact.emailVerificationStatus === "invalid") return false;
   return looksLikePersonName(contact.fullName) || isGenericMailboxEmail(contact.email);
