@@ -200,6 +200,7 @@ export default function ApprovalQueueClient() {
   const [fillQueueOpen, setFillQueueOpen] = useState(false);
   const [jumpToQueueItemId, setJumpToQueueItemId] = useState<string | null>(null);
   const [findContactsOpen, setFindContactsOpen] = useState(false);
+  const [findContactsNotice, setFindContactsNotice] = useState<{ itemId: string; message: string } | null>(null);
   const [editingContactId, setEditingContactId] = useState<string | null>(null);
   const [deletingOrg, setDeletingOrg] = useState(false);
   const [nudging, setNudging] = useState(false);
@@ -1744,11 +1745,15 @@ export default function ApprovalQueueClient() {
                 <FindMoreContactsForm
                   itemId={current.queueItem.id}
                   orgName={current.organization.name}
-                  domainHint={current.organization.domain ?? current.organization.websiteUrl}
+                  domainHint={current.organization.domain}
+                  websiteUrl={current.organization.websiteUrl}
                   open={findContactsOpen}
                   onOpenChange={setFindContactsOpen}
+                  onNotice={(message) => setFindContactsNotice({ itemId: current.queueItem.id, message })}
                   onFound={(detail, message, meta) => {
                     const targetId = meta?.targetQueueItemId;
+                    const noticeId = targetId && targetId !== current.queueItem.id ? targetId : current.queueItem.id;
+                    setFindContactsNotice({ itemId: noticeId, message });
                     if (detail && targetId && targetId !== current.queueItem.id) {
                       replaceDetail(targetId, detail);
                       if (scope !== "all") setScope("all");
@@ -1766,9 +1771,13 @@ export default function ApprovalQueueClient() {
                         setEditedBody(stripEmailSignature(coalesceDraftBody(d.editedBody, d.aiBody)));
                       }
                     }
-                    showCopyStatus(message);
                   }}
                 />
+                {findContactsNotice && findContactsNotice.itemId === current.queueItem.id ? (
+                  <p className="basis-full rounded-lg border border-[var(--csc-accent)]/40 bg-[var(--csc-accent)]/10 px-3 py-2 text-sm text-white">
+                    {findContactsNotice.message}
+                  </p>
+                ) : null}
               </div>
             ) : null}
           </div>

@@ -3,7 +3,8 @@ import { assembleQueueItemDetailFromQueueItem } from "@/lib/sales/db/assemble";
 import { getOrganization, updateOrganization } from "@/lib/sales/db/organizations";
 import { getOpportunity, updateOpportunityStatus } from "@/lib/sales/db/opportunities";
 import { createOrUpdateQueueItem, getQueueItem } from "@/lib/sales/db/queue";
-import { extractDomain, isPlausibleEmail, looksLikePersonName, normalizeEmail } from "@/lib/sales/dedupe";
+import { isPlausibleEmail, looksLikePersonName, normalizeEmail } from "@/lib/sales/dedupe";
+import { describeEmailDomainChoice, emailDomainsForOrganization } from "@/lib/sales/enrichment/email-domain";
 import { getHunterAccountCredits } from "@/lib/sales/enrichment/hunter-account";
 import { describeFindQuery, hunterPersonMatchesQuery, parseFindQuery } from "@/lib/sales/enrichment/find-query";
 import { searchHunterDomain, type HunterDomainSearchPerson } from "@/lib/sales/enrichment/hunter-domain-search";
@@ -137,7 +138,12 @@ export async function findMoreContactsForQueueItem(input: FindMoreContactsInput)
     };
   }
 
-  const domain = extractDomain(organization.websiteUrl ?? organization.domain);
+  const plan = emailDomainsForOrganization({
+    websiteUrl: organization.websiteUrl,
+    domain: organization.domain,
+    organizationName: organization.name,
+  });
+  const domain = plan.domains[0] ?? null;
   const emptyCredits = { beforeUsed: null, afterUsed: null, delta: null, available: null };
   if (!domain) {
     return {
@@ -192,16 +198,50 @@ export async function findMoreContactsForQueueItem(input: FindMoreContactsInput)
       ? Math.min(MAX_RESULTS_PER_AUTOMATED_SEARCH, Math.max(1, slotsLeft))
       : MAX_RESULTS_PER_MANUAL_SEARCH;
   const before = await getHunterAccountCredits();
-  let search = await searchHunterDomain({
-    domain,
-    limit: searchLimit,
-    type: "personal",
-    requiredFields: ["full_name"],
-    jobTitles: parsed.jobTitles,
-    departments: parsed.departments,
-    seniority: parsed.seniority,
-    decisionMaker: parsed.decisionMaker,
-  });
+  // Manual search may try the company domain, then the parent host. Automated
+  // enrichment uses only the company mailbox so it does not spend the org cap
+  // on the event page.
+  const domainsToTry = mode === "automated" ? plan.domains.slice(0, 1) : plan.domains.slice(0, 2);
+  const domainsAttempted: string[] = [];
+  let domainUsed = domain;
+  let search: Awaited<ReturnType<typeof searchHunterDomain>> | null = null;
+
+  const runSearch = (candidate: string, filtered: boolean) =>
+    searchHunterDomain({
+      domain: candidate,
+      limit: searchLimit,
+      type: "personal",
+      requiredFields: ["full_name"],
+      ...(filtered
+        ? {
+            jobTitles: parsed.jobTitles,
+            departments: parsed.departments,
+            seniority: parsed.seniority,
+            decisionMaker: parsed.decisionMaker,
+          }
+        : {}),
+    });
+
+  for (const candidate of domainsToTry) {
+    domainUsed = candidate;
+    domainsAttempted.push(candidate);
+    search = await runSearch(candidate, true);
+    if (!search.ok || search.people.length > 0) break;
+
+    const spentSoFar = creditDelta(before.creditsUsed, (await getHunterAccountCredits()).creditsUsed) ?? 0;
+    const canAffordBroad = mode === "manual" || creditBudget - spentSoFar >= 1;
+    const wantsBroad = parsed.jobTitles.length > 0 || parsed.departments.length > 0;
+    // Broad fallback only on the company domain. A second domain is the parent host, tried once.
+    if (candidate !== domainsToTry[0] || !wantsBroad || !canAffordBroad) continue;
+    const broad = await runSearch(candidate, false);
+    if (broad.ok) {
+      search = broad;
+      if (broad.people.length > 0) break;
+    } else {
+      search = broad;
+      break;
+    }
+  }
 
   const after = await getHunterAccountCredits();
   const credits = {
@@ -211,7 +251,7 @@ export async function findMoreContactsForQueueItem(input: FindMoreContactsInput)
     available: after.creditsAvailable,
   };
 
-  if (!search.ok) {
+  if (!search || !search.ok) {
     if ((credits.delta ?? 0) > 0) {
       await updateOrganization(organization.id, {
         importMetadata: withHunterCreditsSpent(organization.importMetadata, credits.delta ?? 0),
@@ -225,10 +265,10 @@ export async function findMoreContactsForQueueItem(input: FindMoreContactsInput)
       hunterReturned: 0,
       matched: 0,
       query,
-      domain,
+      domain: domainUsed,
       credits,
-      hunter: { attempted: true, error: search.error },
-      message: search.error ?? "Hunter lookup failed.",
+      hunter: { attempted: true, error: search?.error ?? "Hunter lookup failed." },
+      message: `${search?.error ?? "Hunter lookup failed."} Searched ${describeEmailDomainChoice(plan, domainsAttempted.length > 0 ? domainsAttempted.join(" and ") : domainUsed)}.`,
     };
   }
 
@@ -248,52 +288,8 @@ export async function findMoreContactsForQueueItem(input: FindMoreContactsInput)
     );
   };
 
-  let people = search.people;
-  let matchedPeople = people.filter(matchesQuery);
-
-  // Broad fallback when the filtered search returned nobody. Automated mode still
-  // respects remaining per-org credit budget; manual may spend another credit.
-  const spentSoFar = credits.delta ?? 0;
-  const canAffordBroad = mode === "manual" || creditBudget - spentSoFar >= 1;
-  if (people.length === 0 && (parsed.jobTitles.length > 0 || parsed.departments.length > 0) && canAffordBroad) {
-    const broad = await searchHunterDomain({
-      domain,
-      limit: searchLimit,
-      type: "personal",
-      requiredFields: ["full_name"],
-    });
-    const afterBroad = await getHunterAccountCredits();
-    credits.afterUsed = afterBroad.creditsUsed;
-    credits.delta = creditDelta(credits.beforeUsed, afterBroad.creditsUsed);
-    credits.available = afterBroad.creditsAvailable;
-    if (broad.ok) {
-      people = broad.people;
-      matchedPeople = people.filter(matchesQuery);
-    } else if (!search.error) {
-      search = broad;
-    }
-  }
-
-  if (!search.ok && people.length === 0) {
-    if ((credits.delta ?? 0) > 0) {
-      await updateOrganization(organization.id, {
-        importMetadata: withHunterCreditsSpent(organization.importMetadata, credits.delta ?? 0),
-      });
-    }
-    return {
-      detail: await assembleQueueItemDetailFromQueueItem(item),
-      added: [],
-      skippedExisting: 0,
-      skippedInvalid: 0,
-      hunterReturned: 0,
-      matched: 0,
-      query,
-      domain,
-      credits,
-      hunter: { attempted: true, error: search.error },
-      message: search.error ?? "Hunter lookup failed.",
-    };
-  }
+  const people = search.people;
+  const matchedPeople = people.filter(matchesQuery);
 
   const existingEmails = new Set(
     existing.map((c) => c.normalizedEmail ?? normalizeEmail(c.email)).filter((e): e is string => Boolean(e))
@@ -415,23 +411,27 @@ export async function findMoreContactsForQueueItem(input: FindMoreContactsInput)
   const who = describeFindQuery(parsed);
   const creditBit = creditPhrase(credits.delta);
   const reopenBit = reopened ? " Reopened in To send." : "";
+  const where = describeEmailDomainChoice(
+    plan,
+    domainsAttempted.length > 0 ? domainsAttempted.join(" and ") : domainUsed
+  );
 
   let message: string;
   if (added.length === 0 && matchedPeople.length === 0) {
     message =
       people.length === 0
-        ? `Hunter found nobody at ${domain} for “${who}”.${creditBit}`
-        : `Hunter returned ${people.length} people at ${domain}, but none matched “${who}”.${creditBit}`;
+        ? `Hunter found nobody at ${where} for “${who}”.${creditBit}`
+        : `Hunter returned ${people.length} people at ${where}, but none matched “${who}”.${creditBit}`;
   } else if (added.length === 0) {
     const bounceNote = skippedInvalid > 0 ? ` Skipped ${skippedInvalid} that would bounce.` : "";
     message =
       skippedExisting > 0
-        ? `Hunter already has ${skippedExisting} matching contact${skippedExisting === 1 ? "" : "s"} on this org — nothing new to add.${bounceNote}${creditBit}`
-        : `Hunter found matches for “${who}” but none could be added.${bounceNote}${creditBit}`;
+        ? `Hunter already has ${skippedExisting} matching contact${skippedExisting === 1 ? "" : "s"} on this org (searched ${where}) — nothing new to add.${bounceNote}${creditBit}`
+        : `Hunter found matches at ${where} for “${who}” but none could be added.${bounceNote}${creditBit}`;
   } else {
     const names = added.map((c) => c.fullName).filter(Boolean).join(", ");
     const bounceNote = skippedInvalid > 0 ? ` Skipped ${skippedInvalid} that would bounce.` : "";
-    message = `Added ${added.length} contact${added.length === 1 ? "" : "s"} from Hunter: ${names}.${bounceNote}${creditBit}${reopenBit}`;
+    message = `Added ${added.length} contact${added.length === 1 ? "" : "s"} from Hunter at ${where}: ${names}.${bounceNote}${creditBit}${reopenBit}`;
   }
 
   return {
@@ -442,7 +442,7 @@ export async function findMoreContactsForQueueItem(input: FindMoreContactsInput)
     hunterReturned: people.length,
     matched: matchedPeople.length,
     query,
-    domain,
+    domain: domainUsed,
     credits,
     hunter: { attempted: true, error: search.error },
     message,

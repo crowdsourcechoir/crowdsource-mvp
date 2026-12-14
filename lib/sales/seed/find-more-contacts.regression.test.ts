@@ -54,6 +54,14 @@ async function main() {
     "queue Find more API must call find-more in manual mode"
   );
   assert.match(findMore, /pickTopHunterPeople/, "find-more must rank by seniority before adding");
+  assert.match(findMore, /emailDomainsForOrganization/, "find-more must resolve the company email domain");
+  const form = readFileSync(join(process.cwd(), "components/sales/FindMoreContactsForm.tsx"), "utf8");
+  assert.equal(
+    /added\?\.length[\s\S]{0,120}onOpenChange\(false\)/.test(form),
+    false,
+    "Find more must stay open after a search so the result is visible"
+  );
+  assert.match(form, /setInfo\(message\)/, "Find more must show the search result in the dialog");
   console.log("find-more-contacts decided-item regression tests passed");
 }
 

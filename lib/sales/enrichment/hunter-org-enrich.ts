@@ -6,8 +6,8 @@ import {
   updateContact,
 } from "@/lib/sales/db/contacts";
 import { updateOrganization } from "@/lib/sales/db/organizations";
+import { emailDomainsForOrganization } from "@/lib/sales/enrichment/email-domain";
 import {
-  extractDomain,
   genericMailboxLabel,
   isGenericMailboxEmail,
   isPlausibleEmail,
@@ -271,7 +271,12 @@ export async function enrichOrganizationWithHunter(
   if (organization.isExistingClient) return empty("existing_client");
   if (isDoNotProspect(organization.importMetadata)) return empty("do_not_prospect");
 
-  const domain = extractDomain(organization.websiteUrl ?? organization.domain);
+  const domain =
+    emailDomainsForOrganization({
+      websiteUrl: organization.websiteUrl,
+      domain: organization.domain,
+      organizationName: organization.name,
+    }).domains[0] ?? null;
   if (!domain) return empty("no_domain", null);
 
   let budgetLeft = hunterCreditBudgetRemaining(organization);

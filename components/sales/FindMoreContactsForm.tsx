@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { QueueItemDetail } from "@/lib/sales/types";
+import { emailDomainsForOrganization } from "@/lib/sales/enrichment/email-domain";
 import { apiErrorFromBody, publicErrorMessage, readApiJson } from "@/lib/sales/http-error";
 
 const SUGGESTIONS = ["events team", "director of development", "marketing", "programming", "executive"];
@@ -16,19 +17,29 @@ export default function FindMoreContactsForm({
   itemId,
   orgName,
   domainHint,
+  websiteUrl,
   open,
   onOpenChange,
   onFound,
+  onNotice,
 }: {
   itemId: string;
   orgName: string;
   domainHint?: string | null;
+  websiteUrl?: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onFound: (detail: QueueItemDetail | null, message: string, meta?: FindMoreFoundMeta) => void;
+  onNotice?: (message: string) => void;
 }) {
   const titleId = useId();
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const mailboxPlan = emailDomainsForOrganization({
+    websiteUrl: websiteUrl ?? domainHint,
+    domain: domainHint,
+    organizationName: orgName,
+  });
+  const mailbox = mailboxPlan.domains[0] ?? null;
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +59,7 @@ export default function FindMoreContactsForm({
     setBusy(true);
     setError(null);
     setInfo(null);
+    onNotice?.(`Searching Hunter for “${query.trim()}”…`);
     try {
       const res = await fetch(`/api/sales/queue/${itemId}/find-contacts`, {
         method: "POST",
@@ -70,15 +82,12 @@ export default function FindMoreContactsForm({
         targetOrganizationName: body.targetOrganizationName,
         switchedOrganization: body.switchedOrganization,
       });
-      if ((body.added?.length ?? 0) > 0) {
-        onOpenChange(false);
-        setQuery("");
-        setInfo(null);
-      } else {
-        setInfo(message);
-      }
+      onNotice?.(message);
+      setInfo(message);
     } catch (err) {
-      setError(publicErrorMessage(err, "Could not find contacts"));
+      const message = publicErrorMessage(err, "Could not find contacts");
+      setError(message);
+      onNotice?.(message);
     } finally {
       setBusy(false);
     }
@@ -114,8 +123,11 @@ export default function FindMoreContactsForm({
             </h2>
             <p className="mt-2 text-sm text-gray-400">
               Search {orgName}
-              {domainHint ? ` (${domainHint})` : ""} by role, or paste names and emails from a reply — Hunter
-              fills titles when it can.
+              {mailbox ? ` at ${mailbox}` : ""} by role, or paste names and emails from a reply — Hunter fills
+              titles when it can.
+              {mailboxPlan.skippedEventHost
+                ? ` The event page ${mailboxPlan.eventUrl || mailboxPlan.skippedEventHost} is not an email domain, so Hunter will not search it.`
+                : ""}
             </p>
             <label className="mt-4 block text-xs font-medium uppercase tracking-wide text-gray-500" htmlFor={`${titleId}-q`}>
               Who should we look for?
@@ -150,8 +162,16 @@ export default function FindMoreContactsForm({
               Role search: ~1 Hunter credit per 10 people. Manual search is uncapped — dig as deep as you
               want on this org. Paste Name: email to add those people and look up titles.
             </p>
-            {error && <p className="mt-2 text-xs text-red-400">{error}</p>}
-            {!error && info && <p className="mt-2 text-xs text-[var(--csc-accent)]">{info}</p>}
+            {error && (
+              <p className="mt-3 rounded-lg border border-red-400/40 bg-red-400/10 px-3 py-2 text-sm text-red-300">
+                {error}
+              </p>
+            )}
+            {!error && info && (
+              <p className="mt-3 rounded-lg border border-[var(--csc-accent)]/40 bg-[var(--csc-accent)]/10 px-3 py-2 text-sm text-white">
+                {info}
+              </p>
+            )}
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
@@ -159,7 +179,7 @@ export default function FindMoreContactsForm({
                 onClick={() => onOpenChange(false)}
                 className="rounded-lg border border-white/15 px-3 py-1.5 text-sm text-gray-300 transition-colors hover:border-[var(--csc-accent)] hover:text-white disabled:opacity-50"
               >
-                Cancel
+                {info || error ? "Close" : "Cancel"}
               </button>
               <button
                 type="submit"

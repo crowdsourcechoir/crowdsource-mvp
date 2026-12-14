@@ -13,6 +13,7 @@ import { requireSupabaseAdmin } from "@/lib/sales/db/client";
 import { contactGreetingName, extractDomain, isGenericMailboxEmail, isPlausibleEmail, isSendableContact, looksLikeGenericRoleName, looksLikePersonName, genericMailboxLabel, normalizeEmail } from "@/lib/sales/dedupe";
 import { latestSentInitialCopy, personalizeSentCopy } from "@/lib/sales/outreach/reuse-sent-copy";
 import { enrichContactEmail } from "@/lib/sales/enrichment";
+import { emailDomainsForOrganization } from "@/lib/sales/enrichment/email-domain";
 import { verifyEmailAddress } from "@/lib/sales/enrichment/verify-email";
 import {
   SALES_INITIATIVES,
@@ -77,10 +78,16 @@ export function parseManualContactInput(
 
 export async function hunterFindEmail(
   fullName: string,
-  domainOrUrl: string | null | undefined
+  domainOrUrl: string | null | undefined,
+  organizationName?: string | null
 ): Promise<{ email: string | null; creditsUsed: boolean; error: string | null }> {
   const names = splitPersonName(fullName);
-  const domain = extractDomain(domainOrUrl ?? null);
+  const domain =
+    emailDomainsForOrganization({
+      websiteUrl: domainOrUrl,
+      domain: domainOrUrl,
+      organizationName,
+    }).domains[0] ?? extractDomain(domainOrUrl ?? null);
   if (!names) return { email: null, creditsUsed: false, error: "Use a first and last name." };
   if (!domain) {
     return { email: null, creditsUsed: false, error: "Need a website/domain for Hunter, or type the email." };
@@ -178,7 +185,7 @@ export async function addOrganizationQuick(input: AddOrgQuickInput): Promise<Add
 
   if (contactName && !email && looksLikePersonName(contactName) && !parsed.isGenericMailbox) {
     hunter.attempted = true;
-    const found = await hunterFindEmail(contactName, websiteUrl);
+    const found = await hunterFindEmail(contactName, websiteUrl, name);
     hunter.error = found.error;
     if (found.email) {
       email = found.email;
@@ -298,7 +305,7 @@ export async function addContactToQueueItem(input: {
   let hunter = { attempted: false, found: false, error: null as string | null };
   if (!email && looksLikePersonName(fullName) && !parsed.isGenericMailbox) {
     hunter.attempted = true;
-    const found = await hunterFindEmail(fullName, organization.websiteUrl ?? organization.domain);
+    const found = await hunterFindEmail(fullName, organization.websiteUrl ?? organization.domain, organization.name);
     hunter.error = found.error;
     if (found.email) {
       email = found.email;
