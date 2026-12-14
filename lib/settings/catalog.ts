@@ -13,9 +13,15 @@ export type SettingsCardStatus =
   | "legacy_deeplink"
   | "policy";
 
+export const SETTINGS_ICON_NAMES = ["profile", "access", "hunter", "gmail", "digest", "autosend", "sales-offers", "marketing", "gardens", "blooms", "live", "composer", "roots", "resonance", "analytics", "garden-lab", "field-test", "fan-chant", "pitches", "design-system", "email-design", "admin-chrome", "danger"] as const;
+
+export type SettingsIconName = (typeof SETTINGS_ICON_NAMES)[number];
+
 export type SettingsCard = {
   /** Stable id — also used as `/admin/settings/<id>` when implemented */
   id: string;
+  /** Lime mark on the hub card. Pick one that tells this workspace apart at a glance. */
+  icon: SettingsIconName;
   domain: string;
   title: string;
   description: string;
@@ -46,6 +52,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     cards: [
       {
         id: "profile",
+        icon: "profile",
         domain: "Identity",
         title: "Profile",
         description: "Name, email, outreach identity",
@@ -60,6 +67,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       },
       {
         id: "access",
+        icon: "access",
         domain: "Security",
         title: "People & access",
         description: "Invites, grants, password reset",
@@ -83,6 +91,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     cards: [
       {
         id: "hunter",
+        icon: "hunter",
         domain: "Sales",
         title: "Hunter enrichment",
         description: "Key, credits, find/verify",
@@ -99,6 +108,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       },
       {
         id: "gmail",
+        icon: "gmail",
         domain: "Sales",
         title: "Google connections",
         description: "Gmail, Calendar, Slides",
@@ -117,6 +127,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       },
       {
         id: "digest",
+        icon: "digest",
         domain: "Sales",
         title: "Daily digest",
         description: "Net-new morning leads (no recycled backlog)",
@@ -135,6 +146,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       },
       {
         id: "autosend",
+        icon: "autosend",
         domain: "Sales",
         title: "$15k+ Gmail drafts (30-day)",
         description: "30-day rolling $15k+ lineup pre-loaded into Gmail Drafts. No school auctions, no auto-send.",
@@ -152,6 +164,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       },
       {
         id: "sales-offers",
+        icon: "sales-offers",
         domain: "Sales",
         title: "Offers & engines",
         description: "Premium, Partnership, Owned + package $",
@@ -169,6 +182,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       },
       {
         id: "marketing",
+        icon: "marketing",
         domain: "Marketing",
         title: "Marketing",
         description: "Resend, sender, ingest secret",
@@ -192,6 +206,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     cards: [
       {
         id: "gardens",
+        icon: "gardens",
         domain: "Gardens",
         title: "World & brand defaults",
         description: "Status, zones, presentation",
@@ -206,6 +221,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       },
       {
         id: "blooms",
+        icon: "blooms",
         domain: "Blooms",
         title: "Journey & consent",
         description: "Consent, name step, channels",
@@ -221,6 +237,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       },
       {
         id: "live",
+        icon: "live",
         domain: "Live",
         title: "Runtime defaults",
         description: "Modes, signals, facilitation",
@@ -234,6 +251,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       },
       {
         id: "composer",
+        icon: "composer",
         domain: "Composer",
         title: "Formation preferences",
         description: "Briefs, pads, entry points",
@@ -256,6 +274,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     cards: [
       {
         id: "roots",
+        icon: "roots",
         domain: "Roots",
         title: "Participation loop",
         description: "Invitation → response loop",
@@ -270,6 +289,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       },
       {
         id: "resonance",
+        icon: "resonance",
         domain: "Roots",
         title: "Resonance signal",
         description: "Real-time listening prototype",
@@ -287,6 +307,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     cards: [
       {
         id: "analytics",
+        icon: "analytics",
         domain: "Audience",
         title: "Analytics",
         description: "Visitors, places, time on page",
@@ -303,6 +324,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       },
       {
         id: "garden-lab",
+        icon: "garden-lab",
         domain: "Song Garden",
         title: "Garden lab",
         description: "Harbor field, grammar, a four-pad room, voice, pictures, and words",
@@ -322,6 +344,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       },
       {
         id: "field-test",
+        icon: "field-test",
         domain: "Song Garden",
         title: "Field test",
         description: "Harbor Test, already planted",
@@ -337,6 +360,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       },
       {
         id: "fan-chant",
+        icon: "fan-chant",
         domain: "Song Garden",
         title: "Fan Chant",
         description: "The Fan Chant presentation, the demo password, how long a fan records, and the line sent with a forwarded chant",
@@ -355,6 +379,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       },
       {
         id: "pitches",
+        icon: "pitches",
         domain: "Content",
         title: "Pitches",
         description: "Decks, proposals, show slides, and notes for each client",
@@ -410,6 +435,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       },
       {
         id: "design-system",
+        icon: "design-system",
         domain: "Appearance",
         title: "Design system",
         description: "Accent, rows, buttons, links",
@@ -424,6 +450,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       },
       {
         id: "email-design",
+        icon: "email-design",
         domain: "Marketing",
         title: "Email design",
         description: "App and Song Garden styling for mail",
@@ -441,6 +468,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       },
       {
         id: "admin-chrome",
+        icon: "admin-chrome",
         domain: "Appearance",
         title: "Admin chrome",
         description: "Sidebar and shell prefs",
@@ -456,6 +484,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       },
       {
         id: "danger",
+        icon: "danger",
         domain: "Safety",
         title: "Danger zone",
         description: "Confirm-gated destructive actions",

@@ -2,23 +2,23 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import SettingsIcon from "@/components/settings/SettingsIcon";
 import { SETTINGS_GROUPS, type SettingsCard } from "@/lib/settings/catalog";
 
 function SettingsCardView({ card }: { card: SettingsCard }) {
   const eyebrow =
-    card.status === "coming_next"
-      ? "Coming next"
-      : card.status === "policy"
-        ? "Policy"
-        : "Open";
+    card.status === "coming_next" ? "Coming next" : card.status === "policy" ? "Policy" : null;
 
   return (
     <Link
       href={card.href}
       className="rounded-xl border border-[var(--csc-row-divider)] px-4 py-5 transition-[border-color] hover:border-[var(--csc-accent)]"
     >
-      <p className="csc-eyebrow">{eyebrow}</p>
-      <h2 className="mt-2 text-base font-semibold text-white">{card.title}</h2>
+      <div className="flex items-center justify-between gap-3">
+        <SettingsIcon name={card.icon} />
+        {eyebrow ? <p className="csc-eyebrow">{eyebrow}</p> : null}
+      </div>
+      <h2 className="mt-3 text-base font-semibold text-white">{card.title}</h2>
       <p className="mt-1 text-sm text-gray-400">{card.description}</p>
     </Link>
   );
