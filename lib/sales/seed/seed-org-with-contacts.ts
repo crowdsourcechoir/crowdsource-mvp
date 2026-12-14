@@ -15,6 +15,7 @@ import { isGenericMailboxEmail } from "@/lib/sales/dedupe";
 import { verifyEmailAddress } from "@/lib/sales/enrichment/verify-email";
 import { runPipelineForOrganization } from "@/lib/sales/pipeline/run-pipeline";
 import { enqueueOrgManually, type ManualEnqueueResult } from "@/lib/sales/seed/enqueue-manual";
+import { normalizeLinkedinProfileUrl } from "@/lib/sales/linkedin/url";
 import { isSalesInitiativeKey, withSalesInitiative } from "@/lib/sales/initiatives";
 import type { Contact, Organization } from "@/lib/sales/types";
 
@@ -25,6 +26,8 @@ export type SeedContactInput = {
   roleCategory?: string | null;
   /** Short “what they do” blurb for queue copy tweaking. */
   roleDescription?: string | null;
+  /** Public LinkedIn profile link (Hunter returns these on Domain Search). */
+  linkedinUrl?: string | null;
   /**
    * When set (e.g. after a prior Hunter Verifier pass), skip a second verification.
    * Only `invalid` blocks enqueue; accept_all / risky are allowed for Joel to decide.
@@ -151,6 +154,7 @@ export async function seedOrgWithContacts(input: SeedOrgWithContactsInput): Prom
         roleTitle: c.roleTitle.trim(),
         roleCategory: c.roleCategory ?? existing.roleCategory,
         email,
+        linkedinUrl: normalizeLinkedinProfileUrl(c.linkedinUrl) ?? existing.linkedinUrl,
         emailVerificationStatus: status,
         importMetadata: { ...(existing.importMetadata ?? {}), ...meta },
       });
@@ -162,6 +166,7 @@ export async function seedOrgWithContacts(input: SeedOrgWithContactsInput): Prom
         roleTitle: c.roleTitle.trim(),
         roleCategory: c.roleCategory ?? null,
         email,
+        linkedinUrl: normalizeLinkedinProfileUrl(c.linkedinUrl),
         source: "manual",
         emailVerificationStatus: status,
         importMetadata: meta,

@@ -30,6 +30,7 @@ import { seedElxAnnualCongress } from "@/lib/sales/seed/seed-elx-annual-congress
 import { seedFanaticsFest } from "@/lib/sales/seed/seed-fanatics-fest";
 import { seedMicrosoftIgnite } from "@/lib/sales/seed/seed-microsoft-ignite";
 import { seedVividPresents } from "@/lib/sales/seed/seed-vivid-presents";
+import { seedAgencyPriority2027 } from "@/lib/sales/seed/seed-agency-priority-2027";
 import { seedArtsWaWfea } from "@/lib/sales/seed/artswa-wfea";
 import { seedEeFundraisingPartnership } from "@/lib/sales/seed/seed-ee-fundraising-partnership";
 import { seedFigmaConfig2027 } from "@/lib/sales/seed/figma-config-2027";
@@ -189,6 +190,14 @@ export async function POST(request: Request) {
       const result = await seedFanaticsFest({ force: Boolean(body.force) });
       return NextResponse.json({
         preset: "fanatics-fest",
+        ...result,
+      });
+    }
+
+    if (body?.preset === "agency-priority-2027") {
+      const result = await seedAgencyPriority2027({ force: Boolean(body.force) });
+      return NextResponse.json({
+        preset: "agency-priority-2027",
         ...result,
       });
     }

@@ -138,6 +138,14 @@
       "schedule": "45 4 * * *"
     },
     {
+      "path": "/api/sales/cron/seed-agency-priority-2027",
+      "schedule": "12 23 * * *"
+    },
+    {
+      "path": "/api/sales/cron/seed-agency-priority-2027",
+      "schedule": "20 8 * * *"
+    },
+    {
       "path": "/api/sales/cron/seed-vivid-presents",
       "schedule": "50 4 * * *"
     },
