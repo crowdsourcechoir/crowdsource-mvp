@@ -1049,73 +1049,6 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
               {beat === "recording" ? <span className="text-4xl tracking-[0.2em]">REC {secondsLeft}</span> : secondsLeft}
             </p>
           ) : null}
-          {!joined ? (
-            <form
-              className="absolute inset-0 z-30 flex items-center justify-center px-5"
-              onPointerDown={(event) => event.stopPropagation()}
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!fanName.trim() || !usableEmail(email) || !permit) return;
-                setAgreed(true);
-                setJoined(true);
-                try {
-                  window.sessionStorage.setItem(playerKey(teamId), JSON.stringify({ name: fanName.trim(), email: email.trim() }));
-                } catch {
-                  /* the visit can continue without remembering */
-                }
-              }}
-            >
-              <div
-                className={`w-full max-w-sm rounded-2xl border p-4 text-left shadow-[0_12px_40px_rgba(40,0,70,0.45)] ${
-                  garden.primaryColor ? "border-white/20" : "border-[#e4c8ff]/70"
-                }`}
-                style={{ background: garden.primaryColor ? "rgba(0,0,0,0.78)" : "rgba(91, 33, 182, 0.92)" }}
-              >
-                <p className="text-sm font-semibold leading-snug text-white">
-                  What chant does the crowd need to sing against the xxx? Submit your chant ideas for a chance to lead the stadium in singing it.
-                </p>
-                <input
-                  value={fanName}
-                  onChange={(event) => setFanName(event.target.value)}
-                  placeholder="Your name"
-                  autoComplete="name"
-                  maxLength={40}
-                  className={`mt-3 w-full rounded-full border px-4 py-2 text-sm text-white placeholder:text-white/70 ${
-                    garden.primaryColor ? "border-white/35 bg-black/50" : "border-[#e4c8ff]/45 bg-[#2e1065]/70"
-                  }`}
-                />
-                <input
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="Email"
-                  autoComplete="email"
-                  inputMode="email"
-                  maxLength={120}
-                  className={`mt-2 w-full rounded-full border px-4 py-2 text-sm text-white placeholder:text-white/70 ${
-                    garden.primaryColor ? "border-white/35 bg-black/50" : "border-[#e4c8ff]/45 bg-[#2e1065]/70"
-                  }`}
-                />
-                <label className="mt-3 flex items-start gap-2.5 border-t border-white/10 pt-3 text-left">
-                  <input
-                    type="checkbox"
-                    checked={permit}
-                    onChange={(event) => setPermit(event.target.checked)}
-                    className="mt-0.5 h-4 w-4 shrink-0"
-                    style={{ accentColor: garden.primaryColor || "#c45bff" }}
-                  />
-                  <span className="font-mono text-[11px] leading-snug text-white/70">{DEFAULT_CONTRIBUTION_CONSENT_TEXT}</span>
-                </label>
-                <button
-                  type="submit"
-                  disabled={!fanName.trim() || !usableEmail(email) || !permit}
-                  className="mt-3 w-full rounded-2xl px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
-                  style={{ background: garden.primaryColor || "#c45bff" }}
-                >
-                  Play
-                </button>
-              </div>
-            </form>
-          ) : null}
           {bloop > 0 && phase === "idle" ? (
             <span key={bloop} className="pointer-events-none absolute left-1/2 top-1/2" style={{ animation: "fan-heart-bloop 700ms ease-out forwards" }}>
               <HeartIcon filled />
@@ -1140,6 +1073,74 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
             : frame.top + Math.max(8, (frame.height * (132 / 1280) - 48) / 2),
         }}
       />
+
+      {!joined ? (
+        <form
+          className="absolute left-1/2 top-1/2 z-30 w-[min(78%,17.5rem)] -translate-x-1/2 -translate-y-1/2"
+          onPointerDown={(event) => event.stopPropagation()}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!fanName.trim() || !usableEmail(email) || !permit) return;
+            setAgreed(true);
+            setJoined(true);
+            try {
+              window.sessionStorage.setItem(playerKey(teamId), JSON.stringify({ name: fanName.trim(), email: email.trim() }));
+            } catch {
+              /* the visit can continue without remembering */
+            }
+          }}
+        >
+          <div
+            className={`w-full rounded-2xl border p-4 text-left shadow-[0_12px_40px_rgba(40,0,70,0.45)] ${
+              garden.primaryColor ? "border-white/20" : "border-[#e4c8ff]/70"
+            }`}
+            style={{ background: garden.primaryColor ? "rgba(0,0,0,0.78)" : "rgba(91, 33, 182, 0.92)" }}
+          >
+            <p className="text-sm font-semibold leading-snug text-white">
+              What chant does the crowd need to sing against the xxx? Submit your chant ideas for a chance to lead the stadium in singing it.
+            </p>
+            <input
+              value={fanName}
+              onChange={(event) => setFanName(event.target.value)}
+              placeholder="Your name"
+              autoComplete="name"
+              maxLength={40}
+              className={`mt-3 w-full rounded-full border px-4 py-2 text-sm text-white placeholder:text-white/70 ${
+                garden.primaryColor ? "border-white/35 bg-black/50" : "border-[#e4c8ff]/45 bg-[#2e1065]/70"
+              }`}
+            />
+            <input
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="Email"
+              autoComplete="email"
+              inputMode="email"
+              maxLength={120}
+              className={`mt-2 w-full rounded-full border px-4 py-2 text-sm text-white placeholder:text-white/70 ${
+                garden.primaryColor ? "border-white/35 bg-black/50" : "border-[#e4c8ff]/45 bg-[#2e1065]/70"
+              }`}
+            />
+            <label className="mt-3 flex items-start gap-2.5 border-t border-white/10 pt-3 text-left">
+              <input
+                type="checkbox"
+                checked={permit}
+                onChange={(event) => setPermit(event.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0"
+                style={{ accentColor: garden.primaryColor || "#c45bff" }}
+              />
+              <span className="font-mono text-[11px] leading-snug text-white/70">{DEFAULT_CONTRIBUTION_CONSENT_TEXT}</span>
+            </label>
+            <button
+              type="submit"
+              disabled={!fanName.trim() || !usableEmail(email) || !permit}
+              className="mt-3 w-full rounded-2xl px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+              style={{ background: garden.primaryColor || "#c45bff" }}
+            >
+              Play
+            </button>
+          </div>
+        </form>
+      ) : null}
 
       {joined && phase !== "take" ? (
         <div className="absolute right-3 z-30 flex flex-col items-center gap-4" style={{ bottom: railBottom }}>
