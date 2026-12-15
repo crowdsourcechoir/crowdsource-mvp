@@ -2732,30 +2732,32 @@ export default function PitchEditor({
                 videoLabel: video.label,
               }));
             }}
-            onUseUrl={(url) => {
-              const target = mediaTarget;
-              if (target.kind !== "new-video" && target.kind !== "video") return;
-              rememberHistory();
-              if (target.kind === "new-video") {
-                commitStandaloneVideo(target.slideId, target.index, url, "Video", Boolean(target.replace));
-                return;
-              }
-              const next = directVideoUrl(url);
-              if (!next) {
-                showToast("Use an https link, or a YouTube or Vimeo URL.");
-                return;
-              }
-              patchSlide(target.slideId, (current) => {
-                const existing = current.blocks[target.blockIndex];
-                if (existing?.type !== "video") return current;
-                return updateBlock(current, target.blockIndex, {
-                  type: "video",
-                  src: next,
-                  alt: existing.alt || "Video",
-                  ...(existing.width ? { width: existing.width } : {}),
-                });
-              });
-            }}
+            onUseUrl={
+              mediaTarget.kind === "video" || mediaTarget.kind === "new-video"
+                ? (url) => {
+                    rememberHistory();
+                    if (mediaTarget.kind === "new-video") {
+                      commitStandaloneVideo(mediaTarget.slideId, mediaTarget.index, url, "Video", Boolean(mediaTarget.replace));
+                      return;
+                    }
+                    const next = directVideoUrl(url);
+                    if (!next) {
+                      showToast("Use an https link, or a YouTube or Vimeo URL.");
+                      return;
+                    }
+                    patchSlide(mediaTarget.slideId, (current) => {
+                      const existing = current.blocks[mediaTarget.blockIndex];
+                      if (existing?.type !== "video") return current;
+                      return updateBlock(current, mediaTarget.blockIndex, {
+                        type: "video",
+                        src: next,
+                        alt: existing.alt || "Video",
+                        ...(existing.width ? { width: existing.width } : {}),
+                      });
+                    });
+                  }
+                : undefined
+            }
             onRemoveVideo={
               mediaTarget.kind === "slide"
                 ? () => {
