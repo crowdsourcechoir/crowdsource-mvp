@@ -171,6 +171,12 @@ assert.equal(
   humanTechPitch?.slides[0]?.blocks[0] && "text" in humanTechPitch.slides[0].blocks[0]
     ? humanTechPitch.slides[0].blocks[0].text
     : "",
+  "Human+Tech Week 2027 × Crowdsource Choir"
+);
+assert.equal(
+  humanTechPitch?.slides[0]?.blocks[1] && "text" in humanTechPitch.slides[0].blocks[1]
+    ? humanTechPitch.slides[0].blocks[1].text
+    : "",
   "Make human flourishing undeniable."
 );
 const priorNafsa: WebPitchesState = {

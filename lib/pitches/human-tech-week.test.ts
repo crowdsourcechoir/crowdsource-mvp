@@ -13,15 +13,30 @@ const older = [
   "/pitch/library/gather-stage-screens.jpg",
 ];
 
-assert.equal(humanTechWeekSlides.length, 8);
+assert.equal(humanTechWeekSlides.length, 4);
 assert.deepEqual(
   humanTechWeekSlides.map((slide) => slide.id),
-  ["promise", "potential", "participation", "experience", "process", "possibilities", "value", "invitation"]
+  ["opportunity", "experience", "value", "investment"]
 );
 assert.equal(humanTechWeekSlides[0]?.image, "/pitch/library/human-tech-grand-opening.jpg");
+assert.equal(humanTechWeekSlides[0]?.photoOverlay, undefined);
+for (const slide of humanTechWeekSlides.slice(1)) {
+  assert.equal(slide.photoOverlay, "salmon", slide.id);
+  assert.equal(slide.reveal, undefined, slide.id);
+}
 for (const slide of humanTechWeekSlides) {
   assert.equal(older.includes(slide.image), false, slide.id);
 }
+const steps = humanTechWeekSlides[1]?.blocks.filter((block) => block.type === "heading2") ?? [];
+assert.deepEqual(
+  steps.map((block) => ("image" in block ? block.image : "")),
+  [
+    "/pitch/library/song-garden-phone-selfie.jpg",
+    "/pitch/library/composing-the-anthem.jpg",
+    "/pitch/library/anthem-undeniable-moment.jpg",
+    "/pitch/library/let-it-live-on.jpg",
+  ]
+);
 const text = humanTechWeekSlides
   .flatMap((slide) => slide.blocks)
   .map((block) => ("text" in block ? block.text : ""))
@@ -31,5 +46,7 @@ assert.match(text, /Monday, May 10/);
 assert.match(text, /945 Market Street/);
 assert.match(text, /IMAGINE/);
 assert.match(text, /Build a World Where Humanity Flourishes/);
+assert.match(text, /\$15,000–\$30,000/);
+assert.match(text, /sing@crowdsourcechoir\.com/);
 
 console.log("human tech week pitch ok");

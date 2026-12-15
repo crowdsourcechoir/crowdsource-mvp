@@ -1,92 +1,55 @@
 import type { PitchSlide } from "@/app/sobeca-song-garden/content";
 import { libraryPhoto } from "@/lib/pitches/photo-library";
 
-/** Anthem pitch for the Human+Tech Week 2027 grand opening. */
+/** Anthem investment pitch for the Human+Tech Week 2027 grand opening. */
 export const HUMAN_TECH_WEEK_NAME = "Human+Tech Week Pitch";
 
 export const HUMAN_TECH_WEEK_PROMPT =
-  "Human+Tech Week 2027 Anthem pitch for the grand opening. Make human flourishing undeniable: a participatory world premiere of an original Anthem at IMAGINE on Monday, May 10, at 945 Market Street. Walk from the promise through creative potential, participation, the Anthem, the process, the grand opening, and the value, then invite them to book.";
+  "Human+Tech Week 2027 Anthem pitch for the grand opening. Make human flourishing undeniable: the opportunity, the original Anthem at IMAGINE on Monday, May 10, at 945 Market Street, the value of participation, and the creative investment, then invite them to book.";
 
 const photo = {
-  promise: libraryPhoto("human-tech-grand-opening"),
-  potential: libraryPhoto("stage-djembe-choir"),
-  participation: libraryPhoto("conference-arms-open"),
+  opportunity: libraryPhoto("human-tech-grand-opening"),
   experience: libraryPhoto("stage-wide-company"),
-  process: libraryPhoto("lead-we-gather"),
-  possibilities: libraryPhoto("faces-mural-djembe"),
   value: libraryPhoto("faces-mural-leaders"),
-  invitation: libraryPhoto("conference-singers"),
+  investment: libraryPhoto("conference-singers"),
+  source: libraryPhoto("song-garden-phone-selfie"),
+  create: libraryPhoto("composing-the-anthem"),
+  activate: libraryPhoto("anthem-undeniable-moment"),
+  extend: libraryPhoto("let-it-live-on"),
 } as const;
 
 const wash = 0.5;
 
-/** The Human+Tech Week pitch, told from promise to invitation, for the May 10 grand opening. */
+/** The Human+Tech Week pitch, told like NAFSA LA: opportunity, experience, value, and investment. */
 export const humanTechWeekSlides: PitchSlide[] = [
   {
-    id: "promise",
-    image: photo.promise.src,
-    imageAlt: photo.promise.alt,
-    wash: 0.38,
+    id: "opportunity",
+    image: photo.opportunity.src,
+    imageAlt: photo.opportunity.alt,
+    wash,
     blocks: [
+      { type: "line", text: "Human+Tech Week 2027 × Crowdsource Choir", bold: true },
       { type: "heading", text: "Make human flourishing undeniable." },
       {
         type: "paragraph",
-        text: "Crowdsource Choir is a participatory entertainment company.",
-        bold: true,
-      },
-      {
-        type: "paragraph",
-        text: "We turn audiences into choirs, crowds into the show, and a gathering’s conviction into an unforgettable collective experience.",
-      },
-      {
-        type: "paragraph",
         text: "What if Human+Tech Week didn’t just open the week—but gave the room an Anthem to sing?",
+        rule: true,
+      },
+      {
+        type: "paragraph",
+        text: "Crowdsource Choir is a participatory entertainment company that transforms audiences into choirs and crowds into the show.",
+        rule: true,
+      },
+      {
+        type: "paragraph",
+        text: "Our signature **Anthem Experience** turns the people opening the week, their shared conviction, and the theme Build a World Where Humanity Flourishes into an original musical experience everyone helps create and perform.",
+        rule: true,
+      },
+      {
+        type: "line",
+        text: "They don’t just hear what Build a World Where Humanity Flourishes means. They sing it.",
         bold: true,
       },
-      { type: "kicker", text: "Human+Tech Week 2027 × Crowdsource Choir" },
-    ],
-  },
-  {
-    id: "potential",
-    image: photo.potential.src,
-    imageAlt: photo.potential.alt,
-    wash,
-    reveal: "steps",
-    blocks: [
-      { type: "heading", text: "The room is full of untapped creative potential." },
-      {
-        type: "paragraph",
-        text: "Human+Tech Week brings together the people deciding what gets built, funded, and adopted—founders, operators, investors, and the institutions shaping work, health, and cities.",
-      },
-      { type: "paragraph", text: "Every person brings a distinct voice, story, and stake in what comes next." },
-      {
-        type: "paragraph",
-        text: "Together, they form a gathering that could only happen with these people, in this city, at this moment.",
-      },
-      { type: "line", text: "Something extraordinary happens when we welcome those voices into harmony." },
-    ],
-  },
-  {
-    id: "participation",
-    image: photo.participation.src,
-    imageAlt: photo.participation.alt,
-    wash,
-    reveal: "steps",
-    blocks: [
-      { type: "heading", text: "Participation is the difference." },
-      { type: "heading2", text: "Traditional — Observe" },
-      { type: "paragraph", text: "The experience happens in front of you." },
-      { type: "heading2", text: "Immersive — Enter" },
-      { type: "paragraph", text: "The experience happens around you." },
-      { type: "heading2", text: "Interactive — Influence" },
-      { type: "paragraph", text: "The experience responds to you." },
-      { type: "heading2", text: "Participatory — Co-create" },
-      { type: "paragraph", text: "Something original emerges because of what we create together." },
-      {
-        type: "paragraph",
-        text: "Participation dissolves the barrier between the stage and the room, inviting strangers to become collaborators.",
-      },
-      { type: "line", text: "We don’t just talk about human flourishing. We experience it together." },
     ],
   },
   {
@@ -94,75 +57,50 @@ export const humanTechWeekSlides: PitchSlide[] = [
     image: photo.experience.src,
     imageAlt: photo.experience.alt,
     wash,
-    reveal: "steps",
+    photoOverlay: "salmon",
     blocks: [
-      { type: "heading", text: "Anthem. Made for the grand opening." },
+      { type: "heading", text: "An original Anthem. Made for the grand opening." },
       {
-        type: "paragraph",
-        text: "Our signature Anthem Experience transforms the people, purpose, and theme of IMAGINE into an original song, created specifically for this gathering.",
+        type: "heading2",
+        text: "1. SOURCE — Invite the week.",
+        image: photo.source.src,
+        imageAlt: photo.source.alt,
       },
       {
         type: "paragraph",
-        text: "Then we bring it to life in a high-energy, participatory world premiere at the grand opening, where the room becomes the choir and the crowd becomes the show.",
+        text: "A Human+Tech Week–branded digital Song Garden invites attendees to contribute stories, voices, and aspirations before the grand opening.",
       },
-      { type: "paragraph", text: "No auditions. No sheet music. No musical experience required." },
-      { type: "line", text: "They don’t just hear “Build a World Where Humanity Flourishes.” They sing it." },
-    ],
-  },
-  {
-    id: "process",
-    image: photo.process.src,
-    imageAlt: photo.process.alt,
-    wash,
-    reveal: "steps",
-    blocks: [
-      { type: "heading", text: "From the people in the room to collective expression." },
-      { type: "heading2", text: "1. SOURCE — Invite the week." },
+      {
+        type: "heading2",
+        text: "2. CREATE — Compose the Anthem.",
+        image: photo.create.src,
+        imageAlt: photo.create.alt,
+      },
       {
         type: "paragraph",
-        text: "A Human+Tech Week Song Garden gathers voices, stories, and aspirations before Monday.",
+        text: "We transform those contributions into an original song inspired by the people opening the week and the theme Build a World Where Humanity Flourishes.",
       },
-      { type: "paragraph", text: "What world are we here to build?", bold: true },
-      { type: "heading2", text: "2. CREATE — Compose the Anthem." },
+      {
+        type: "heading2",
+        text: "3. ACTIVATE — Grand opening.",
+        image: photo.activate.src,
+        imageAlt: photo.activate.alt,
+      },
       {
         type: "paragraph",
-        text: "We transform their contributions into an original Anthem reflecting IMAGINE, the week’s conviction that human flourishing is the purpose of technological progress, and the future this room came to shape.",
+        text: "A high-energy, facilitated live performance premieres the Anthem at IMAGINE on Monday, May 10, at 945 Market Street, with musicians and projected lyrics.",
       },
-      { type: "heading2", text: "3. ACTIVATE — Grand opening." },
+      {
+        type: "heading2",
+        text: "4. EXTEND — Let it live on.",
+        image: photo.extend.src,
+        imageAlt: photo.extend.alt,
+      },
       {
         type: "paragraph",
-        text: "Monday, May 10, at 945 Market Street. Through live music, projected lyrics, and high-energy facilitation, the room premieres the Anthem as the week begins.",
+        text: "Optional produced music, visuals, and video carry the opening into AGENCY, HOPE, REACH, and beyond the week.",
       },
-      { type: "heading2", text: "4. EXTEND — Let it live on." },
-      {
-        type: "paragraph",
-        text: "Optional professionally produced music, visuals, and video carry the opening into AGENCY, HOPE, REACH, and the communities that leave with it.",
-      },
-      { type: "line", text: "The experience begins before the music—and can resonate through the week." },
-    ],
-  },
-  {
-    id: "possibilities",
-    image: photo.possibilities.src,
-    imageAlt: photo.possibilities.alt,
-    wash,
-    reveal: "steps",
-    blocks: [
-      { type: "heading", text: "One Anthem. The moment that opens the week." },
-      { type: "heading2", text: "Grand Opening" },
-      {
-        type: "paragraph",
-        text: "Monday, May 10. IMAGINE, hosted by Nichol Bradford. Build a World Where Humanity Flourishes becomes something the room can feel, embody, and sing before the summits begin.",
-      },
-      { type: "heading2", text: "A tone for the four days" },
-      {
-        type: "paragraph",
-        text: "The premiere sets the room. AGENCY, HOPE, and REACH carry a week that already knows what it sounds like when people make something together.",
-      },
-      {
-        type: "line",
-        text: "The experience is original to Human+Tech Week and the people who open it.",
-      },
+      { type: "line", text: "The grand opening. The people in the room. One unforgettable moment." },
     ],
   },
   {
@@ -170,50 +108,66 @@ export const humanTechWeekSlides: PitchSlide[] = [
     image: photo.value.src,
     imageAlt: photo.value.alt,
     wash,
-    reveal: "steps",
+    photoOverlay: "salmon",
     blocks: [
-      { type: "heading", text: "Participation creates value beyond the moment." },
-      { type: "heading2", text: "A room that arrives as strangers" },
+      { type: "heading", text: "Participation changes the equation." },
+      { type: "heading2", text: "Connection across the room" },
       {
         type: "paragraph",
-        text: "Invite founders, operators, and decision-makers into one shared creative act.",
+        text: "Turn strangers from different companies, disciplines, and institutions into collaborators through a shared creative experience.",
       },
-      { type: "heading2", text: "A conviction made tangible" },
+      { type: "heading2", text: "A theme made tangible" },
       {
         type: "paragraph",
-        text: "Transform human flourishing from the week’s conviction into something participants experience firsthand.",
+        text: "Bring Build a World Where Humanity Flourishes to life through something attendees feel, embody, and express together.",
       },
-      { type: "heading2", text: "A signature opening" },
-      { type: "paragraph", text: "Give May 10 an original moment that could only belong to this week." },
+      { type: "heading2", text: "An unforgettable signature moment" },
+      {
+        type: "paragraph",
+        text: "Create an original experience that could only happen with these people, in this place, at this moment.",
+      },
       { type: "heading2", text: "A story worth sharing" },
       {
         type: "paragraph",
-        text: "Give attendees a joyful memory, and original creative content that can travel with the week.",
+        text: "Generate a moment of collective joy, with opportunities to extend its impact through original creative content.",
       },
-      { type: "line", text: "People remember what they help create." },
+      { type: "line", text: "Inspiring the Human+Tech Week community" },
     ],
   },
   {
-    id: "invitation",
-    image: photo.invitation.src,
-    imageAlt: photo.invitation.alt,
+    id: "investment",
+    image: photo.investment.src,
+    imageAlt: photo.investment.alt,
     wash,
-    reveal: "steps",
+    photoOverlay: "salmon",
     blocks: [
-      { type: "heading", text: "What if the week began with the room singing the future it came to build?" },
-      { type: "paragraph", text: "Distinct voices. A shared conviction. One extraordinary opening." },
+      { type: "heading", text: "An original experience. An undeniable moment." },
+      { type: "heading2", text: "$15,000–$30,000" },
+      { type: "paragraph", text: "Typical creative investment for a Signature Anthem Experience." },
+      { type: "heading2", text: "Included" },
       {
         type: "paragraph",
-        text: "Let’s explore creating the IMAGINE Anthem—an original, participatory experience for the grand opening on Monday, May 10, at 945 Market Street in San Francisco.",
+        text: "Human+Tech Week–branded digital Song Garden and pre-event community invitation.",
+      },
+      { type: "paragraph", text: "Original Anthem composition inspired by community contributions." },
+      {
+        type: "paragraph",
+        text: "Live, facilitated world premiere at the grand opening, with musicians and lyric projection.",
       },
       {
-        type: "line",
-        text: "The future isn’t something we wait for. It’s something we create together.",
+        type: "paragraph",
+        text: "Creative planning and collaboration with Human+Tech Week’s programming and production teams.",
       },
-      { type: "kicker", text: "Human+Tech Week 2027 × Crowdsource Choir" },
-      { type: "paragraph", text: "Make the moment undeniable.", bold: true },
-      { type: "paragraph", text: "www.crowdsourcechoir.com/book" },
+      { type: "heading2", text: "Optional enhancements" },
+      { type: "paragraph", text: "Professionally produced song, custom visual media, and edited event video." },
+      {
+        type: "paragraph",
+        text: "Final investment depends on creative scope, scale, and production requirements. Travel and accommodations are additional.",
+      },
+      { type: "line", text: "Let’s make human flourishing something the room can feel—and sing." },
+      { type: "kicker", text: "Crowdsource Choir" },
       { type: "paragraph", text: "sing@crowdsourcechoir.com" },
+      { type: "paragraph", text: "crowdsourcechoir.com/book" },
     ],
   },
 ];
