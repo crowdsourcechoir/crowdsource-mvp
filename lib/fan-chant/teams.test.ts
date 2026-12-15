@@ -2,6 +2,7 @@ import { rm } from "fs/promises";
 import path from "path";
 import { hashFanChantPassword, passwordMatches } from "./access";
 import { addChant, listPublicChants, moderateChant } from "./store";
+import { gardenReport } from "./report";
 import { readTeam, resolveGarden, saveCampaign, saveTeam } from "./teams";
 
 const dir = path.join(process.cwd(), ".data", "fan-chant");
@@ -58,6 +59,12 @@ async function main() {
   const open = await resolveGarden(mariners.id, "");
   if (open?.garden.closed || open?.garden.prompt !== "Go Mariners") {
     throw new Error("the team garden should stay open when no campaign is selected");
+  }
+
+  const report = await gardenReport();
+  const row = report.find((item) => item.teamId === mariners.id);
+  if (!row || row.public !== 1 || !row.campaigns.some((item) => item.slug === "last-homestand")) {
+    throw new Error("the report should count the Mariners chant and list its campaign");
   }
 
   console.log("fan-chant team tests: ok");

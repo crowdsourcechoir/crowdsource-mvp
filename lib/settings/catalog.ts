@@ -381,6 +381,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
           "Production status, separate from what the public sees",
           "A team garden with its own password, colors, and prompt",
           "A campaign line, window, and QR code",
+          "A report of chants, hearts, and forwards for each team",
         ],
       },
       {

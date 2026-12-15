@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import FanChantReport from "@/components/settings/FanChantReport";
 import FanChantReview from "@/components/settings/FanChantReview";
 import FanChantTeams from "@/components/settings/FanChantTeams";
 import { SettingsButton, SettingsPanel } from "@/components/settings/ui";
@@ -70,6 +71,7 @@ export default function FanChantSettings() {
 
   return (
     <div className="space-y-5">
+    <FanChantReport />
     <FanChantReview />
     <FanChantTeams />
     <SettingsPanel

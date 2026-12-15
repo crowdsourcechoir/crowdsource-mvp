@@ -1,4 +1,4 @@
-import { readFile, rm, writeFile, mkdir } from "fs/promises";
+import { readdir, readFile, rm, writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { addChant, heartChant, listPublicChants, listReview, moderateChant, readVideo, setCreativeStatus } from "./store";
 
@@ -119,6 +119,11 @@ async function main() {
   if (!featured) throw new Error("the second chant should approve");
   const front = await moderateChant(other.id, "feature");
   if (!front?.featured) throw new Error("a garden chant can be featured");
+  await Promise.all([heartChant(other.id, "phone-bbbbbbb1"), heartChant(other.id, "phone-bbbbbbb2")]);
+  const both = (await listPublicChants("phone-bbbbbbb1")).find((item) => item.id === other.id);
+  if (!both?.mine || both.hearts !== 2) throw new Error("two phones should both keep a heart");
+  const marks = await readdir(path.join(dir, "hearts", other.id));
+  if (marks.length !== 2) throw new Error("each heart should be its own file");
   const ordered = await listPublicChants("fanphone02");
   if (ordered[0]?.id !== other.id || !ordered[0].leading) throw new Error("a featured chant should lead the garden");
 
@@ -142,8 +147,11 @@ async function main() {
     throw new Error("restore should put the chant back in review, not on the garden");
   }
 
-  const feed = JSON.parse(await readFile(path.join(dir, "public.json"), "utf8")) as Array<{ email?: string }>;
-  if (feed.some((item) => item.email)) throw new Error("the public file should not store an email");
+  const feedNames = (await readdir(path.join(dir, "feed", "fan-chant"))).filter((name) => name.endsWith(".json"));
+  const feed = await Promise.all(
+    feedNames.map(async (name) => JSON.parse(await readFile(path.join(dir, "feed", "fan-chant", name), "utf8")) as { email?: string })
+  );
+  if (!feed.length || feed.some((item) => item.email)) throw new Error("a public feed file should not store an email");
 
   const prepared = await import("./store");
   const firstHold = await prepared.prepareSubmission({

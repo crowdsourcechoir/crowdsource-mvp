@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, writeFile } from "fs/promises";
+import { mkdir, readFile, readdir, rm, writeFile } from "fs/promises";
 import path from "path";
 import { supabaseAdmin } from "@/lib/supabase-server";
 import {
@@ -20,7 +20,6 @@ import {
   safeEmail,
   safeFanName,
   safeLabel,
-  toggleHeart,
   teamSlug,
   videoExtension,
   visibilityFrom,
@@ -190,6 +189,37 @@ async function writeJson(objectPath: string, value: unknown, bucket = BUCKET): P
   await writeFile(file, body);
 }
 
+async function deleteJson(objectPath: string, bucket = BUCKET): Promise<void> {
+  if (supabaseAdmin) {
+    await supabaseAdmin.storage.from(bucket).remove([objectPath]);
+    return;
+  }
+  await rm(localPath(objectPath), { force: true });
+}
+
+async function listJsonIds(dir: string, bucket = BUCKET): Promise<string[]> {
+  if (supabaseAdmin) {
+    const ids: string[] = [];
+    let offset = 0;
+    for (;;) {
+      const { data, error } = await supabaseAdmin.storage.from(bucket).list(dir, { limit: 100, offset });
+      if (error || !data?.length) break;
+      for (const file of data) {
+        if (file.name.endsWith(".json")) ids.push(file.name.replace(/\.json$/, ""));
+      }
+      if (data.length < 100) break;
+      offset += data.length;
+    }
+    return ids;
+  }
+  try {
+    const names = await readdir(localPath(dir));
+    return names.filter((name) => name.endsWith(".json")).map((name) => name.replace(/\.json$/, ""));
+  } catch {
+    return [];
+  }
+}
+
 function metaFrom(raw: unknown): RawState {
   const source = (raw ?? {}) as { passwordHash?: unknown; chants?: unknown; timing?: unknown; shareText?: unknown };
   const passwordHash = typeof source.passwordHash === "string" && source.passwordHash.includes(":") ? source.passwordHash : null;
@@ -259,29 +289,83 @@ function toFeed(chant: FanChant): FanChant {
   };
 }
 
-function feedPath(teamId: string): string {
+function legacyFeedPath(teamId: string): string {
   return teamId === FAN_CHANT_TEAM_ID ? FEED_PATH : `fan-chant/feeds/${teamId}.json`;
 }
 
+function feedFile(teamId: string, chantId: string): string {
+  return `fan-chant/feed/${teamId}/${chantId}.json`;
+}
+
+function feedImportedPath(teamId: string): string {
+  return `fan-chant/feed/${teamId}.imported`;
+}
+
 async function readFeed(teamId = FAN_CHANT_TEAM_ID): Promise<FanChant[]> {
-  const raw = await readJson(feedPath(teamId));
-  if (!Array.isArray(raw)) return [];
-  return raw
+  const dir = `fan-chant/feed/${teamId}`;
+  let ids = await listJsonIds(dir);
+  if (!ids.length && !(await readJson(feedImportedPath(teamId)))) {
+    const raw = await readJson(legacyFeedPath(teamId));
+    const legacy = Array.isArray(raw)
+      ? raw
+          .map((item) => normalizeChant(item, true))
+          .filter((item): item is FanChant => Boolean(item && item.teamId === teamId && isGardenChant(item)))
+      : [];
+    await Promise.all(legacy.map((chant) => writeJson(feedFile(teamId, chant.id), toFeed(chant))));
+    await writeJson(feedImportedPath(teamId), { at: new Date().toISOString() });
+    if (legacy.length) await writeJson(legacyFeedPath(teamId), []);
+    return legacy.map(toFeed);
+  }
+  const rows = await Promise.all(ids.map((id) => readJson(feedFile(teamId, id))));
+  return rows
     .map((item) => normalizeChant(item, true))
     .filter((item): item is FanChant => Boolean(item && item.teamId === teamId && isGardenChant(item)));
 }
 
 async function writeFeed(chants: FanChant[], teamId = FAN_CHANT_TEAM_ID): Promise<void> {
-  await writeJson(
-    feedPath(teamId),
-    chants.filter((item) => isGardenChant(item) && item.teamId === teamId).map(toFeed)
-  );
+  const shown = chants.filter((item) => isGardenChant(item) && item.teamId === teamId).map(toFeed);
+  await Promise.all(shown.map((chant) => writeJson(feedFile(teamId, chant.id), chant)));
+  await writeJson(feedImportedPath(teamId), { at: new Date().toISOString() });
 }
 
 async function upsertFeed(chant: FanChant): Promise<void> {
-  const feed = (await readFeed(chant.teamId)).filter((item) => item.id !== chant.id);
-  if (isGardenChant(chant)) feed.push(toFeed(chant));
-  await writeFeed(feed, chant.teamId);
+  const file = feedFile(chant.teamId, chant.id);
+  if (isGardenChant(chant)) await writeJson(file, toFeed(chant));
+  else await deleteJson(file);
+  if (!(await readJson(feedImportedPath(chant.teamId)))) {
+    await writeJson(feedImportedPath(chant.teamId), { at: new Date().toISOString() });
+  }
+}
+
+const heartCache = new Map<string, { at: number; ids: string[] }>();
+
+function heartFile(chantId: string, deviceId: string): string {
+  return `fan-chant/hearts/${chantId}/${deviceId}.json`;
+}
+
+async function heartIds(chantId: string, fresh = false): Promise<string[]> {
+  const hit = heartCache.get(chantId);
+  if (!fresh && hit && Date.now() - hit.at < 2000) return hit.ids;
+  const bucket = await mediaBucket();
+  const dir = `fan-chant/hearts/${chantId}`;
+  let ids = await listJsonIds(dir, bucket);
+  if (!(await readJson(`${dir}.seeded`, bucket))) {
+    if (!ids.length) {
+      const chant = await readChantFile(chantId);
+      const seeded = (chant?.hearts ?? []).filter((item) => /^[a-zA-Z0-9_-]{8,80}$/.test(item));
+      if (seeded.length) {
+        await Promise.all(seeded.map((item) => writeJson(heartFile(chantId, item), {}, bucket)));
+        ids = seeded;
+      }
+    }
+    await writeJson(`${dir}.seeded`, { at: new Date().toISOString() }, bucket);
+  }
+  heartCache.set(chantId, { at: Date.now(), ids });
+  return ids;
+}
+
+async function withHearts(chant: FanChant, fresh = false): Promise<FanChant> {
+  return { ...chant, hearts: await heartIds(chant.id, fresh) };
 }
 
 async function migrateOnce(): Promise<void> {
@@ -379,17 +463,18 @@ export async function writeTiming(timing: FanChantTiming): Promise<FanChantTimin
 export async function listPublicChants(deviceId: string, teamId = FAN_CHANT_TEAM_ID): Promise<PublicChant[]> {
   await migrateOnce();
   const team = teamSlug(teamId) || FAN_CHANT_TEAM_ID;
-  return publicChants(await readFeed(team), deviceId);
+  const feed = await Promise.all((await readFeed(team)).map((chant) => withHearts(chant)));
+  return publicChants(feed, deviceId);
 }
 
 export async function listReview(teamId?: string): Promise<ReviewChant[]> {
   await migrateOnce();
   const team = teamId ? teamSlug(teamId) : "";
   const chants = await listChantFiles();
-  return chants
-    .filter((chant) => !team || chant.teamId === team)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .map(reviewOf);
+  const rows = await Promise.all(
+    chants.filter((chant) => !team || chant.teamId === team).map((chant) => withHearts(chant))
+  );
+  return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(reviewOf);
 }
 
 export async function chantGate(id: string): Promise<{ teamId: string; public: boolean } | null> {
@@ -543,16 +628,19 @@ export async function addChant(input: SubmissionInput & { bytes: Buffer }): Prom
 }
 
 export async function heartChant(id: string, deviceId: string): Promise<PublicChant | null> {
-  if (!deviceId) throw new Error("This phone needs an id before it can heart a chant.");
+  if (!/^[a-zA-Z0-9_-]{8,80}$/.test(deviceId)) throw new Error("This phone needs an id before it can heart a chant.");
   await migrateOnce();
-  return locked(async () => {
-    const chant = await readChantFile(id);
-    if (!chant || !isGardenChant(chant)) return null;
-    const next = toggleHeart(chant, deviceId);
-    await writeChantFile(next);
-    await upsertFeed(next);
-    return project(next, deviceId, await readFeed(next.teamId));
-  });
+  const chant = await readChantFile(id);
+  if (!chant || !isGardenChant(chant)) return null;
+  const bucket = await mediaBucket();
+  const existing = await heartIds(id, true);
+  if (existing.includes(deviceId)) await deleteJson(heartFile(id, deviceId), bucket);
+  else await writeJson(heartFile(id, deviceId), {}, bucket);
+  const hearts = await heartIds(id, true);
+  const next = { ...chant, hearts };
+  await writeChantFile(next);
+  await upsertFeed(next);
+  return project(next, deviceId, await readFeed(next.teamId));
 }
 
 export async function forwardChant(id: string): Promise<PublicChant | null> {

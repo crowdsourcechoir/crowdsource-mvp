@@ -58,6 +58,8 @@ const checks: Array<[string, boolean]> = [
   ["anon fan chant prepare", decide("/api/fan-chant/chants/prepare", "POST", null).kind === "public"],
   ["anon fan chant review", decide("/api/fan-chant/review", "GET", null).kind === "deny"],
   ["owner fan chant review", decide("/api/fan-chant/review", "GET", owner).kind === "allow"],
+  ["anon fan chant report", decide("/api/fan-chant/report", "GET", null).kind === "deny"],
+  ["owner fan chant report", decide("/api/fan-chant/report", "GET", owner).kind === "allow"],
   ["anon fan chant teams", decide("/api/fan-chant/teams", "GET", null).kind === "deny"],
   ["owner fan chant teams", decide("/api/fan-chant/teams", "POST", owner).kind === "allow"],
   ["artist fan chant teams", decide("/api/fan-chant/teams", "GET", artist).kind === "deny"],

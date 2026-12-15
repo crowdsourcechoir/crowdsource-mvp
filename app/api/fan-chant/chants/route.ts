@@ -1,16 +1,11 @@
 import { NextResponse } from "next/server";
 import { gardenLocked, gardenOpen } from "@/lib/fan-chant/access";
+import { ensureFanDevice } from "@/lib/fan-chant/device";
 import { FAN_CHANT_TEAM_ID, MAX_FORM_VIDEO_BYTES, submissionFrom, teamSlug } from "@/lib/fan-chant/logic";
 import { addChant, listPublicChants } from "@/lib/fan-chant/store";
 import { resolveGarden, submissionAllowed } from "@/lib/fan-chant/teams";
 
 export const dynamic = "force-dynamic";
-
-function deviceIdFrom(value: unknown): string {
-  const text = typeof value === "string" ? value.trim() : "";
-  if (!/^[a-zA-Z0-9_-]{8,80}$/.test(text)) return "";
-  return text;
-}
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -18,7 +13,7 @@ export async function GET(request: Request) {
   if (!(await gardenOpen(team))) return gardenLocked();
   const resolved = await resolveGarden(team, url.searchParams.get("c") ?? "");
   if (!resolved) return NextResponse.json({ error: "That garden does not exist." }, { status: 404 });
-  const chants = await listPublicChants(deviceIdFrom(url.searchParams.get("deviceId")), team);
+  const chants = await listPublicChants(await ensureFanDevice(), team);
   return NextResponse.json(
     { chants, timing: resolved.timing, shareText: resolved.shareText, garden: resolved.garden },
     { headers: { "Cache-Control": "no-store" } }
