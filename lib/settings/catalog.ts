@@ -372,7 +372,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
           "A list of chant gardens",
           "Public link that opens that garden",
           "QR code with the white Fan Chant mark",
-          "Password, look, timing, and share line on the garden",
+          "Password, permissions welcome, look, timing, and share line on the garden",
           "Review page with For Review and Approved",
           "Name, email, and permission over the video before it plays",
         ],

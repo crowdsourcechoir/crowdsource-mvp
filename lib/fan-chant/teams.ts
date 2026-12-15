@@ -100,6 +100,7 @@ function normalizeTeam(raw: unknown, id: string): FanChantTeam | null {
     name: text(row.name, 60) || DEFAULT_TEAM_LOOK.name,
     headline: text(row.headline, 80),
     prompt: text(row.prompt, 140),
+    permissionText: text(row.permissionText, 400),
     primaryColor: hexColor(row.primaryColor),
     secondaryColor: hexColor(row.secondaryColor),
     stadiumImage: safeAsset(row.stadiumImage, DEFAULT_TEAM_LOOK.stadiumImage),
@@ -237,6 +238,7 @@ export async function saveTeam(input: Partial<FanChantTeam> & { id: string }, pa
     ...DEFAULT_TEAM_LOOK,
     name: text(input.name, 60) || id,
     shareText: DEFAULT_FAN_CHANT_SHARE,
+    permissionText: "",
     passwordHash: null,
     timing: DEFAULT_FAN_CHANT_TIMING,
   };

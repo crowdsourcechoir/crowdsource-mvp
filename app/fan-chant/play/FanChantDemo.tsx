@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_CONTRIBUTION_CONSENT_TEXT } from "@/lib/participant-journey/contribution-consent";
-import { DEFAULT_FAN_CHANT_SHARE, DEFAULT_FAN_CHANT_TIMING, FAN_CHANT_TEAM_ID, GARDEN_CONSENT, MARKETING_CONSENT, chantMime, fanChantCaptureRates, fanChantShareFrom, formatChantCount, MAX_VIDEO_BYTES, type FanChantTiming, type PublicChant, type PublicGarden } from "@/lib/fan-chant/logic";
+import { DEFAULT_FAN_CHANT_PERMISSION, DEFAULT_FAN_CHANT_SHARE, DEFAULT_FAN_CHANT_TIMING, FAN_CHANT_TEAM_ID, GARDEN_CONSENT, MARKETING_CONSENT, chantMime, fanChantCaptureRates, fanChantShareFrom, formatChantCount, MAX_VIDEO_BYTES, type FanChantTiming, type PublicChant, type PublicGarden } from "@/lib/fan-chant/logic";
 import { clearChantDraft, readChantDraft, saveChantDraft } from "./draft";
 import { sendChant } from "./send-chant";
 
@@ -198,6 +198,7 @@ const EMPTY_GARDEN: PublicGarden = {
   teamId: FAN_CHANT_TEAM_ID,
   name: "Fan Chant",
   prompt: "",
+  permissionText: DEFAULT_FAN_CHANT_PERMISSION,
   recordLabel: "Record your chant",
   confirmationTitle: "You're in!",
   confirmationBody: "Your chant is being reviewed. We'll let you know when it's live.",
@@ -1099,9 +1100,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
             {garden.primaryColor ? (
               <img src="/brand/fan-chant/retro-white.png" alt="Fan Chant" className="mx-auto mb-3 h-7 w-auto" />
             ) : null}
-            <p className="text-sm font-semibold leading-snug text-white">
-              What chant does the crowd need to sing against the xxx? Submit your chant ideas for a chance to lead the stadium in singing it.
-            </p>
+            <p className="text-sm font-semibold leading-snug text-white">{garden.permissionText}</p>
             <input
               value={fanName}
               onChange={(event) => setFanName(event.target.value)}

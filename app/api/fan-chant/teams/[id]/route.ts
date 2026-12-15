@@ -42,6 +42,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
         name: text(body.name) ?? current.name,
         headline: text(body.headline) ?? current.headline,
         prompt: text(body.prompt) ?? current.prompt,
+        permissionText: text(body.permissionText) ?? current.permissionText,
         primaryColor: text(body.primaryColor) ?? current.primaryColor,
         secondaryColor: text(body.secondaryColor) ?? current.secondaryColor,
         stadiumImage: text(body.stadiumImage) ?? current.stadiumImage,

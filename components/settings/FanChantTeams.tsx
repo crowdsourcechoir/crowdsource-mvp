@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import QRCodeDisplay from "@/components/QRCodeDisplay";
 import { SettingsButton, SettingsPanel } from "@/components/settings/ui";
-import { FAN_CHANT_TEAM_ID, type FanChantCampaign } from "@/lib/fan-chant/logic";
+import { DEFAULT_FAN_CHANT_PERMISSION, FAN_CHANT_TEAM_ID, type FanChantCampaign } from "@/lib/fan-chant/logic";
 
 const FAN_CHANT_MARK = "/brand/fan-chant/retro-white.png";
 
@@ -11,6 +11,7 @@ type TeamRow = {
   id: string;
   name: string;
   prompt: string;
+  permissionText: string;
   primaryColor: string;
   recordLabel: string;
   sponsorName: string;
@@ -82,6 +83,7 @@ export default function FanChantTeams({ teamId }: { teamId: string }) {
       body: JSON.stringify({
         name: team.name,
         prompt: team.prompt,
+        permissionText: team.permissionText || DEFAULT_FAN_CHANT_PERMISSION,
         primaryColor: team.primaryColor,
         recordLabel: team.recordLabel,
         sponsorName: team.sponsorName,
@@ -200,6 +202,17 @@ export default function FanChantTeams({ teamId }: { teamId: string }) {
 
       {team ? (
         <form onSubmit={saveLook} className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm text-white/70 sm:col-span-2">
+            Permissions
+            <span className="mt-1 block text-xs text-white/45">Shown on the video before Play.</span>
+            <textarea
+              value={team.permissionText || DEFAULT_FAN_CHANT_PERMISSION}
+              onChange={(event) => editTeam({ permissionText: event.target.value })}
+              className={fieldClass}
+              rows={4}
+              maxLength={400}
+            />
+          </label>
           <label className="text-sm text-white/70 sm:col-span-2">
             Password for a protected demo
             <input

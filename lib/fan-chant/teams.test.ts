@@ -57,8 +57,10 @@ async function main() {
   if (!(await gardenHasPassword("boston-red-sox"))) throw new Error("a saved password should protect that garden");
   if (!(await passwordMatches("fenway1", "boston-red-sox"))) throw new Error("a new Red Sox password should open that garden");
   if (await passwordMatches("redsox", "boston-red-sox")) throw new Error("the old Red Sox password should stop working");
-  await saveTeam({ id: "boston-red-sox", prompt: "Fenway" });
-  if ((await readTeam("boston-red-sox"))?.prompt !== "Fenway") throw new Error("a saved Red Sox look should stay");
+  await saveTeam({ id: "boston-red-sox", prompt: "Fenway", permissionText: "Sing against the Yankees." });
+  const savedSox = await readTeam("boston-red-sox");
+  if (savedSox?.prompt !== "Fenway") throw new Error("a saved Red Sox look should stay");
+  if (savedSox?.permissionText !== "Sing against the Yankees.") throw new Error("the permissions prompt should save on that garden");
   if (!(await passwordMatches("fenway1", "boston-red-sox"))) throw new Error("saving the look should keep the new password");
 
   const demo = await readTeam("fan-chant");

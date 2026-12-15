@@ -124,6 +124,8 @@ export type FanChantTeam = {
   name: string;
   headline: string;
   prompt: string;
+  /** Welcome on the video before Play. Blank uses the starter sentence. */
+  permissionText: string;
   primaryColor: string;
   secondaryColor: string;
   stadiumImage: string;
@@ -154,10 +156,14 @@ export type FanChantCampaign = {
   active: boolean;
 };
 
+export const DEFAULT_FAN_CHANT_PERMISSION =
+  "What chant does the crowd need to sing against the xxx? Submit your chant ideas for a chance to lead the stadium in singing it.";
+
 export const DEFAULT_TEAM_LOOK = {
   name: "Fan Chant",
   headline: "",
   prompt: "",
+  permissionText: "",
   primaryColor: "",
   secondaryColor: "",
   stadiumImage: "/fan-chant/stands.jpg",
@@ -186,6 +192,7 @@ export type PublicGarden = {
   teamId: string;
   name: string;
   prompt: string;
+  permissionText: string;
   recordLabel: string;
   confirmationTitle: string;
   confirmationBody: string;
@@ -211,6 +218,7 @@ export function publicGarden(team: FanChantTeam, campaign: FanChantCampaign | nu
     teamId: team.id,
     name: team.name,
     prompt,
+    permissionText: team.permissionText.trim() || DEFAULT_FAN_CHANT_PERMISSION,
     recordLabel: team.recordLabel || DEFAULT_TEAM_LOOK.recordLabel,
     confirmationTitle: lines[0] || "You're in!",
     confirmationBody: lines.slice(1).join(" ") || "Your chant is being reviewed. We'll let you know when it's live.",
