@@ -366,6 +366,7 @@ export default function AdminSideNav({
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 title={showLabels ? item.eyebrow : `${item.label} — ${item.eyebrow}`}
                 aria-current={active ? "page" : undefined}
                 onClick={closeMobile}
@@ -390,6 +391,7 @@ export default function AdminSideNav({
           {nav.settings ? (
             <Link
               href="/admin/settings"
+              prefetch={false}
               title={showLabels ? undefined : "Settings"}
               aria-current={settingsActive ? "page" : undefined}
               onClick={closeMobile}

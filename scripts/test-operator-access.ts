@@ -1,4 +1,5 @@
 import { decideAccess, grantAssignmentError, homePath, normalizeGrantInput } from "../lib/operators/access";
+import { readActorToken, signActor } from "../lib/operators/session";
 import { authMailFrom, authMailHint, isUnverifiedDomainError, unverifiedDomainMessage } from "../lib/operators/mail";
 import { hashPassword, verifyPassword } from "../lib/operators/password";
 import type { Actor } from "../lib/operators/types";
@@ -77,6 +78,7 @@ const checks: Array<[string, boolean]> = [
   ["owner analytics report", decide("/api/analytics/report", "GET", owner).kind === "allow"],
   ["artist shows", decide("/admin/shows", "GET", artist).kind === "redirect"],
   ["artist show api", decide("/api/shows", "GET", artist).kind === "deny"],
+  ["owner settings", decide("/admin/settings", "GET", owner).kind === "allow"],
   ["owner shows", decide("/admin/shows", "GET", owner).kind === "allow"],
   ["owner show stage", decide("/show/gather", "GET", owner).kind === "allow"],
   ["artist show stage", decide("/show/gather", "GET", artist).kind === "redirect"],
@@ -119,6 +121,25 @@ async function main() {
   else process.env.AUTH_FROM_EMAIL = previousFrom;
   if (previousOwner === undefined) delete process.env.OPERATOR_OWNER_EMAIL;
   else process.env.OPERATOR_OWNER_EMAIL = previousOwner;
+  const previousSecret = process.env.AUTH_SECRET;
+  process.env.AUTH_SECRET = previousSecret || "test-secret";
+  const legacyToken = await signActor({
+    id: "legacy-owner",
+    email: "sing@crowdsourcechoir.com",
+    name: "Owner",
+    role: "owner",
+    sessionVersion: 0,
+    sales: true,
+    stewardBlooms: [],
+    composeBlooms: [],
+    stewardGardens: [],
+    composeGardens: [],
+  });
+  const legacy = await readActorToken(legacyToken);
+  assert(legacy?.id === "legacy-owner" && legacy.role === "owner", "legacy owner token reads back");
+  assert(decide("/admin/settings", "GET", legacy).kind === "allow", "legacy owner can open settings");
+  if (previousSecret === undefined) delete process.env.AUTH_SECRET;
+  else process.env.AUTH_SECRET = previousSecret;
   const stored = await hashPassword("correct horse");
   assert(await verifyPassword("correct horse", stored), "password matches");
   assert(!(await verifyPassword("nope", stored)), "password rejects");

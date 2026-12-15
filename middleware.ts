@@ -14,6 +14,34 @@ async function actorStillValid(token: string) {
   return actor;
 }
 
+function isPrefetch(request: NextRequest): boolean {
+  // Next strips Next-Router-Prefetch before middleware. The nav also sets prefetch={false}.
+  const purpose = `${request.headers.get("purpose") || ""} ${request.headers.get("sec-purpose") || ""}`.toLowerCase();
+  return purpose.includes("prefetch") || request.headers.get("x-middleware-prefetch") === "1";
+}
+
+/** Auth redirects must not be stored. A cached 307 to `/` makes Settings loop back to the gate. */
+function redirectTo(request: NextRequest, to: string, clearCookie: boolean) {
+  const url = request.nextUrl.clone();
+  url.pathname = to.split("?")[0] || "/";
+  const query = to.includes("?") ? to.slice(to.indexOf("?") + 1) : "";
+  url.search = query ? `?${query}` : "";
+  const response = NextResponse.redirect(url);
+  response.headers.set("Cache-Control", "private, no-store");
+  response.headers.set("Vary", "Cookie");
+  response.headers.set("x-middleware-cache", "no-cache");
+  if (clearCookie) {
+    response.cookies.set(OPERATOR_COOKIE, "", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 0,
+    });
+  }
+  return response;
+}
+
 function requestHost(request: NextRequest): string {
   return request.headers.get("x-forwarded-host") || request.headers.get("host") || "";
 }
@@ -50,11 +78,16 @@ export async function middleware(request: NextRequest) {
 
   if (decision.kind === "public" || decision.kind === "allow") return NextResponse.next();
   if (decision.kind === "redirect") {
-    const url = request.nextUrl.clone();
-    url.pathname = decision.to.split("?")[0] || "/";
-    const query = decision.to.includes("?") ? decision.to.slice(decision.to.indexOf("?") + 1) : "";
-    url.search = query ? `?${query}` : "";
-    return NextResponse.redirect(url);
+    // A prefetch that is answered with a redirect gets stored as the page.
+    // The next click on Settings then opens the gate instead of Settings.
+    if (isPrefetch(request)) {
+      const skipped = new NextResponse(null, { status: 204 });
+      skipped.headers.set("Cache-Control", "private, no-store");
+      skipped.headers.set("x-middleware-cache", "no-cache");
+      return skipped;
+    }
+    const signedOut = Boolean(token) && !actor;
+    return redirectTo(request, decision.to, signedOut);
   }
   return NextResponse.json({ error: decision.status === 401 ? "Sign in required." : "You do not have access to that." }, { status: decision.status });
 }

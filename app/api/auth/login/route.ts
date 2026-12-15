@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { verifyRootPagePassword, hasRootAuthPasswordConfigured } from "@/lib/root-page-auth";
 import { navAccess, homePath } from "@/lib/operators/access";
 import { authMailReady } from "@/lib/operators/mail";
-import { OPERATOR_COOKIE, cookieMaxAge, signActor } from "@/lib/operators/session";
+import { OPERATOR_COOKIE, cookieMaxAge, ownerEmail, signActor } from "@/lib/operators/session";
 import { OperatorsUnavailableError, actorFromOperator, authenticate, ensureOwner } from "@/lib/operators/store";
 
 export async function POST(request: Request) {
@@ -47,11 +47,20 @@ export async function POST(request: Request) {
       if (!(await hasRootAuthPasswordConfigured()) || !(await verifyRootPagePassword(password))) {
         return NextResponse.json({ error: err.message }, { status: 503 });
       }
-      const { getRootAuthExpectedToken, ROOT_AUTH_COOKIE_NAME } = await import("@/lib/root-page-auth");
-      const token = await getRootAuthExpectedToken();
-      if (!token) return NextResponse.json({ error: err.message }, { status: 503 });
+      const token = await signActor({
+        id: "legacy-owner",
+        email: ownerEmail(),
+        name: "Owner",
+        role: "owner",
+        sessionVersion: 0,
+        sales: true,
+        stewardBlooms: [],
+        composeBlooms: [],
+        stewardGardens: [],
+        composeGardens: [],
+      });
       const cookieStore = await cookies();
-      cookieStore.set(ROOT_AUTH_COOKIE_NAME, token, {
+      cookieStore.set(OPERATOR_COOKIE, token, {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
         sameSite: "lax",

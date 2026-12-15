@@ -45,7 +45,14 @@ export default function HomePageGate() {
         setError(data?.error || "Login failed");
         return;
       }
-      if (typeof data?.home === "string") setHome(data.home);
+      const session = await fetch("/api/auth/session");
+      const sessionData = await session.json().catch(() => ({}));
+      if (!session.ok || !sessionData?.ok) {
+        setError("Sign-in did not stick. Try again.");
+        return;
+      }
+      if (typeof sessionData.home === "string") setHome(sessionData.home);
+      else if (typeof data?.home === "string") setHome(data.home);
       setState("authenticated");
     } catch {
       setError("Network error");
