@@ -1031,7 +1031,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
         style={{
           top: garden.logoImage.endsWith("/retro-white.png")
             ? Math.max(12, frame.top + frame.height * 0.07 + 12)
-            : Math.max(6, frame.top + 6),
+            : frame.top + Math.max(8, (frame.height * (132 / 1280) - 48) / 2),
         }}
       />
 
