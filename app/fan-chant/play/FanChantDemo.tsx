@@ -1,9 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DEFAULT_CONTRIBUTION_CONSENT_TEXT } from "@/lib/participant-journey/contribution-consent";
 import { DEFAULT_FAN_CHANT_SHARE, DEFAULT_FAN_CHANT_TIMING, FAN_CHANT_TEAM_ID, GARDEN_CONSENT, MARKETING_CONSENT, chantMime, fanChantCaptureRates, fanChantShareFrom, formatChantCount, MAX_VIDEO_BYTES, type FanChantTiming, type PublicChant, type PublicGarden } from "@/lib/fan-chant/logic";
 import { clearChantDraft, readChantDraft, saveChantDraft } from "./draft";
 import { sendChant } from "./send-chant";
+
+function playerKey(teamId: string): string {
+  return `fan-chant-player:${teamId}`;
+}
+
+function usableEmail(value: string): boolean {
+  const email = value.trim();
+  const at = email.indexOf("@");
+  return at > 0 && email.slice(at + 1).includes(".");
+}
 
 function deviceId(): string {
   const key = "fan-chant-device";
@@ -220,6 +231,8 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
   const [email, setEmail] = useState("");
   const [title, setTitle] = useState("");
   const [agreed, setAgreed] = useState(false);
+  const [permit, setPermit] = useState(false);
+  const [joined, setJoined] = useState(false);
   const [marketing, setMarketing] = useState(false);
   const [bloop, setBloop] = useState(0);
   const [soundOn, setSoundOn] = useState(false);
@@ -436,6 +449,33 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
       document.removeEventListener("visibilitychange", onHide);
     };
   }, [phase, previewFile, fanName, email, title, marketing, agreed]);
+
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem(playerKey(teamId));
+      if (!raw) return;
+      const saved = JSON.parse(raw) as { name?: string; email?: string };
+      if (!saved.name?.trim() || !usableEmail(saved.email ?? "")) return;
+      setFanName(saved.name);
+      setEmail(saved.email ?? "");
+      setAgreed(true);
+      setPermit(true);
+      setJoined(true);
+    } catch {
+      /* ask again on this visit */
+    }
+  }, [teamId]);
+
+  useEffect(() => {
+    if (phase !== "idle") return;
+    const video = activeVideo.current;
+    if (!video) return;
+    if (!joined) {
+      video.pause();
+      return;
+    }
+    void video.play().catch(() => undefined);
+  }, [joined, phase, selectedId]);
 
   useEffect(() => {
     if (phase === "take") return;
@@ -876,7 +916,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
               key={`${chant.id}:${offset}`}
               ref={offset === 0 ? activeVideo : undefined}
               src={`/api/fan-chant/video/${chant.id}`}
-              autoPlay={offset === 0}
+              autoPlay={offset === 0 && joined}
               preload={offset === 1 ? "auto" : offset === 0 ? "auto" : "metadata"}
               loop
               muted={offset !== 0 || !soundOn}
@@ -1013,6 +1053,61 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
               {beat === "recording" ? <span className="text-4xl tracking-[0.2em]">REC {secondsLeft}</span> : secondsLeft}
             </p>
           ) : null}
+          {!joined ? (
+            <form
+              className="absolute inset-0 z-30 flex items-center justify-center bg-black/45 px-5"
+              onPointerDown={(event) => event.stopPropagation()}
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!fanName.trim() || !usableEmail(email) || !permit) return;
+                setAgreed(true);
+                setJoined(true);
+                try {
+                  window.sessionStorage.setItem(playerKey(teamId), JSON.stringify({ name: fanName.trim(), email: email.trim() }));
+                } catch {
+                  /* the visit can continue without remembering */
+                }
+              }}
+            >
+              <div className="w-full max-w-xs rounded-2xl border border-white/20 bg-black/75 p-4 text-left shadow-[0_12px_40px_rgba(0,0,0,0.45)]">
+                <input
+                  value={fanName}
+                  onChange={(event) => setFanName(event.target.value)}
+                  placeholder="Your name"
+                  autoComplete="name"
+                  maxLength={40}
+                  className="w-full rounded-full border border-white/35 bg-black/50 px-4 py-2 text-sm text-white placeholder:text-white/70"
+                />
+                <input
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="Email"
+                  autoComplete="email"
+                  inputMode="email"
+                  maxLength={120}
+                  className="mt-2 w-full rounded-full border border-white/35 bg-black/50 px-4 py-2 text-sm text-white placeholder:text-white/70"
+                />
+                <label className="mt-3 flex items-start gap-2.5 border-t border-white/10 pt-3 text-left">
+                  <input
+                    type="checkbox"
+                    checked={permit}
+                    onChange={(event) => setPermit(event.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    style={{ accentColor: garden.primaryColor || "var(--csc-accent, #CFFF81)" }}
+                  />
+                  <span className="font-mono text-[11px] leading-snug text-white/70">{DEFAULT_CONTRIBUTION_CONSENT_TEXT}</span>
+                </label>
+                <button
+                  type="submit"
+                  disabled={!fanName.trim() || !usableEmail(email) || !permit}
+                  className="mt-3 w-full rounded-2xl px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                  style={{ background: garden.primaryColor || "#ffffff", color: garden.primaryColor ? "#ffffff" : "#000000" }}
+                >
+                  Play
+                </button>
+              </div>
+            </form>
+          ) : null}
           {bloop > 0 && phase === "idle" ? (
             <span key={bloop} className="pointer-events-none absolute left-1/2 top-1/2" style={{ animation: "fan-heart-bloop 700ms ease-out forwards" }}>
               <HeartIcon filled />
@@ -1035,7 +1130,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
         }}
       />
 
-      {phase !== "take" ? (
+      {joined && phase !== "take" ? (
         <div className="absolute right-3 z-30 flex flex-col items-center gap-4" style={{ bottom: railBottom }}>
           <button
             type="button"
@@ -1077,7 +1172,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
         </div>
       ) : null}
 
-      {showHint && phase === "idle" ? (
+      {joined && showHint && phase === "idle" ? (
         <div className="pointer-events-none absolute inset-x-16 top-[34%] z-30 text-center">
           {chants.length > 1 ? (
             <div className="mb-2 flex justify-center" style={{ animation: "fan-swipe-hint 1.1s ease-in-out infinite" }}>
@@ -1130,23 +1225,31 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
             void keep();
           }}
         >
-          <input
-            value={fanName}
-            onChange={(event) => setFanName(event.target.value)}
-            placeholder="Your name"
-            autoComplete="name"
-            maxLength={40}
-            className="rounded-full border border-white/35 bg-black/50 px-4 py-2 text-sm text-white placeholder:text-white/70"
-          />
-          <input
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="Email, just for us"
-            autoComplete="email"
-            inputMode="email"
-            maxLength={120}
-            className="rounded-full border border-white/35 bg-black/50 px-4 py-2 text-sm text-white placeholder:text-white/70"
-          />
+          {agreed ? null : (
+            <>
+              <input
+                value={fanName}
+                onChange={(event) => setFanName(event.target.value)}
+                placeholder="Your name"
+                autoComplete="name"
+                maxLength={40}
+                className="rounded-full border border-white/35 bg-black/50 px-4 py-2 text-sm text-white placeholder:text-white/70"
+              />
+              <input
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="Email, just for us"
+                autoComplete="email"
+                inputMode="email"
+                maxLength={120}
+                className="rounded-full border border-white/35 bg-black/50 px-4 py-2 text-sm text-white placeholder:text-white/70"
+              />
+              <label className="flex items-start gap-2 text-left text-xs font-semibold text-white" style={{ textShadow: "0 1px 6px #000" }}>
+                <input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} className="mt-0.5" />
+                <span>{GARDEN_CONSENT}</span>
+              </label>
+            </>
+          )}
           <input
             value={title}
             onChange={(event) => setTitle(event.target.value)}
@@ -1154,10 +1257,6 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
             maxLength={48}
             className="rounded-full border border-white/35 bg-black/50 px-4 py-2 text-sm text-white placeholder:text-white/70"
           />
-          <label className="flex items-start gap-2 text-left text-xs font-semibold text-white" style={{ textShadow: "0 1px 6px #000" }}>
-            <input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} className="mt-0.5" />
-            <span>{GARDEN_CONSENT}</span>
-          </label>
           <label className="flex items-start gap-2 text-left text-xs text-white/90" style={{ textShadow: "0 1px 6px #000" }}>
             <input type="checkbox" checked={marketing} onChange={(event) => setMarketing(event.target.checked)} className="mt-0.5" />
             <span>{MARKETING_CONSENT}</span>
@@ -1166,7 +1265,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
       ) : null}
 
       <div className="absolute inset-x-0 z-30 flex justify-center px-6" style={{ bottom: aboveHands }}>
-        {phase === "idle" ? (
+        {joined && phase === "idle" ? (
           <div className="flex flex-col items-center gap-3">
             {garden.prompt ? (
               <p className="max-w-xs text-center text-sm font-semibold text-white" style={{ textShadow: "0 1px 8px #000" }}>

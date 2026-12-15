@@ -1,6 +1,6 @@
 import { rm } from "fs/promises";
 import path from "path";
-import { hashFanChantPassword, passwordMatches } from "./access";
+import { gardenHasPassword, hashFanChantPassword, passwordMatches } from "./access";
 import { addChant, listPublicChants, moderateChant } from "./store";
 import { gardenReport } from "./report";
 import { readTeam, resolveGarden, saveCampaign, saveTeam } from "./teams";
@@ -42,9 +42,12 @@ async function main() {
     throw new Error("an older Red Sox garden should pick up the ballpark");
   }
   if (upgraded.primaryColor !== "#ff2b2b") throw new Error("the Red Sox button should be bright red");
-  if (!(await passwordMatches("redsox", "boston-red-sox"))) throw new Error("the Red Sox password should open that garden");
-  if (await passwordMatches("redsox", "fan-chant")) throw new Error("the Red Sox password should stay on that garden");
+  if (sox.passwordHash) throw new Error("the Red Sox garden should open on the video");
+  if (await gardenHasPassword("boston-red-sox")) throw new Error("the Red Sox garden should not ask for a password");
+  if (!(await gardenHasPassword("fan-chant"))) throw new Error("the generic demo should keep its password");
+  if (await passwordMatches("redsox", "boston-red-sox")) throw new Error("the old demo password should not gate the Red Sox garden");
   await saveTeam({ id: "boston-red-sox" }, hashFanChantPassword("fenway1"));
+  if (!(await gardenHasPassword("boston-red-sox"))) throw new Error("a saved password should protect that garden");
   if (!(await passwordMatches("fenway1", "boston-red-sox"))) throw new Error("a new Red Sox password should open that garden");
   if (await passwordMatches("redsox", "boston-red-sox")) throw new Error("the old Red Sox password should stop working");
   await saveTeam({ id: "boston-red-sox", prompt: "Fenway" });

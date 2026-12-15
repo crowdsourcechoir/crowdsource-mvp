@@ -374,7 +374,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
           "QR code with the white Fan Chant mark",
           "Password, look, timing, and share line on the garden",
           "Review page with For Review and Approved",
-          "Permission before a fan enters the garden",
+          "Name, email, and permission over the video before it plays",
         ],
       },
       {

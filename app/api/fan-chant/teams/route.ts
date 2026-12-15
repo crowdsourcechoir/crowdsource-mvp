@@ -24,12 +24,12 @@ export async function POST(request: Request) {
   if (!(await signedInOwner())) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const id = teamSlug(body.id || body.name);
-  const password = text(body.password);
+  const password = text(body.password).trim();
   if (!id || id === FAN_CHANT_TEAM_ID) {
     return NextResponse.json({ error: "Choose a short link for this team, like mariners." }, { status: 400 });
   }
-  if (password.trim().length < 4) {
-    return NextResponse.json({ error: "A team password needs at least 4 characters." }, { status: 400 });
+  if (password && password.length < 4) {
+    return NextResponse.json({ error: "A demo password needs at least 4 characters." }, { status: 400 });
   }
   try {
     const team = await saveTeam(
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
           recordSeconds: body.recordSeconds,
         }),
       },
-      hashFanChantPassword(password.trim())
+      password ? hashFanChantPassword(password) : null
     );
     return NextResponse.json({ team: teamForAdmin(team) });
   } catch (err) {

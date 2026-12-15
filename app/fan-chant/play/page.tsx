@@ -4,7 +4,6 @@ import { FAN_CHANT_TEAM_ID } from "@/lib/fan-chant/logic";
 import { chantGate } from "@/lib/fan-chant/store";
 import ChantMissing from "./ChantMissing";
 import FanChantDemo from "./FanChantDemo";
-import FanChantEntry from "./FanChantEntry";
 import PasswordGate from "./PasswordGate";
 
 export const dynamic = "force-dynamic";
@@ -30,9 +29,5 @@ export default async function FanChantPlayPage({
     const gate = await chantGate(focus);
     screen = gate?.public && gate.teamId === FAN_CHANT_TEAM_ID ? <FanChantDemo watchId={focus} /> : <ChantMissing />;
   }
-  return (
-    <FanChantEntry teamId={FAN_CHANT_TEAM_ID} name="Fan Chant">
-      {screen}
-    </FanChantEntry>
-  );
+  return screen;
 }

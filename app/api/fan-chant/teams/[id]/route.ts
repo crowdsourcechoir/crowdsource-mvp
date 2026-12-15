@@ -29,8 +29,10 @@ export async function PATCH(request: Request, context: { params: { id: string } 
         })
       : undefined;
   try {
+    const clearPassword = body.clearPassword === true;
     if (id === FAN_CHANT_TEAM_ID) {
       if (password) await writePasswordHash(hashFanChantPassword(password));
+      else if (clearPassword) await writePasswordHash(null);
       if (timing) await writeTiming(timing);
       if (typeof body.shareText === "string") await writeShareText(body.shareText);
     }
@@ -53,7 +55,7 @@ export async function PATCH(request: Request, context: { params: { id: string } 
         timing: timing ?? current.timing,
         id,
       },
-      password && id !== FAN_CHANT_TEAM_ID ? hashFanChantPassword(password) : undefined
+      clearPassword && id !== FAN_CHANT_TEAM_ID ? null : password && id !== FAN_CHANT_TEAM_ID ? hashFanChantPassword(password) : undefined
     );
     return NextResponse.json({ team: teamForAdmin(team) });
   } catch (err) {

@@ -6,7 +6,6 @@ import { chantGate } from "@/lib/fan-chant/store";
 import { readTeam } from "@/lib/fan-chant/teams";
 import ChantMissing from "../ChantMissing";
 import FanChantDemo from "../FanChantDemo";
-import FanChantEntry from "../FanChantEntry";
 import PasswordGate from "../PasswordGate";
 
 export const dynamic = "force-dynamic";
@@ -42,9 +41,5 @@ export default async function TeamGardenPage({
     const gate = await chantGate(focus);
     screen = gate?.public && gate.teamId === slug ? <FanChantDemo teamId={slug} watchId={focus} /> : <ChantMissing />;
   }
-  return (
-    <FanChantEntry teamId={slug} name={team.name}>
-      {screen}
-    </FanChantEntry>
-  );
+  return screen;
 }

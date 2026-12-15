@@ -71,7 +71,7 @@ export default function FanChantGardenList() {
       <div className="mb-6 sm:mb-8">
         <p className="csc-eyebrow">Chant Gardens</p>
         <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Fan Chant</h1>
-        <p className="mt-2 text-sm text-gray-400">Each garden has its own link, password, and chants.</p>
+        <p className="mt-2 text-sm text-gray-400">Each garden opens on its video. A password is only for a protected demo.</p>
         <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <Link
             href="/admin/fan-chant/review"
@@ -93,10 +93,10 @@ export default function FanChantGardenList() {
         <form onSubmit={createGarden} className="mb-6 grid gap-3 sm:grid-cols-4">
           <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Garden name" className={rowClass} maxLength={60} aria-label="Garden name" />
           <input value={link} onChange={(event) => setLink(event.target.value)} placeholder="short link" className={rowClass} maxLength={40} aria-label="Short link" />
-          <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password" className={rowClass} aria-label="Password" />
+          <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password for a demo" className={rowClass} aria-label="Password for a demo" />
           <button
             type="submit"
-            disabled={saving || name.trim().length < 2 || password.trim().length < 4}
+            disabled={saving || name.trim().length < 2 || (password.trim().length > 0 && password.trim().length < 4)}
             className="rounded-lg bg-[var(--csc-accent)] px-4 py-2 text-sm font-semibold text-black disabled:opacity-50"
           >
             {saving ? "Saving…" : "Add"}

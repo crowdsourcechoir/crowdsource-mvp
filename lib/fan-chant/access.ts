@@ -34,6 +34,15 @@ function tokenFor(secret: string, teamId: string): string {
   return createHmac("sha256", secret).update(message).digest("hex");
 }
 
+/** A password is for a protected demo. A garden with no password opens on the video. */
+export async function gardenHasPassword(teamId = FAN_CHANT_TEAM_ID): Promise<boolean> {
+  const slug = teamSlug(teamId) || FAN_CHANT_TEAM_ID;
+  const team = await readTeam(slug);
+  if (!team) return true;
+  if (team.passwordHash) return true;
+  return slug === FAN_CHANT_TEAM_ID;
+}
+
 export async function expectedDemoToken(teamId = FAN_CHANT_TEAM_ID): Promise<string | null> {
   const slug = teamSlug(teamId) || FAN_CHANT_TEAM_ID;
   const team = await readTeam(slug);
@@ -61,6 +70,7 @@ export function gardenLocked() {
 
 export async function demoUnlocked(teamId = FAN_CHANT_TEAM_ID): Promise<boolean> {
   const slug = teamSlug(teamId) || FAN_CHANT_TEAM_ID;
+  if (!(await gardenHasPassword(slug))) return true;
   const token = (await cookies()).get(fanChantCookieName(slug))?.value;
   const expected = await expectedDemoToken(slug);
   if (!token || !expected) return false;

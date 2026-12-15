@@ -168,11 +168,11 @@ export default function FanChantTeams({ teamId }: { teamId: string }) {
       description={
         team
           ? team.customPassword
-            ? `A password is already set for ${playPath(team.id)}. Type a new one to replace it.`
+            ? `A password protects ${playPath(team.id)}. That gate is for a demo.`
             : team.id === FAN_CHANT_TEAM_ID
-              ? "The starter password is fan-chant until you save a new one."
-              : `Save a password before ${playPath(team.id)} can open.`
-          : "Each garden has its own password."
+              ? "This demo asks for the starter password, fan-chant, until you save one."
+              : `${playPath(team.id)} opens on the video. Add a password only for a protected demo.`
+          : "A password is only for a protected demo."
       }
       actions={
         qrUrl ? (
@@ -201,7 +201,7 @@ export default function FanChantTeams({ teamId }: { teamId: string }) {
       {team ? (
         <form onSubmit={saveLook} className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm text-white/70 sm:col-span-2">
-            Password for {team.name}
+            Password for a protected demo
             <input
               type="password"
               value={nextPassword}
@@ -264,6 +264,36 @@ export default function FanChantTeams({ teamId }: { teamId: string }) {
             <SettingsButton type="submit" variant="primary" disabled={saving || (nextPassword.trim().length > 0 && nextPassword.trim().length < 4)}>
               {saving ? "Saving…" : `Save ${team.name}`}
             </SettingsButton>
+            {team.customPassword && team.id !== FAN_CHANT_TEAM_ID ? (
+              <SettingsButton
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  setSaving(true);
+                  setError(null);
+                  void fetch(`/api/fan-chant/teams/${team.id}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ clearPassword: true }),
+                  })
+                    .then(async (res) => {
+                      setSaving(false);
+                      if (!res.ok) {
+                        setError("Could not open that garden.");
+                        return;
+                      }
+                      setNote(`${team.name} opens on the video.`);
+                      await load();
+                    })
+                    .catch(() => {
+                      setSaving(false);
+                      setError("Could not open that garden.");
+                    });
+                }}
+              >
+                Open this garden
+              </SettingsButton>
+            ) : null}
             {note ? <p className="mt-3 text-sm text-white/80">{note}</p> : null}
             {error ? <p className="mt-3 text-sm text-white">{error}</p> : null}
           </div>
