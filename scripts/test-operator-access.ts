@@ -64,6 +64,8 @@ const checks: Array<[string, boolean]> = [
   ["owner fan chant teams", decide("/api/fan-chant/teams", "POST", owner).kind === "allow"],
   ["artist fan chant teams", decide("/api/fan-chant/teams", "GET", artist).kind === "deny"],
   ["anon fan chant forward", decide("/api/fan-chant/chants/abc/forward", "POST", null).kind === "public"],
+  ["anon fan chant watch", decide("/api/fan-chant/watch/abc", "GET", null).kind === "public"],
+  ["anon fan chant watch list", decide("/api/fan-chant/watch", "GET", null).kind === "deny"],
   ["owner fan chant password", decide("/api/fan-chant/access", "PATCH", owner).kind === "allow"],
   ["anon pitch page unlock", decide("/api/pitches/initial-meeting/access", "POST", null).kind === "public"],
   ["anon account page unlock", decide("/api/for/nafsa/access", "POST", null).kind === "public"],

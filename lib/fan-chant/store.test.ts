@@ -1,6 +1,6 @@
 import { readdir, readFile, rm, writeFile, mkdir } from "fs/promises";
 import path from "path";
-import { addChant, claimHeart, forwardChant, heartChant, listPublicChants, listReview, moderateChant, readVideo, setCreativeStatus } from "./store";
+import { addChant, claimHeart, forwardChant, heartChant, listPublicChants, listReview, moderateChant, readVideo, readWatch, setCreativeStatus } from "./store";
 
 const dir = path.join(process.cwd(), ".data", "fan-chant");
 
@@ -109,6 +109,11 @@ async function main() {
   const listed = await listPublicChants("fanphone02");
   if (listed.length !== 1 || listed[0].id !== planted.id) throw new Error("only the approved chant should show");
   if ("email" in listed[0]) throw new Error("the garden should not receive the email");
+  if (await readWatch(other.id, "fanphone02")) throw new Error("a chant in review should not open from a shared link");
+  const opened = await readWatch(planted.id, "fanphone02");
+  if (!opened || opened.chant.id !== planted.id) throw new Error("a shared link should open the approved chant");
+  if ("email" in opened.chant) throw new Error("a shared link should not carry the email");
+  if (await readWatch(planted.id, "fanphone02", "seattle-mariners")) throw new Error("a shared link should stay on its own team");
 
   const loved = await heartChant(planted.id, "fanphone02");
   if (!loved?.mine || loved.hearts !== 1) throw new Error("one heart should stick");

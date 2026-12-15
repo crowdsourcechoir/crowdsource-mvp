@@ -10,6 +10,7 @@ import {
   type FanChant,
   type FanChantTiming,
   type PublicChant,
+  type PublicGarden,
   FAN_CHANT_TEAM_ID,
   creativeStatusFrom,
   fanChantShareFrom,
@@ -26,7 +27,7 @@ import {
   visibilityFrom,
 } from "./logic";
 import { allowForward, allowHeart, allowSubmit, IP_HOUR_CAP, nextStamp, SUBMIT_HOUR_CAP, type PaceStamp } from "./pace";
-import { saveTeam } from "./teams";
+import { resolveGarden, saveTeam } from "./teams";
 
 const BUCKET = process.env.SUPABASE_MEDIA_BUCKET || "agent-media";
 /** Videos and contact details. Created private so a public media bucket cannot serve them. */
@@ -489,6 +490,23 @@ export async function listPublicChants(deviceId: string, teamId = FAN_CHANT_TEAM
   const page = pageChants(await readFeed(team), focusId);
   const feed = await Promise.all(page.map((chant) => withSignals(chant)));
   return publicChants(feed, deviceId);
+}
+
+export async function readWatch(
+  id: string,
+  deviceId: string,
+  teamId = ""
+): Promise<{ chant: PublicChant; timing: FanChantTiming; shareText: string; garden: PublicGarden } | null> {
+  await migrateOnce();
+  const chant = await readChantFile(id);
+  if (!chant || !isGardenChant(chant)) return null;
+  const team = teamSlug(teamId) || chant.teamId;
+  if (chant.teamId !== team) return null;
+  const resolved = await resolveGarden(chant.teamId, chant.campaignId);
+  if (!resolved) return null;
+  const [row] = publicChants([await withSignals(chant)], deviceId);
+  if (!row) return null;
+  return { chant: row, timing: resolved.timing, shareText: resolved.shareText, garden: resolved.garden };
 }
 
 export async function listReview(teamId?: string): Promise<ReviewChant[]> {

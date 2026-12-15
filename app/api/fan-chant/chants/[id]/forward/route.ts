@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export async function POST(_request: Request, context: { params: { id: string } }) {
   const gate = await chantGate(context.params.id);
   if (!gate) return NextResponse.json({ error: "That chant is gone." }, { status: 404 });
-  if (!(await demoUnlocked(gate.teamId))) {
+  if (!gate.public && !(await demoUnlocked(gate.teamId))) {
     return NextResponse.json({ error: "Password required." }, { status: 401 });
   }
   if (!(await claimForward(await ensureFanDevice()))) {

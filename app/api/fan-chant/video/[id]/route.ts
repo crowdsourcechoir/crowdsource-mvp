@@ -9,7 +9,7 @@ export async function GET(request: Request, context: { params: { id: string } })
   const gate = await chantGate(context.params.id);
   if (!gate) return NextResponse.json({ error: "No video." }, { status: 404 });
   const owner = await signedInOwner();
-  if (!owner && !(await demoUnlocked(gate.teamId))) {
+  if (!owner && !gate.public && !(await demoUnlocked(gate.teamId))) {
     return NextResponse.json({ error: "Password required." }, { status: 401 });
   }
   const video = await readVideo(context.params.id, { owner });

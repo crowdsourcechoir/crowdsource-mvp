@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { demoUnlocked } from "@/lib/fan-chant/access";
 import { FAN_CHANT_TEAM_ID, teamSlug } from "@/lib/fan-chant/logic";
+import { chantGate } from "@/lib/fan-chant/store";
 import { readTeam } from "@/lib/fan-chant/teams";
+import ChantMissing from "../ChantMissing";
 import FanChantDemo from "../FanChantDemo";
 import PasswordGate from "../PasswordGate";
 
@@ -32,6 +34,10 @@ export default async function TeamGardenPage({
   }
   const team = await readTeam(slug);
   if (!team) notFound();
-  if (!(await demoUnlocked(slug))) return <PasswordGate team={slug} name={team.name} />;
-  return <FanChantDemo teamId={slug} />;
+  const focus = typeof searchParams.v === "string" ? searchParams.v.trim() : "";
+  if (await demoUnlocked(slug)) return <FanChantDemo teamId={slug} />;
+  if (!focus) return <PasswordGate team={slug} name={team.name} />;
+  const gate = await chantGate(focus);
+  if (gate?.public && gate.teamId === slug) return <FanChantDemo teamId={slug} watchId={focus} />;
+  return <ChantMissing />;
 }

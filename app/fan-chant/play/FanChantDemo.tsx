@@ -137,8 +137,11 @@ function ForwardIcon({ className = "h-9 w-9" }: { className?: string }) {
   );
 }
 
-function chantLink(id: string): string {
-  const url = new URL("/fan-chant/play", window.location.origin);
+function chantLink(id: string, team: string): string {
+  const path = team && team !== FAN_CHANT_TEAM_ID ? `/fan-chant/play/${team}` : "/fan-chant/play";
+  const url = new URL(path, window.location.origin);
+  const campaign = new URLSearchParams(window.location.search).get("c");
+  if (campaign) url.searchParams.set("c", campaign);
   url.searchParams.set("v", id);
   return url.toString();
 }
@@ -197,7 +200,7 @@ const EMPTY_GARDEN: PublicGarden = {
   closed: false,
 };
 
-export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID }: { teamId?: string }) {
+export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" }: { teamId?: string; watchId?: string }) {
   const [chants, setChants] = useState<PublicChant[]>([]);
   const [garden, setGarden] = useState<PublicGarden>({ ...EMPTY_GARDEN, teamId });
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -259,11 +262,26 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID }: { teamId?: 
     const campaign = new URLSearchParams(window.location.search).get("c") ?? "";
     const focus = selectedRef.current || linkedId.current || new URLSearchParams(window.location.search).get("v") || "";
     const res = await fetch(
-      `/api/fan-chant/chants?team=${encodeURIComponent(teamId)}&c=${encodeURIComponent(campaign)}&v=${encodeURIComponent(focus)}`,
+      watchId
+        ? `/api/fan-chant/watch/${encodeURIComponent(watchId)}?team=${encodeURIComponent(teamId)}`
+        : `/api/fan-chant/chants?team=${encodeURIComponent(teamId)}&c=${encodeURIComponent(campaign)}&v=${encodeURIComponent(focus)}`,
       { cache: "no-store" }
     );
-    if (!res.ok) return;
-    const body = (await res.json()) as { chants: PublicChant[]; timing?: FanChantTiming; shareText?: unknown; garden?: PublicGarden };
+    if (!res.ok) {
+      if (watchId) {
+        setChants([]);
+        setError("This chant is not on the garden yet.");
+      }
+      return;
+    }
+    const raw = (await res.json()) as {
+      chant?: PublicChant;
+      chants?: PublicChant[];
+      timing?: FanChantTiming;
+      shareText?: unknown;
+      garden?: PublicGarden;
+    };
+    const body = { ...raw, chants: raw.chants ?? (raw.chant ? [raw.chant] : []) };
     if (!linkRead.current) {
       linkRead.current = true;
       const fromLink = new URLSearchParams(window.location.search).get("v");
@@ -294,7 +312,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID }: { teamId?: 
       if (linked && body.chants.some((chant) => chant.id === linked)) return linked;
       return body.chants[0]?.id ?? null;
     });
-  }, [teamId]);
+  }, [teamId, watchId]);
 
   useEffect(() => {
     if (!selectedId || phase !== "idle") return;
@@ -768,7 +786,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID }: { teamId?: 
   }
 
   async function forward(chant: PublicChant) {
-    const url = chantLink(chant.id);
+    const url = chantLink(chant.id, garden.teamId || teamId);
     const payload: ShareData = { title: "Fan Chant", text: shareText, url };
     let sent = false;
     try {
@@ -1143,7 +1161,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID }: { teamId?: 
                 {garden.prompt}
               </p>
             ) : null}
-            {garden.closed ? (
+            {watchId ? null : garden.closed ? (
               <p className="max-w-xs text-center text-sm font-semibold text-white" style={{ textShadow: "0 1px 8px #000" }}>
                 This challenge has closed. The garden is still playing.
               </p>

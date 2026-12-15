@@ -171,6 +171,7 @@ export function isPublicPath(pathname: string, method: string, searchParams: URL
   if (method === "POST" && /^\/api\/fan-chant\/chants\/[^/]+\/heart$/.test(pathname)) return true;
   if (method === "POST" && /^\/api\/fan-chant\/chants\/[^/]+\/forward$/.test(pathname)) return true;
   if (method === "GET" && /^\/api\/fan-chant\/video\/[^/]+$/.test(pathname)) return true;
+  if (method === "GET" && /^\/api\/fan-chant\/watch\/[^/]+$/.test(pathname)) return true;
   if (method === "POST" && /^\/api\/pitches\/[^/]+\/access$/.test(pathname)) return true;
   if (method === "POST" && /^\/api\/for\/[^/]+\/access$/.test(pathname)) return true;
   if (method === "POST" && pathname === "/api/analytics/collect") return true;
