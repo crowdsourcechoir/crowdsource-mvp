@@ -261,6 +261,8 @@ assert.equal("text" in photoOnly, false);
 const videoOnly = blockForAddChoice("video");
 assert.equal(videoOnly.type, "video");
 assert.equal("src" in videoOnly ? videoOnly.src : "missing", "");
+const dividerOnly = blockForAddChoice("divider");
+assert.equal(dividerOnly.type, "divider");
 
 const insertedBlock = insertBlock(start, "close", 1, blockForAddChoice("kicker"));
 if ("error" in insertedBlock) throw new Error(insertedBlock.error);

@@ -140,6 +140,16 @@ function BlockWidthHandle({
   );
 }
 
+/** Space above a shared row, matching the top gap that block would have had on its own. */
+function rowTopGap(block: CopyBlock, previous?: CopyBlock["type"]): string {
+  if (block.type === "image" || block.type === "video" || block.type === "divider") return previous ? "mt-8" : "";
+  if (block.type === "kicker") return previous ? "mt-6" : "";
+  if (block.type === "line") return previous ? "mt-6 sm:mt-8" : "";
+  if (block.type === "list") return previous ? "mt-5 sm:mt-6" : "";
+  if (block.type === "table") return previous ? "mt-6" : "";
+  return pitchFollowMargin(block.type, previous);
+}
+
 function blockOuterFollow(
   block: CopyBlock,
   previous: CopyBlock["type"] | undefined,
@@ -204,6 +214,7 @@ function Block({
   markIndent = false,
   grouped = false,
   noFollow = false,
+  flushTop = false,
   compactHeading = false,
   blockIndex = 0,
   interactive = false,
@@ -217,13 +228,16 @@ function Block({
   markIndent?: boolean;
   grouped?: boolean;
   noFollow?: boolean;
+  /** Drop the top gap without changing the block's type style. Used inside a shared row. */
+  flushTop?: boolean;
   compactHeading?: boolean;
   blockIndex?: number;
   interactive?: boolean;
 }) {
   const edit = useContext(StageEditContext);
   const session = interactive ? edit : null;
-  const outerFollow = noFollow ? "" : blockOuterFollow(block, previous, footer, grouped);
+  const bareTop = noFollow || flushTop;
+  const outerFollow = bareTop ? "" : blockOuterFollow(block, previous, footer, grouped);
   if ("image" in block && block.image) {
     return (
       <InlineMediaRow
@@ -243,6 +257,7 @@ function Block({
           markIndent={markIndent}
           grouped={grouped}
           noFollow
+          flushTop={flushTop}
           compactHeading={compactHeading}
           blockIndex={blockIndex}
           interactive={interactive}
@@ -250,7 +265,7 @@ function Block({
       </InlineMediaRow>
     );
   }
-  const follow = noFollow ? "" : pitchFollowMargin(block.type, previous, footer, grouped);
+  const follow = bareTop ? "" : pitchFollowMargin(block.type, previous, footer, grouped);
   if (block.type === "title") {
     return (
       <h1 className={`${display} w-full break-words text-5xl uppercase leading-[0.84] tracking-wide [overflow-wrap:anywhere] sm:text-8xl lg:text-9xl${weight(block)}`}>
@@ -300,14 +315,14 @@ function Block({
   }
   if (block.type === "kicker") {
     return (
-      <p className={`${noFollow ? "" : "mt-6 "}text-xs font-semibold uppercase tracking-[0.28em] text-[#CFFF81] sm:text-sm${weight(block)}`}>
+      <p className={`${bareTop ? "" : "mt-6 "}text-xs font-semibold uppercase tracking-[0.28em] text-[#CFFF81] sm:text-sm${weight(block)}`}>
         <CopySlot text={block.text} field={{ kind: "text", blockIndex }} interactive={interactive} label={block.type} />
       </p>
     );
   }
   if (block.type === "line") {
     return (
-      <p className={`${display} ${noFollow ? "" : "mt-6 sm:mt-8 "}w-full break-words text-2xl uppercase leading-[0.92] text-[#CFFF81] sm:text-5xl${weight(block)}`}>
+      <p className={`${display} ${bareTop ? "" : "mt-6 sm:mt-8 "}w-full break-words text-2xl uppercase leading-[0.92] text-[#CFFF81] sm:text-5xl${weight(block)}`}>
         <CopySlot text={block.text} field={{ kind: "text", blockIndex }} interactive={interactive} label={block.type} />
       </p>
     );
@@ -332,15 +347,35 @@ function Block({
       </p>
     );
   }
+  if (block.type === "divider") {
+    const field = { kind: "text" as const, blockIndex };
+    return (
+      <div
+        data-stage-field={session ? stageFieldKey(field) : undefined}
+        className={bareTop ? "" : "mt-6 sm:mt-8"}
+        onClick={
+          session
+            ? (event) => {
+                event.stopPropagation();
+                session.onFocus(field);
+              }
+            : undefined
+        }
+      >
+        <hr className="m-0 h-px w-full border-0 bg-[#CFFF81]" />
+      </div>
+    );
+  }
   if (block.type === "image") {
     const width = resolvePagePhotoWidth(block.width);
     const picture = (
       // eslint-disable-next-line @next/next/no-img-element
       <img src={block.src} alt={block.alt} className="w-full" />
     );
+    const top = bareTop ? "" : "mt-8";
     if (!session || !block.src) {
       return (
-        <div className="mt-8" style={{ width: `${width}%` }}>
+        <div className={top} style={{ width: `${width}%` }}>
           {picture}
         </div>
       );
@@ -349,7 +384,7 @@ function Block({
       <div
         data-stage-block={String(blockIndex)}
         data-stage-field={stageFieldKey({ kind: "image", blockIndex })}
-        className="relative mt-8"
+        className={`relative ${top}`}
         style={{ width: `${width}%` }}
         onMouseDown={(event) => event.stopPropagation()}
       >
@@ -402,13 +437,14 @@ function Block({
     const width = resolvePagePhotoWidth(block.width);
     const height = clampPageVideoHeight(block.height);
     const picture = <PitchInsetVideo src={block.src} label={block.alt} fill={Boolean(height)} />;
+    const top = bareTop ? "" : "mt-8";
     const frame = {
       width: `${width}%`,
       ...(height ? { aspectRatio: `100 / ${height}` } : {}),
     };
     if (!session || !block.src) {
       return (
-        <div className="relative mt-8" style={frame}>
+        <div className={`relative ${top}`} style={frame}>
           {height ? <div className="absolute inset-0">{picture}</div> : picture}
         </div>
       );
@@ -417,7 +453,7 @@ function Block({
       <div
         data-stage-block={String(blockIndex)}
         data-stage-field={stageFieldKey({ kind: "video", blockIndex })}
-        className="relative mt-8"
+        className={`relative ${top}`}
         style={frame}
         onMouseDown={(event) => event.stopPropagation()}
       >
@@ -501,11 +537,11 @@ function Block({
     const hasMedia = Boolean(block.itemMedia?.some((media) => Boolean(media?.src)));
     return (
       <ul
-        className={`mt-5 w-full ${
+        className={`${bareTop ? "" : "mt-5 sm:mt-6"} w-full ${
           hasMedia
             ? "space-y-3.5 leading-snug sm:text-xl lg:text-2xl"
             : "space-y-2 leading-relaxed sm:text-lg"
-        } text-[15px] sm:mt-6`}
+        } text-[15px]`}
       >
         {block.items.map((item, index) => {
           const media = block.itemMedia?.[index];
@@ -548,7 +584,7 @@ function Block({
             <li
               key={index}
               data-media-row=""
-              className="flex w-full items-center gap-4 sm:gap-7"
+              className="flex w-full items-start gap-4 sm:gap-7"
             >
               {media.side === "right" ? (
                 <>
@@ -568,7 +604,7 @@ function Block({
     );
   }
   return (
-    <div className="mt-6 w-full overflow-x-auto">
+    <div className={`${bareTop ? "" : "mt-6"} w-full overflow-x-auto`}>
       <table className="w-full min-w-[36rem] border-collapse text-left text-sm sm:text-base">
         <thead>
           <tr>
@@ -724,7 +760,7 @@ function SlideCopy({
     return false;
   }
 
-  function renderBlock(blockIndex: number, previous: CopyBlock["type"] | undefined, bodyIndex: number | null) {
+  function renderBlock(blockIndex: number, previous: CopyBlock["type"] | undefined, bodyIndex: number | null, flush = false) {
     const shown = steppedBlock(slide.blocks[blockIndex], blockIndex, visible);
     if (!shown) return null;
     const selected = Boolean(edit?.selected && "blockIndex" in edit.selected && edit.selected.blockIndex === blockIndex);
@@ -766,6 +802,7 @@ function SlideCopy({
           indented={paragraphDrawsIndent(slide.blocks, blockIndex)}
           markIndent={paragraphUsesHeadingMark(slide.blocks, blockIndex)}
           grouped={shown.type === "paragraph" && paragraphIndentChoice(slide.blocks, blockIndex)}
+          flushTop={flush}
           compactHeading={compactHeading}
           blockIndex={blockIndex}
           interactive={Boolean(edit)}
@@ -799,12 +836,12 @@ function SlideCopy({
           <div
             key={`${slide.id}-row-${blockIndex}`}
             data-block-row=""
-            className="grid items-start gap-x-6 sm:gap-x-10"
+            className={`grid items-start gap-x-6 sm:gap-x-10 ${rowTopGap(raw, previous)}`}
             style={{ gridTemplateColumns: `${leftSpan}fr ${rightSpan}fr` }}
           >
-            {renderBlock(blockIndex, previous, measured ? cursor : null)}
-            {/* The right cell sits beside the left one, so it keeps the same gap under the block above the pair. */}
-            {renderBlock(nextIndex, previous, measured ? cursor + 1 : null)}
+            {renderBlock(blockIndex, previous, measured ? cursor : null, true)}
+            {/* Both cells start on the same line. The row carries the gap under the block above. */}
+            {renderBlock(nextIndex, previous, measured ? cursor + 1 : null, true)}
           </div>
         );
         cursor += 2;

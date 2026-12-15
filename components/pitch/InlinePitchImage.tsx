@@ -124,7 +124,7 @@ export function InlineMediaRow({
     <div className="min-w-0 flex-1 [text-shadow:0_2px_14px_rgba(0,0,0,0.85),0_1px_3px_rgba(0,0,0,0.9)]">{children}</div>
   );
   return (
-    <div data-media-row="" className={`${follow} flex max-w-5xl items-center gap-4 sm:gap-7`.trim()}>
+    <div data-media-row="" className={`${follow} flex max-w-5xl items-start gap-4 sm:gap-7`.trim()}>
       {side === "right" ? (
         <>
           {copy}

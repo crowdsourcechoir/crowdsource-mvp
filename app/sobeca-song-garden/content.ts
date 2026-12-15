@@ -41,6 +41,7 @@ export type CopyBlock = (
       height?: number;
     }
   | { type: "table"; headers: string[]; rows: string[][] }
+  | { type: "divider" }
   | { type: "list"; items: string[]; itemMedia?: Array<ListItemMedia | null> }
 ) & {
   /** Shared with one neighboring block. The two sit on one row. */

@@ -91,6 +91,10 @@ export function copySteps(blocks: CopyBlock[]): CopyStep[] {
       block.rows.forEach((_, rowIndex) => steps.push({ blockIndex, rowIndex }));
       return;
     }
+    if (block.type === "divider") {
+      steps.push({ blockIndex });
+      return;
+    }
     if (block.type === "image" || block.type === "video") {
       if (block.src.trim()) steps.push({ blockIndex });
       return;

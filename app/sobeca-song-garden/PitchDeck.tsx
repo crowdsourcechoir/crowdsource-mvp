@@ -173,6 +173,13 @@ function Block({
       </p>
     );
   }
+  if (block.type === "divider") {
+    return (
+      <div className={noFollow ? "" : "mt-8"}>
+        <hr className="m-0 h-px w-full max-w-5xl border-0 bg-[#CFFF81]" />
+      </div>
+    );
+  }
   if (block.type === "image") {
     return (
       <img
@@ -230,7 +237,7 @@ function Block({
           return (
             <li
               key={`${index}-${item}`}
-              className="flex max-w-5xl items-center gap-4 sm:gap-7"
+              className="flex max-w-5xl items-start gap-4 sm:gap-7"
             >
               {media.side === "right" ? (
                 <>

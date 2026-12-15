@@ -616,6 +616,18 @@ assert.equal(inset && "src" in inset ? inset.src : "", "https://cdn.example/inse
 assert.equal(inset && "alt" in inset ? inset.alt : "", "Grand opening");
 assert.equal(inset && "width" in inset ? inset.width : undefined, 60);
 assert.equal(inset && "height" in inset ? inset.height : undefined, 180);
+const withDivider = acceptSlides([
+  {
+    id: "title",
+    image: meetingNow.slides[0]!.image,
+    imageAlt: meetingNow.slides[0]!.imageAlt,
+    blocks: [
+      { type: "heading", text: "One" },
+      { type: "divider" },
+    ],
+  },
+]);
+assert.equal(withDivider?.[0]?.blocks[1]?.type, "divider");
 assert.equal(blocked && "src" in blocked ? blocked.src : "kept", "");
 const blankVideo = acceptSlides([
   {

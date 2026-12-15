@@ -374,6 +374,7 @@ function isBlock(value: unknown): value is CopyBlock {
     if (block.height !== undefined && (typeof block.height !== "number" || !Number.isFinite(block.height))) return false;
     return true;
   }
+  if (block.type === "divider") return true;
   if (!("text" in block) || typeof block.text !== "string" || block.text.length > MAX_TEXT) return false;
   if (block.image !== undefined && (typeof block.image !== "string" || block.image.length > 500)) return false;
   if (block.imageAlt !== undefined && (typeof block.imageAlt !== "string" || block.imageAlt.length > 300)) return false;
@@ -498,6 +499,7 @@ function copyBlock(block: CopyBlock): CopyBlock {
       ...(height ? { height } : {}),
     };
   }
+  if (block.type === "divider") return { type: "divider" };
   if (!("text" in block)) return block;
   const bold = block.bold === true ? { bold: true as const } : {};
   const inlineMedia = sanitizeInlineMediaFields(block);
@@ -638,6 +640,10 @@ function overlayBlock(base: CopyBlock, incoming: unknown): CopyBlock {
       ...(height ? { height } : { height: undefined }),
       ...layoutFrom(next),
     };
+  }
+
+  if (base.type === "divider" && next.type === "divider") {
+    return { type: "divider", ...layoutFrom(next) };
   }
 
   return base;

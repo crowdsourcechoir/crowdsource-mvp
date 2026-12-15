@@ -390,7 +390,15 @@ function StageToolbar({
         </select>
       ) : (
         <span className="px-1 text-[11px] text-white/55">
-          {block.type === "list" ? "List" : block.type === "table" ? "Table" : block.type === "video" ? "Video" : "Photo"}
+          {block.type === "list"
+            ? "List"
+            : block.type === "table"
+              ? "Table"
+              : block.type === "video"
+                ? "Video"
+                : block.type === "divider"
+                  ? "Divider"
+                  : "Photo"}
         </span>
       )}
       {block.type === "image" || block.type === "video" ? (

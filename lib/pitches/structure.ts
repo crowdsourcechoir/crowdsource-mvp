@@ -255,11 +255,12 @@ export function insertBlock(slides: PitchSlide[], slideId: string, index: number
   };
 }
 
-export function blockForAddChoice(choice: TextBlockType | "list" | "table" | "photo" | "video"): CopyBlock {
+export function blockForAddChoice(choice: TextBlockType | "list" | "table" | "photo" | "video" | "divider"): CopyBlock {
   if (choice === "list") return { type: "list", items: [""] };
   if (choice === "table") return { type: "table", headers: ["Column", "Detail"], rows: [["", ""]] };
   if (choice === "photo") return { type: "image", src: "", alt: "" };
   if (choice === "video") return { type: "video", src: "", alt: "" };
+  if (choice === "divider") return { type: "divider" };
   return { type: choice, text: "" };
 }
 
