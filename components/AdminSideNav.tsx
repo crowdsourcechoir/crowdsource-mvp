@@ -76,6 +76,19 @@ function IconComposer({ className }: { className?: string }) {
   );
 }
 
+function IconFanChant({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M4 10.5v3M7.5 8v8M11 5.5v13M14.5 8v8M18 10.5v3"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function IconSales({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -157,6 +170,7 @@ type NavFlags = {
   blooms: boolean;
   live: boolean;
   composer: boolean;
+  fanChant: boolean;
   sales: boolean;
   marketing: boolean;
   websites: boolean;
@@ -168,6 +182,7 @@ const OPEN_NAV: NavFlags = {
   blooms: true,
   live: true,
   composer: true,
+  fanChant: true,
   sales: true,
   marketing: true,
   websites: true,
@@ -213,6 +228,14 @@ const navItems: Array<AdminNavItem & { key: keyof NavFlags }> = [
       pathname.startsWith("/admin/composition") ||
       pathname.startsWith("/admin/songgarden/"),
     icon: <IconComposer className="h-5 w-5" />,
+  },
+  {
+    label: "Fan Chant",
+    key: "fanChant",
+    eyebrow: "Chant Gardens",
+    href: "/admin/fan-chant",
+    isActive: (pathname) => pathname.startsWith("/admin/fan-chant"),
+    icon: <IconFanChant className="h-5 w-5" />,
   },
   {
     label: "Sales",

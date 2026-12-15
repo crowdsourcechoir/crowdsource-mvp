@@ -41,6 +41,7 @@ export type NavAccess = {
   gardens: boolean;
   blooms: boolean;
   composer: boolean;
+  fanChant: boolean;
   sales: boolean;
   marketing: boolean;
   websites: boolean;

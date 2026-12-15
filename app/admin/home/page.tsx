@@ -7,6 +7,7 @@ type Nav = {
   gardens: boolean;
   blooms: boolean;
   composer: boolean;
+  fanChant: boolean;
   sales: boolean;
   settings: boolean;
 };
@@ -15,6 +16,7 @@ const LINKS: Array<{ key: keyof Nav; href: string; label: string; detail: string
   { key: "gardens", href: "/admin/gardens", label: "Gardens", detail: "Song Gardens you steward" },
   { key: "blooms", href: "/admin/events", label: "Blooms", detail: "Blooms you steward" },
   { key: "composer", href: "/admin/composer", label: "Composer", detail: "Creative material you can shape" },
+  { key: "fanChant", href: "/admin/fan-chant", label: "Fan Chant", detail: "Chant gardens and review" },
   { key: "sales", href: "/admin/sales", label: "Sales", detail: "Pipeline and drafts" },
   { key: "settings", href: "/admin/settings", label: "Settings", detail: "People, integrations, design system" },
 ];

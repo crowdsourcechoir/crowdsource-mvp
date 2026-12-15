@@ -48,6 +48,7 @@ export function navAccess(actor: Actor | null): NavAccess {
     gardens: Boolean(owner || (actor && actor.stewardGardens.length > 0)),
     blooms: Boolean(owner || (actor && actor.stewardBlooms.length > 0)),
     composer: hasComposerRoom(actor),
+    fanChant: Boolean(owner),
     sales: canSales(actor),
     marketing: Boolean(owner),
     websites: Boolean(owner),

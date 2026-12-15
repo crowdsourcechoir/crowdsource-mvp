@@ -17,6 +17,10 @@ type QRCodeDisplayProps = {
   highRes?: boolean;
   /** If set, show a "Download" link to export a print-ready PNG. */
   downloadFilename?: string;
+  /** Center mark. Fan Chant gardens use the white Fan Chant wordmark. */
+  logoSrc?: string;
+  /** Share of the code the mark occupies. */
+  imageSize?: number;
 };
 
 export default function QRCodeDisplay({
@@ -25,6 +29,8 @@ export default function QRCodeDisplay({
   className = "",
   highRes = false,
   downloadFilename,
+  logoSrc = "/logo.png",
+  imageSize = 0.4,
 }: QRCodeDisplayProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const qrRef = useRef<QRCodeStyling | null>(null);
@@ -40,8 +46,7 @@ export default function QRCodeDisplay({
     const load = async () => {
       const { default: QRCodeStyling } = await import("qr-code-styling");
 
-      const logoUrl =
-        typeof window !== "undefined" ? `${window.location.origin}/logo.png` : "";
+      const logoUrl = `${window.location.origin}${logoSrc}`;
 
       const options = {
         width: renderSize,
@@ -52,8 +57,8 @@ export default function QRCodeDisplay({
         image: logoUrl,
         imageOptions: {
           hideBackgroundDots: true,
-          imageSize: 0.4,
-          margin: 6,
+          imageSize,
+          margin: 4,
           crossOrigin: "anonymous" as const,
         },
         dotsOptions: { color: "#ffffff", type: "rounded" as const },
@@ -77,13 +82,13 @@ export default function QRCodeDisplay({
       container.innerHTML = "";
       setReady(false);
     };
-  }, [url, renderSize]);
+  }, [url, renderSize, logoSrc, imageSize]);
 
   const handleDownload = async () => {
     if (!downloadFilename) return;
     try {
       const { default: QRCodeStyling } = await import("qr-code-styling");
-      const logoUrl = `${window.location.origin}/logo.png`;
+      const logoUrl = `${window.location.origin}${logoSrc}`;
 
       const qr = new QRCodeStyling({
         width: PRINT_SIZE,
@@ -94,8 +99,8 @@ export default function QRCodeDisplay({
         image: logoUrl,
         imageOptions: {
           hideBackgroundDots: true,
-          imageSize: 0.4,
-          margin: 6,
+          imageSize,
+          margin: 4,
           crossOrigin: "anonymous" as const,
         },
         dotsOptions: { color: "#ffffff", type: "rounded" as const },

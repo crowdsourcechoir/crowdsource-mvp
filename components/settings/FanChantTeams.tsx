@@ -5,6 +5,8 @@ import QRCodeDisplay from "@/components/QRCodeDisplay";
 import { SettingsButton, SettingsPanel } from "@/components/settings/ui";
 import { FAN_CHANT_TEAM_ID, type FanChantCampaign } from "@/lib/fan-chant/logic";
 
+const FAN_CHANT_MARK = "/brand/fan-chant/retro-white.png";
+
 type TeamRow = {
   id: string;
   name: string;
@@ -28,16 +30,12 @@ function playPath(teamId: string, campaignSlug = ""): string {
   return campaignSlug ? `${path}?c=${encodeURIComponent(campaignSlug)}` : path;
 }
 
-export default function FanChantTeams() {
+export default function FanChantTeams({ teamId }: { teamId: string }) {
   const [teams, setTeams] = useState<TeamRow[]>([]);
   const [campaigns, setCampaigns] = useState<FanChantCampaign[]>([]);
-  const [selected, setSelected] = useState("boston-red-sox");
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [name, setName] = useState("");
-  const [link, setLink] = useState("");
-  const [password, setPassword] = useState("");
   const [nextPassword, setNextPassword] = useState("");
   const [campaignName, setCampaignName] = useState("");
   const [campaignSlug, setCampaignSlug] = useState("");
@@ -66,36 +64,12 @@ export default function FanChantTeams() {
 
   useEffect(() => {
     setNextPassword("");
-  }, [selected]);
+  }, [teamId]);
 
-  const team = teams.find((item) => item.id === selected) ?? teams[0];
+  const team = teams.find((item) => item.id === teamId);
   const teamCampaigns = campaigns.filter((item) => item.teamId === team?.id);
   const qrCampaign = teamCampaigns.find((item) => item.active) ?? teamCampaigns[0];
   const qrUrl = team && origin ? `${origin}${playPath(team.id, qrCampaign?.slug ?? "")}` : "";
-
-  async function createTeam(event: React.FormEvent) {
-    event.preventDefault();
-    setSaving(true);
-    setError(null);
-    setNote(null);
-    const res = await fetch("/api/fan-chant/teams", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, id: link, password }),
-    });
-    const body = (await res.json().catch(() => ({}))) as { error?: string; team?: TeamRow };
-    setSaving(false);
-    if (!res.ok || !body.team) {
-      setError(body.error || "Could not add that team.");
-      return;
-    }
-    setName("");
-    setLink("");
-    setPassword("");
-    setSelected(body.team.id);
-    setNote(`${body.team.name} is ready at ${playPath(body.team.id)}.`);
-    await load();
-  }
 
   async function saveLook(event: React.FormEvent) {
     event.preventDefault();
@@ -203,27 +177,26 @@ export default function FanChantTeams() {
       actions={
         qrUrl ? (
           <div className="flex flex-col items-center gap-2">
-            <QRCodeDisplay url={qrUrl} size={72} highRes downloadFilename={`${team?.id ?? "garden"}-chant`} />
-            <p className="max-w-[10rem] text-center text-[11px] text-gray-400">{qrUrl.replace(origin, "")}</p>
+            <QRCodeDisplay
+              url={qrUrl}
+              size={120}
+              highRes
+              logoSrc={FAN_CHANT_MARK}
+              imageSize={0.5}
+              downloadFilename={`${team?.id ?? "garden"}-chant`}
+            />
+            <a href={qrUrl} target="_blank" rel="noopener noreferrer" className="csc-link max-w-[10rem] text-center text-[11px]">
+              Public link
+            </a>
           </div>
         ) : null
       }
     >
-      <div className="csc-list">
-        {teams.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setSelected(item.id)}
-            className="csc-list-row w-full text-left"
-          >
-            <span className="text-sm font-semibold" style={item.id === team?.id ? { color: "var(--csc-accent)" } : undefined}>
-              {item.name}
-            </span>
-            <span className="text-xs text-gray-400">{playPath(item.id)}</span>
-          </button>
-        ))}
-      </div>
+      {team && qrUrl ? (
+        <a href={qrUrl} target="_blank" rel="noopener noreferrer" className="csc-link text-sm">
+          Public link
+        </a>
+      ) : null}
 
       {team ? (
         <form onSubmit={saveLook} className="grid gap-3 sm:grid-cols-2">
@@ -296,16 +269,6 @@ export default function FanChantTeams() {
           </div>
         </form>
       ) : null}
-
-      <p className="csc-eyebrow">Add a garden</p>
-      <form onSubmit={createTeam} className="grid gap-3 sm:grid-cols-4">
-        <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Team name" className={rowClass} maxLength={60} aria-label="Team name" />
-        <input value={link} onChange={(event) => setLink(event.target.value)} placeholder="short link" className={rowClass} maxLength={40} aria-label="Short link" />
-        <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password" className={rowClass} aria-label="Password for the new garden" />
-        <SettingsButton type="submit" variant="primary" disabled={saving || name.trim().length < 2 || password.trim().length < 4}>
-          {saving ? "Saving…" : "Add"}
-        </SettingsButton>
-      </form>
 
       {team ? (
         <>

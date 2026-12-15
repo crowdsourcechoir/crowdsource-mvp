@@ -6,6 +6,7 @@ import { chantGate } from "@/lib/fan-chant/store";
 import { readTeam } from "@/lib/fan-chant/teams";
 import ChantMissing from "../ChantMissing";
 import FanChantDemo from "../FanChantDemo";
+import FanChantEntry from "../FanChantEntry";
 import PasswordGate from "../PasswordGate";
 
 export const dynamic = "force-dynamic";
@@ -35,9 +36,15 @@ export default async function TeamGardenPage({
   const team = await readTeam(slug);
   if (!team) notFound();
   const focus = typeof searchParams.v === "string" ? searchParams.v.trim() : "";
-  if (await demoUnlocked(slug)) return <FanChantDemo teamId={slug} />;
-  if (!focus) return <PasswordGate team={slug} name={team.name} />;
-  const gate = await chantGate(focus);
-  if (gate?.public && gate.teamId === slug) return <FanChantDemo teamId={slug} watchId={focus} />;
-  return <ChantMissing />;
+  let screen = <PasswordGate team={slug} name={team.name} />;
+  if (await demoUnlocked(slug)) screen = <FanChantDemo teamId={slug} />;
+  else if (focus) {
+    const gate = await chantGate(focus);
+    screen = gate?.public && gate.teamId === slug ? <FanChantDemo teamId={slug} watchId={focus} /> : <ChantMissing />;
+  }
+  return (
+    <FanChantEntry teamId={slug} name={team.name}>
+      {screen}
+    </FanChantEntry>
+  );
 }
