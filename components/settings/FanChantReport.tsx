@@ -28,8 +28,9 @@ export default function FanChantReport() {
       description="Counts for each team and campaign. Hearts are a signal. Featuring still decides what leads the garden."
     >
       {error ? <p className="text-sm text-white">{error}</p> : null}
+      <div className="csc-list">
       {teams.map((team) => (
-        <div key={team.teamId} className="space-y-3">
+        <div key={team.teamId} className="csc-list-row" style={{ flexDirection: "column", alignItems: "stretch" }}>
           <p className="text-sm font-semibold text-white">{team.name}</p>
           <StatGrid>
             <Stat label="In review" value={team.pending} />
@@ -56,6 +57,7 @@ export default function FanChantReport() {
           ) : null}
         </div>
       ))}
+      </div>
     </SettingsPanel>
   );
 }

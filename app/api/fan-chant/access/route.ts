@@ -57,7 +57,7 @@ export async function PATCH(request: Request) {
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as { password?: unknown; team?: unknown };
   const team = teamSlug(body.team) || FAN_CHANT_TEAM_ID;
-  const password = typeof body.password === "string" ? body.password : "";
+  const password = typeof body.password === "string" ? body.password.trim() : "";
   if (!(await passwordMatches(password, team))) {
     return NextResponse.json({ error: "That password did not match." }, { status: 401 });
   }

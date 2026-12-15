@@ -44,8 +44,12 @@ async function main() {
   if (upgraded.primaryColor !== "#ff2b2b") throw new Error("the Red Sox button should be bright red");
   if (!(await passwordMatches("redsox", "boston-red-sox"))) throw new Error("the Red Sox password should open that garden");
   if (await passwordMatches("redsox", "fan-chant")) throw new Error("the Red Sox password should stay on that garden");
+  await saveTeam({ id: "boston-red-sox" }, hashFanChantPassword("fenway1"));
+  if (!(await passwordMatches("fenway1", "boston-red-sox"))) throw new Error("a new Red Sox password should open that garden");
+  if (await passwordMatches("redsox", "boston-red-sox")) throw new Error("the old Red Sox password should stop working");
   await saveTeam({ id: "boston-red-sox", prompt: "Fenway" });
   if ((await readTeam("boston-red-sox"))?.prompt !== "Fenway") throw new Error("a saved Red Sox look should stay");
+  if (!(await passwordMatches("fenway1", "boston-red-sox"))) throw new Error("saving the look should keep the new password");
 
   const demo = await readTeam("fan-chant");
   if (!demo || demo.prompt || demo.primaryColor || demo.stadiumImage !== "/fan-chant/stands.jpg") {
