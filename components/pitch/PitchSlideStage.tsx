@@ -699,7 +699,8 @@ function SlideCopy({
             style={{ gridTemplateColumns: `${leftSpan}fr ${rightSpan}fr` }}
           >
             {renderBlock(blockIndex, previous, measured ? cursor : null)}
-            {renderBlock(nextIndex, raw.type, measured ? cursor + 1 : null)}
+            {/* The right cell sits beside the left one, so it keeps the same gap under the block above the pair. */}
+            {renderBlock(nextIndex, previous, measured ? cursor + 1 : null)}
           </div>
         );
         cursor += 2;
