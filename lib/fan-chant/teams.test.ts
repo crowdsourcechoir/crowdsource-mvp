@@ -21,7 +21,7 @@ async function main() {
   if (!(await passwordMatches("fan-chant", "fan-chant"))) throw new Error("the generic garden should keep the starter password");
 
   const sox = await readTeam("boston-red-sox");
-  if (!sox || sox.name !== "Boston Red Sox" || sox.primaryColor !== "#d53a36" || sox.secondaryColor !== "#001544") {
+  if (!sox || sox.name !== "Boston Red Sox" || sox.primaryColor !== "#ff2b2b" || sox.secondaryColor !== "#001544") {
     throw new Error("the Red Sox garden should use their red and navy");
   }
   if (sox.logoImage !== "/brand/fan-chant/boston-red-sox.png" || sox.recordLabel !== "Chant for the Sox") {
@@ -35,11 +35,13 @@ async function main() {
     stadiumImage: "/fan-chant/stands.jpg",
     jumbotronImage: "/fan-chant/jumbotron.jpg",
     crowdImage: "/fan-chant/hands.png",
+    primaryColor: "#d53a36",
   });
   const upgraded = await readTeam("boston-red-sox");
   if (upgraded?.jumbotronImage !== "/fan-chant/red-sox-jumbotron.jpg" || upgraded.crowdImage !== "/fan-chant/red-sox-hands.png") {
     throw new Error("an older Red Sox garden should pick up the ballpark");
   }
+  if (upgraded.primaryColor !== "#ff2b2b") throw new Error("the Red Sox button should be bright red");
   if (!(await passwordMatches("redsox", "boston-red-sox"))) throw new Error("the Red Sox password should open that garden");
   if (await passwordMatches("redsox", "fan-chant")) throw new Error("the Red Sox password should stay on that garden");
   await saveTeam({ id: "boston-red-sox", prompt: "Fenway" });

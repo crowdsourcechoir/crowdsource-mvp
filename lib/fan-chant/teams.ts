@@ -159,7 +159,7 @@ const BOSTON_RED_SOX: FanChantTeam = {
   ...DEFAULT_TEAM_LOOK,
   name: "Boston Red Sox",
   prompt: "Let's go Red Sox",
-  primaryColor: "#d53a36",
+  primaryColor: "#ff2b2b",
   secondaryColor: "#001544",
   logoImage: "/brand/fan-chant/boston-red-sox.png",
   stadiumImage: "/fan-chant/red-sox-stands.jpg",
@@ -178,8 +178,14 @@ async function withBallpark(team: FanChantTeam): Promise<FanChantTeam> {
     stadiumImage: team.stadiumImage === DEFAULT_TEAM_LOOK.stadiumImage ? BOSTON_RED_SOX.stadiumImage : team.stadiumImage,
     jumbotronImage: team.jumbotronImage === DEFAULT_TEAM_LOOK.jumbotronImage ? BOSTON_RED_SOX.jumbotronImage : team.jumbotronImage,
     crowdImage: team.crowdImage === DEFAULT_TEAM_LOOK.crowdImage ? BOSTON_RED_SOX.crowdImage : team.crowdImage,
+    primaryColor: team.primaryColor === "#d53a36" ? BOSTON_RED_SOX.primaryColor : team.primaryColor,
   };
-  if (next.stadiumImage !== team.stadiumImage || next.jumbotronImage !== team.jumbotronImage || next.crowdImage !== team.crowdImage) {
+  if (
+    next.stadiumImage !== team.stadiumImage ||
+    next.jumbotronImage !== team.jumbotronImage ||
+    next.crowdImage !== team.crowdImage ||
+    next.primaryColor !== team.primaryColor
+  ) {
     await writeJson(`${TEAM_DIR}/${next.id}.json`, next);
   }
   return next;

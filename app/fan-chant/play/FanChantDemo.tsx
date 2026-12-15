@@ -908,7 +908,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
     );
 
   const teamButton = garden.primaryColor
-    ? { borderColor: garden.secondaryColor || garden.primaryColor, backgroundColor: `${garden.primaryColor}26` }
+    ? { borderColor: garden.primaryColor, backgroundColor: garden.primaryColor, color: "#ffffff" }
     : undefined;
 
   return (
