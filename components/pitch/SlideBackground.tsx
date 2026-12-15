@@ -1,7 +1,7 @@
 "use client";
 
 import type { PitchSlide } from "@/app/sobeca-song-garden/content";
-import { GradedPhoto } from "@/components/pitch/GradedPhoto";
+import { GradedPhoto, useMediaGrade } from "@/components/pitch/GradedPhoto";
 
 type SlideBackgroundProps = {
   slide: Pick<PitchSlide, "image" | "imageAlt" | "video" | "photoOverlay" | "photoOverlayAmount" | "photoOverlayColor">;
@@ -13,9 +13,15 @@ type SlideBackgroundProps = {
 /** Full-bleed slide media: looping video when set, otherwise the graded photo. */
 export function SlideBackground({ slide, className = "h-full w-full", decorative = false }: SlideBackgroundProps) {
   const alt = decorative ? "" : slide.imageAlt;
+  const grade = useMediaGrade({
+    overlay: slide.photoOverlay,
+    amount: slide.photoOverlayAmount ?? 1,
+    color: slide.photoOverlayColor,
+  });
   if (slide.video) {
     return (
       <div className={`relative overflow-hidden bg-black ${className}`}>
+        {grade.svg}
         <GradedPhoto
           src={slide.image}
           alt={alt}
@@ -27,6 +33,7 @@ export function SlideBackground({ slide, className = "h-full w-full", decorative
         <video
           key={slide.video}
           className="absolute inset-0 h-full w-full object-cover"
+          style={grade.style}
           src={slide.video}
           poster={slide.image}
           muted

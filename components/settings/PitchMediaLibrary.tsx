@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { GradedPhoto } from "@/components/pitch/GradedPhoto";
+import { GradedPhoto, GradedVideo } from "@/components/pitch/GradedPhoto";
 import type { LibraryPhoto } from "@/lib/pitches/photo-library";
 import type { LibraryVideo } from "@/lib/pitches/video-library";
 import {
@@ -185,7 +185,13 @@ export function PitchMediaLibrary({
                         className="relative block aspect-video overflow-hidden rounded border-2 bg-black"
                         style={{ borderColor: selected ? "var(--csc-accent)" : "var(--csc-row-divider)" }}
                       >
-                        <video src={video.src} muted playsInline preload="metadata" className="h-full w-full object-contain" />
+                        <GradedVideo
+                          src={video.src}
+                          overlay={overlay?.enabled ? "salmon" : undefined}
+                          amount={overlay?.amount ?? 1}
+                          color={overlay?.color}
+                          className="h-full w-full"
+                        />
                         <span className="absolute left-1.5 top-1.5 rounded bg-black/75 px-1.5 py-0.5 text-[10px] text-white">
                           Video
                         </span>
