@@ -88,6 +88,17 @@ function overlayBlock(base: CopyBlock, incoming: unknown): CopyBlock {
     return { ...base, alt: next.alt, ...(width ? { width } : { width: undefined }) };
   }
 
+  if (base.type === "video" && next.type === "video" && typeof next.alt === "string") {
+    const src = safeImage(next.src, "");
+    const width = clampPagePhotoWidth("width" in next ? next.width : base.width);
+    return {
+      ...base,
+      ...(src ? { src } : {}),
+      alt: next.alt.slice(0, 300),
+      ...(width ? { width } : { width: undefined }),
+    };
+  }
+
   return base;
 }
 

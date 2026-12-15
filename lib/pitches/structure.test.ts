@@ -258,6 +258,9 @@ assert.equal(duplicatedBlock.slides[1]?.blocks[1]?.type, "paragraph");
 const photoOnly = blockForAddChoice("photo");
 assert.equal(photoOnly.type, "image");
 assert.equal("text" in photoOnly, false);
+const videoOnly = blockForAddChoice("video");
+assert.equal(videoOnly.type, "video");
+assert.equal("src" in videoOnly ? videoOnly.src : "missing", "");
 
 const insertedBlock = insertBlock(start, "close", 1, blockForAddChoice("kicker"));
 if ("error" in insertedBlock) throw new Error(insertedBlock.error);

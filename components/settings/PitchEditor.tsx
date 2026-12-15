@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { CopyBlock, ListItemMedia, PitchSlide } from "@/app/sobeca-song-garden/content";
 import { DEFAULT_COPY_COLOR } from "@/lib/sobeca-pitch/copy";
 import { PHOTO_LIBRARY } from "@/lib/pitches/photo-library";
+import { directVideoUrl } from "@/lib/pitches/video-source";
 import { uploadedLibraryVideos, videoTitleFromFilename, type LibraryVideo } from "@/lib/pitches/video-library";
 import { plainPitchText } from "@/lib/pitches/rich-text";
 import { paragraphIndentChoice, sectionIndentDefault } from "@/lib/pitches/section-indent";
@@ -315,6 +316,8 @@ export default function PitchEditor({
     | { kind: "list-item"; slideId: string; blockIndex: number; itemIndex: number }
     | { kind: "image"; slideId: string; blockIndex: number }
     | { kind: "new-image"; slideId: string; index: number; replace?: boolean }
+    | { kind: "video"; slideId: string; blockIndex: number }
+    | { kind: "new-video"; slideId: string; index: number; replace?: boolean }
     | null
   >(null);
   const [slashTarget, setSlashTarget] = useState<{ slideId: string; blockIndex: number } | null>(null);
@@ -829,7 +832,8 @@ export default function PitchEditor({
     slideId: string,
     targetKey: string,
     file: File,
-    apply: (url: string, alt: string) => void
+    apply: (url: string, alt: string) => void,
+    kind: "image" | "video" = "image"
   ) {
     setUploadingInlineKey(targetKey);
     try {
@@ -841,7 +845,7 @@ export default function PitchEditor({
           name: file.name,
           contentType: file.type,
           size: file.size,
-          kind: "image",
+          kind,
         }),
       });
       const prep = await prepared.json();
@@ -853,9 +857,9 @@ export default function PitchEditor({
       });
       if (!put.ok) throw new Error("Upload failed");
       const url = prep.upload.publicUrl as string;
-      const alt = videoTitleFromFilename(file.name) || "Supporting image";
+      const alt = videoTitleFromFilename(file.name) || (kind === "video" ? "Video" : "Supporting image");
       apply(url, alt);
-      showToast("Supporting photo uploaded");
+      showToast(kind === "video" ? "Video uploaded" : "Supporting photo uploaded");
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Upload failed");
     } finally {
@@ -1140,9 +1144,11 @@ export default function PitchEditor({
   }
 
   function placeBlock(slideId: string, index: number, choice: AddBlockChoice) {
-    if (choice === "photo") {
+    if (choice === "photo" || choice === "video") {
       setSlashTarget(null);
-      setMediaTarget({ kind: "new-image", slideId, index });
+      setMediaTarget(
+        choice === "video" ? { kind: "new-video", slideId, index } : { kind: "new-image", slideId, index }
+      );
       return;
     }
     const current = slidesRef.current ?? [];
@@ -1165,9 +1171,13 @@ export default function PitchEditor({
   }
 
   function replaceFocusedBlock(slideId: string, index: number, choice: AddBlockChoice) {
-    if (choice === "photo") {
+    if (choice === "photo" || choice === "video") {
       setSlashTarget(null);
-      setMediaTarget({ kind: "new-image", slideId, index, replace: true });
+      setMediaTarget(
+        choice === "video"
+          ? { kind: "new-video", slideId, index, replace: true }
+          : { kind: "new-image", slideId, index, replace: true }
+      );
       return;
     }
     const current = slidesRef.current ?? [];
@@ -1310,7 +1320,7 @@ export default function PitchEditor({
   }
 
   function writeStageText(slideId: string, field: StageField, value: string) {
-    if (field.kind === "image") return;
+    if (field.kind === "image" || field.kind === "video") return;
     if (field.kind === "closing") {
       patchSlide(slideId, (current) => ({ ...current, bottom: value }), { kind: "closing" });
       return;
@@ -1422,7 +1432,7 @@ export default function PitchEditor({
   }
 
   function writePhoto(slideId: string, target: StageMediaTarget, next: ListItemMedia | null) {
-    if (target.kind === "image") return;
+    if (target.kind === "image" || target.kind === "video") return;
     if (target.kind === "list-item") applyListPhoto(slideId, target.blockIndex, target.itemIndex, next);
     else applyBlockPhoto(slideId, target.blockIndex, next);
   }
@@ -1452,8 +1462,40 @@ export default function PitchEditor({
     return true;
   }
 
+  function commitStandaloneVideo(slideId: string, index: number, src: string, alt: string, replace: boolean) {
+    const url = directVideoUrl(src);
+    if (!url) {
+      showToast("Use an https link, or a YouTube or Vimeo URL.");
+      return false;
+    }
+    const block = { type: "video" as const, src: url, alt };
+    if (replace) {
+      patchSlide(slideId, (current) => {
+        if (!current.blocks[index]) return current;
+        const existing = current.blocks[index];
+        const width = existing?.type === "video" ? existing.width : existing?.type === "image" ? existing.width : undefined;
+        return updateBlock(current, index, { ...block, ...(width ? { width } : {}) });
+      });
+      focusStageField(slideId, { kind: "video", blockIndex: index });
+      setMediaTarget(null);
+      return true;
+    }
+    const current = slidesRef.current ?? [];
+    const result = insertBlock(current, slideId, index, block);
+    if ("error" in result) {
+      showToast(result.error);
+      return false;
+    }
+    commit(result);
+    const count = current.find((item) => item.id === slideId)?.blocks.length ?? index;
+    writeKeys(slideId, insertBlockKey(keysFor(slideId, count), index, `b-${Math.random().toString(36).slice(2, 10)}`));
+    focusStageField(slideId, { kind: "video", blockIndex: index });
+    setMediaTarget(null);
+    return true;
+  }
+
   function readPhoto(slideId: string, target: StageMediaTarget): ListItemMedia | null {
-    if (target.kind === "image") return null;
+    if (target.kind === "image" || target.kind === "video") return null;
     return target.kind === "list-item"
       ? currentListMedia(slideId, target.blockIndex, target.itemIndex)
       : currentBlockMedia(slideId, target.blockIndex);
@@ -1492,14 +1534,15 @@ export default function PitchEditor({
       onOpenMedia: (target) => setMediaTarget({ ...target, slideId }),
       onPhotoWidth: (target, width) => {
         gestureRef.current = true;
-        if (target.kind === "image") {
-          armHistory(`photo:${slideId}:image:${target.blockIndex}`);
+        if (target.kind === "image" || target.kind === "video") {
+          const mediaType = target.kind;
+          armHistory(`photo:${slideId}:${mediaType}:${target.blockIndex}`);
           const nextWidth = clampPagePhotoWidth(width);
           patchSlide(slideId, (current) => {
             const existing = current.blocks[target.blockIndex];
-            if (existing?.type !== "image") return current;
+            if (existing?.type !== mediaType) return current;
             return updateBlock(current, target.blockIndex, {
-              type: "image",
+              type: mediaType,
               src: existing.src,
               alt: existing.alt,
               ...(nextWidth ? { width: nextWidth } : {}),
@@ -2558,9 +2601,11 @@ export default function PitchEditor({
             title={
               mediaTarget.kind === "slide"
                 ? "Slide background"
-                : mediaTarget.kind === "image" || mediaTarget.kind === "new-image"
-                  ? "Photo"
-                  : "Supporting photo"
+                : mediaTarget.kind === "video" || mediaTarget.kind === "new-video"
+                  ? "Video"
+                  : mediaTarget.kind === "image" || mediaTarget.kind === "new-image"
+                    ? "Photo"
+                    : "Supporting photo"
             }
             photos={PHOTO_LIBRARY}
             videos={libraryVideos}
@@ -2577,9 +2622,15 @@ export default function PitchEditor({
             selectedVideo={
               mediaTarget.kind === "slide"
                 ? deck.find((item) => item.id === mediaTarget.slideId)?.video ?? undefined
-                : undefined
+                : mediaTarget.kind === "video"
+                  ? (() => {
+                      const block = deck.find((item) => item.id === mediaTarget.slideId)?.blocks[mediaTarget.blockIndex];
+                      return block?.type === "video" ? block.src : undefined;
+                    })()
+                  : undefined
             }
-            allowVideo={mediaTarget.kind === "slide"}
+            allowVideo={mediaTarget.kind === "slide" || mediaTarget.kind === "video" || mediaTarget.kind === "new-video"}
+            videosOnly={mediaTarget.kind === "video" || mediaTarget.kind === "new-video"}
             uploading={Boolean(uploadingId) || Boolean(uploadingInlineKey)}
             overlay={
               mediaTarget.kind === "slide"
@@ -2633,6 +2684,7 @@ export default function PitchEditor({
                 commitStandalonePhoto(target.slideId, target.index, photo.src, photo.alt, Boolean(target.replace));
                 return;
               }
+              if (target.kind !== "list-item") return;
               patchSlide(target.slideId, (current) => {
                 const existing = current.blocks[target.blockIndex];
                 if (existing?.type !== "list") return current;
@@ -2654,32 +2706,80 @@ export default function PitchEditor({
               });
             }}
             onPickVideo={(video) => {
-              if (mediaTarget.kind !== "slide") return;
+              const target = mediaTarget;
               rememberHistory();
-              patchSlide(mediaTarget.slideId, (current) => ({
+              if (target.kind === "new-video") {
+                commitStandaloneVideo(target.slideId, target.index, video.src, video.label, Boolean(target.replace));
+                return;
+              }
+              if (target.kind === "video") {
+                patchSlide(target.slideId, (current) => {
+                  const existing = current.blocks[target.blockIndex];
+                  if (existing?.type !== "video") return current;
+                  return updateBlock(current, target.blockIndex, {
+                    type: "video",
+                    src: video.src,
+                    alt: video.label,
+                    ...(existing.width ? { width: existing.width } : {}),
+                  });
+                });
+                return;
+              }
+              if (target.kind !== "slide") return;
+              patchSlide(target.slideId, (current) => ({
                 ...current,
                 video: video.src,
                 videoLabel: video.label,
               }));
             }}
-            onRemoveVideo={() => {
-              if (mediaTarget.kind !== "slide") return;
+            onUseUrl={(url) => {
+              const target = mediaTarget;
+              if (target.kind !== "new-video" && target.kind !== "video") return;
               rememberHistory();
-              patchSlide(mediaTarget.slideId, (current) => ({
-                ...current,
-                video: undefined,
-                videoLabel: undefined,
-              }));
+              if (target.kind === "new-video") {
+                commitStandaloneVideo(target.slideId, target.index, url, "Video", Boolean(target.replace));
+                return;
+              }
+              const next = directVideoUrl(url);
+              if (!next) {
+                showToast("Use an https link, or a YouTube or Vimeo URL.");
+                return;
+              }
+              patchSlide(target.slideId, (current) => {
+                const existing = current.blocks[target.blockIndex];
+                if (existing?.type !== "video") return current;
+                return updateBlock(current, target.blockIndex, {
+                  type: "video",
+                  src: next,
+                  alt: existing.alt || "Video",
+                  ...(existing.width ? { width: existing.width } : {}),
+                });
+              });
             }}
-            onOverlay={(next) => {
-              if (mediaTarget.kind !== "slide") return;
-              patchSlide(mediaTarget.slideId, (current) => ({
-                ...current,
-                photoOverlay: next.enabled ? "salmon" : undefined,
-                photoOverlayAmount: next.amount,
-                ...(next.color ? { photoOverlayColor: next.color } : {}),
-              }));
-            }}
+            onRemoveVideo={
+              mediaTarget.kind === "slide"
+                ? () => {
+                    rememberHistory();
+                    patchSlide(mediaTarget.slideId, (current) => ({
+                      ...current,
+                      video: undefined,
+                      videoLabel: undefined,
+                    }));
+                  }
+                : undefined
+            }
+            onOverlay={
+              mediaTarget.kind === "slide"
+                ? (next) => {
+                    patchSlide(mediaTarget.slideId, (current) => ({
+                      ...current,
+                      photoOverlay: next.enabled ? "salmon" : undefined,
+                      photoOverlayAmount: next.amount,
+                      ...(next.color ? { photoOverlayColor: next.color } : {}),
+                    }));
+                  }
+                : undefined
+            }
             onUploadPhoto={(file) => {
               const target = mediaTarget;
               const slide = deck.find((item) => item.id === target.slideId);
@@ -2696,6 +2796,7 @@ export default function PitchEditor({
                 });
                 return;
               }
+              if (target.kind !== "image" && target.kind !== "block" && target.kind !== "list-item") return;
               const key =
                 target.kind === "image"
                   ? `${slide.id}-${target.blockIndex}-photo`
@@ -2746,11 +2847,42 @@ export default function PitchEditor({
               });
             }}
             onUploadVideo={(file) => {
-              if (mediaTarget.kind !== "slide") return;
-              const slide = deck.find((item) => item.id === mediaTarget.slideId);
+              const target = mediaTarget;
+              const slide = deck.find((item) => item.id === target.slideId);
               if (!slide) return;
-              rememberHistory();
-              void replaceMedia(slide, file, "video");
+              if (target.kind === "slide") {
+                rememberHistory();
+                void replaceMedia(slide, file, "video");
+                return;
+              }
+              if (target.kind !== "new-video" && target.kind !== "video") return;
+              const key =
+                target.kind === "new-video"
+                  ? `${slide.id}-new-video-${target.index}`
+                  : `${slide.id}-${target.blockIndex}-video`;
+              void uploadInlinePhoto(
+                slide.id,
+                key,
+                file,
+                (url, alt) => {
+                  rememberHistory();
+                  if (target.kind === "new-video") {
+                    commitStandaloneVideo(slide.id, target.index, url, alt, Boolean(target.replace));
+                    return;
+                  }
+                  patchSlide(slide.id, (current) => {
+                    const existing = current.blocks[target.blockIndex];
+                    if (existing?.type !== "video") return current;
+                    return updateBlock(current, target.blockIndex, {
+                      type: "video",
+                      src: url,
+                      alt,
+                      ...(existing.width ? { width: existing.width } : {}),
+                    });
+                  });
+                },
+                "video"
+              );
             }}
           />
         ) : null}

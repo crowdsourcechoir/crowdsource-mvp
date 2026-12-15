@@ -7,6 +7,7 @@ type VideoSlide = {
   video?: string | null;
   videoLabel?: string | null;
   imageAlt?: string | null;
+  blocks?: Array<{ type?: string | null; src?: string | null; alt?: string | null }> | null;
 };
 
 type VideoPitch = {
@@ -60,13 +61,25 @@ export function uploadedLibraryVideos(pitches: VideoPitch[]): LibraryVideo[] {
     const name = pitch.name?.trim() || "";
     for (const slide of pitch.slides ?? []) {
       const src = safeVideoUrl(slide.video ?? "");
-      if (!src || seen.has(src)) continue;
-      seen.add(src);
-      const saved = slide.videoLabel?.trim() || "";
-      videos.push({
-        src,
-        label: saved || rememberedVideoTitle(src) || name || "Uploaded video",
-      });
+      if (src && !seen.has(src)) {
+        seen.add(src);
+        const saved = slide.videoLabel?.trim() || "";
+        videos.push({
+          src,
+          label: saved || rememberedVideoTitle(src) || name || "Uploaded video",
+        });
+      }
+      for (const block of slide.blocks ?? []) {
+        if (block.type !== "video") continue;
+        const inset = safeVideoUrl(block.src ?? "");
+        if (!inset || seen.has(inset)) continue;
+        seen.add(inset);
+        const saved = block.alt?.trim() || "";
+        videos.push({
+          src: inset,
+          label: saved || rememberedVideoTitle(inset) || name || "Uploaded video",
+        });
+      }
     }
   }
   return videos;

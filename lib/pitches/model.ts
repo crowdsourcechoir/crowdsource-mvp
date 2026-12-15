@@ -366,6 +366,13 @@ function isBlock(value: unknown): value is CopyBlock {
     if (block.width !== undefined && (typeof block.width !== "number" || !Number.isFinite(block.width))) return false;
     return true;
   }
+  if (block.type === "video") {
+    if (typeof block.src !== "string" || block.src.length > 500 || typeof block.alt !== "string" || block.alt.length > 300) {
+      return false;
+    }
+    if (block.width !== undefined && (typeof block.width !== "number" || !Number.isFinite(block.width))) return false;
+    return true;
+  }
   if (!("text" in block) || typeof block.text !== "string" || block.text.length > MAX_TEXT) return false;
   if (block.image !== undefined && (typeof block.image !== "string" || block.image.length > 500)) return false;
   if (block.imageAlt !== undefined && (typeof block.imageAlt !== "string" || block.imageAlt.length > 300)) return false;
@@ -476,6 +483,15 @@ function copyBlock(block: CopyBlock): CopyBlock {
       type: "image",
       src: safeImage(block.src, SEED_PHOTO),
       alt: typeof block.alt === "string" ? block.alt.slice(0, 300) : "",
+      ...(width ? { width } : {}),
+    };
+  }
+  if (block.type === "video") {
+    const width = clampPagePhotoWidth(block.width);
+    return {
+      type: "video",
+      src: safeVideo(block.src) ?? "",
+      alt: typeof block.alt === "string" ? block.alt.trim().slice(0, 300) : "",
       ...(width ? { width } : {}),
     };
   }
@@ -603,6 +619,17 @@ function overlayBlock(base: CopyBlock, incoming: unknown): CopyBlock {
       ...base,
       alt: typeof next.alt === "string" ? next.alt.slice(0, 300) : base.alt,
       src: safeImage(next.src, base.src),
+      ...(width ? { width } : { width: undefined }),
+      ...layoutFrom(next),
+    };
+  }
+
+  if (base.type === "video" && next.type === "video") {
+    const width = clampPagePhotoWidth(next.width ?? base.width);
+    return {
+      ...base,
+      alt: typeof next.alt === "string" ? next.alt.trim().slice(0, 300) : base.alt,
+      src: safeVideo(next.src) ?? base.src,
       ...(width ? { width } : { width: undefined }),
       ...layoutFrom(next),
     };

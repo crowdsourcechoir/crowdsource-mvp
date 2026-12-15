@@ -19,13 +19,19 @@ const videos = uploadedLibraryVideos([
   },
   {
     name: "Visit Bellevue",
-    slides: [{ video: "https://cdn.example/loop.mp4", videoLabel: "Hands up" }],
+    slides: [
+      {
+        video: "https://cdn.example/loop.mp4",
+        videoLabel: "Hands up",
+        blocks: [{ type: "video", src: "https://cdn.example/inset.mp4", alt: "Inset clip" }],
+      },
+    ],
   },
 ]);
 
 assert.deepEqual(
   videos.map((video) => video.label),
-  ["Your love keeps lifting me higher", "Hands up"]
+  ["Your love keeps lifting me higher", "Hands up", "Inset clip"]
 );
 
 console.log("video library ok", videos.length);

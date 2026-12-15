@@ -4,6 +4,7 @@ import { useContext, useRef, type ReactNode } from "react";
 import type { CopyBlock, ListItemMedia, PitchSlide } from "@/app/sobeca-song-garden/content";
 import { HeadingMark } from "@/components/pitch/HeadingMark";
 import { InlineMediaRow, InlinePitchImage } from "@/components/pitch/InlinePitchImage";
+import { PitchInsetVideo } from "@/components/pitch/PitchInsetVideo";
 import { PitchText } from "@/components/pitch/PitchText";
 import { StageText } from "@/components/pitch/StageText";
 import { StageEditContext, stageFieldKey, type StageField, type StageSession } from "@/components/pitch/stage-edit";
@@ -393,6 +394,66 @@ function Block({
       </div>
     );
   }
+  if (block.type === "video") {
+    const width = resolvePagePhotoWidth(block.width);
+    const picture = <PitchInsetVideo src={block.src} label={block.alt} />;
+    if (!session || !block.src) {
+      return (
+        <div className="mt-8" style={{ width: `${width}%` }}>
+          {picture}
+        </div>
+      );
+    }
+    return (
+      <div
+        data-stage-block={String(blockIndex)}
+        data-stage-field={stageFieldKey({ kind: "video", blockIndex })}
+        className="relative mt-8"
+        style={{ width: `${width}%` }}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <div
+          onClick={(event) => {
+            event.stopPropagation();
+            session.onFocus({ kind: "video", blockIndex });
+          }}
+        >
+          {picture}
+        </div>
+        <button
+          type="button"
+          aria-label="Resize video"
+          title="Drag to resize"
+          className="absolute right-0 top-0 z-10 h-full w-2 cursor-ew-resize bg-[#CFFF81]/70"
+          onMouseDown={(event) => event.stopPropagation()}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const frame = event.currentTarget.parentElement?.parentElement;
+            const frameWidth = frame?.getBoundingClientRect().width || 1;
+            const startX = event.clientX;
+            const start = width;
+            session.onFocus({ kind: "video", blockIndex });
+            session.onGestureStart();
+            const move = (ev: PointerEvent) => {
+              const delta = ((ev.clientX - startX) / frameWidth) * 100;
+              const stepped = Math.round((start + delta) / PAGE_PHOTO_WIDTH_STEP) * PAGE_PHOTO_WIDTH_STEP;
+              session.onPhotoWidth(
+                { kind: "video", blockIndex },
+                Math.min(PAGE_PHOTO_WIDTH_MAX, Math.max(PAGE_PHOTO_WIDTH_MIN, stepped))
+              );
+            };
+            const up = () => {
+              window.removeEventListener("pointermove", move);
+              session.onGestureEnd();
+            };
+            window.addEventListener("pointermove", move);
+            window.addEventListener("pointerup", up, { once: true });
+          }}
+        />
+      </div>
+    );
+  }
   if (block.type === "list") {
     const hasMedia = Boolean(block.itemMedia?.some((media) => Boolean(media?.src)));
     return (
@@ -666,7 +727,7 @@ function SlideCopy({
           blockIndex={blockIndex}
           interactive={Boolean(edit)}
         />
-        {edit?.structureOpen && shown.type !== "image" ? (
+        {edit?.structureOpen && shown.type !== "image" && shown.type !== "video" ? (
           <BlockWidthHandle
             side={resizeSide}
             paired={paired}

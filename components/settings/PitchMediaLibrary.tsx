@@ -19,6 +19,7 @@ export function PitchMediaLibrary({
   selectedPhoto,
   selectedVideo,
   allowVideo,
+  videosOnly = false,
   overlay,
   uploading,
   onClose,
@@ -26,6 +27,7 @@ export function PitchMediaLibrary({
   onPickVideo,
   onUploadPhoto,
   onUploadVideo,
+  onUseUrl,
   onRemoveVideo,
   onOverlay,
 }: {
@@ -35,6 +37,8 @@ export function PitchMediaLibrary({
   selectedPhoto?: string;
   selectedVideo?: string;
   allowVideo: boolean;
+  /** Inset video: upload, paste a URL, or pick a video. Photos stay hidden. */
+  videosOnly?: boolean;
   overlay?: { enabled: boolean; amount: number; color?: string };
   uploading: boolean;
   onClose: () => void;
@@ -42,11 +46,13 @@ export function PitchMediaLibrary({
   onPickVideo?: (video: LibraryVideo) => void;
   onUploadPhoto: (file: File) => void;
   onUploadVideo?: (file: File) => void;
+  onUseUrl?: (url: string) => void;
   onRemoveVideo?: () => void;
   onOverlay?: (next: { enabled: boolean; amount: number; color?: string }) => void;
 }) {
-  const [filter, setFilter] = useState<MediaLibraryFilter>("all");
+  const [filter, setFilter] = useState<MediaLibraryFilter>(videosOnly ? "videos" : "all");
   const [query, setQuery] = useState("");
+  const [url, setUrl] = useState("");
   const shownPhotos = useMemo(() => filterLibraryPhotos(photos, filter, query), [photos, filter, query]);
   const shownVideos = useMemo(
     () => (allowVideo ? filterLibraryVideos(videos, filter, query) : []),
@@ -88,7 +94,7 @@ export function PitchMediaLibrary({
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search photos and videos"
+            placeholder={videosOnly ? "Search videos" : "Search photos and videos"}
             aria-label="Search media"
             className="min-w-[12rem] flex-1 rounded border border-white/15 bg-black px-2.5 py-1.5 text-sm text-white placeholder:text-white/35 focus:border-[var(--csc-accent)] focus:outline-none"
           />
@@ -96,20 +102,27 @@ export function PitchMediaLibrary({
             {uploading ? "Uploading…" : "Upload"}
             <input
               type="file"
-              accept={allowVideo ? "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" : "image/jpeg,image/png,image/webp,image/gif"}
+              accept={
+                videosOnly
+                  ? "video/mp4,video/webm,video/quicktime"
+                  : allowVideo
+                    ? "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+                    : "image/jpeg,image/png,image/webp,image/gif"
+              }
               className="sr-only"
               disabled={uploading}
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 event.target.value = "";
                 if (!file) return;
-                if (file.type.startsWith("video/") && onUploadVideo) onUploadVideo(file);
+                if ((videosOnly || file.type.startsWith("video/")) && onUploadVideo) onUploadVideo(file);
                 else onUploadPhoto(file);
               }}
             />
           </label>
         </div>
 
+        {videosOnly ? null : (
         <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Media filters">
           {MEDIA_LIBRARY_FILTERS.filter((option) => allowVideo || option.key !== "videos").map((option) => (
             <button
@@ -127,8 +140,33 @@ export function PitchMediaLibrary({
             </button>
           ))}
         </div>
+        )}
+
+        {onUseUrl ? (
+          <form
+            className="mt-3 flex gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onUseUrl(url);
+            }}
+          >
+            <input
+              value={url}
+              onChange={(event) => setUrl(event.target.value)}
+              placeholder="https://… or a YouTube or Vimeo link"
+              aria-label="Video URL"
+              className="min-w-0 flex-1 rounded border border-white/15 bg-black px-2.5 py-1.5 text-sm text-white placeholder:text-white/35 focus:border-[var(--csc-accent)] focus:outline-none"
+            />
+            <button type="submit" className="csc-link text-xs font-medium">
+              Use URL
+            </button>
+          </form>
+        ) : null}
 
         <div className="mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+          {videosOnly && shownVideos.length === 0 ? (
+            <p className="text-sm text-white/55">Upload a video or paste a link. Videos already on a pitch show up here.</p>
+          ) : null}
           {shownVideos.length > 0 ? (
             <div>
               <p className="text-xs font-medium text-white/55">Videos</p>
@@ -160,7 +198,7 @@ export function PitchMediaLibrary({
             </div>
           ) : null}
 
-          {filter !== "videos" ? (
+          {!videosOnly && filter !== "videos" ? (
             <div>
               <p className="text-xs font-medium text-white/55">Photos ({shownPhotos.length})</p>
               {shownPhotos.length === 0 ? (

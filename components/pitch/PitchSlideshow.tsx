@@ -260,7 +260,7 @@ export default function PitchSlideshow({
     startRef.current = {
       x: event.clientX,
       y: event.clientY,
-      interactive: Boolean(target?.closest("button, a, input, textarea, label")),
+      interactive: Boolean(target?.closest("button, a, input, textarea, label, video, iframe")),
     };
   }
 

@@ -389,14 +389,22 @@ function StageToolbar({
           <option value="paragraph">Paragraph</option>
         </select>
       ) : (
-        <span className="px-1 text-[11px] text-white/55">{block.type === "list" ? "List" : block.type === "table" ? "Table" : "Photo"}</span>
+        <span className="px-1 text-[11px] text-white/55">
+          {block.type === "list" ? "List" : block.type === "table" ? "Table" : block.type === "video" ? "Video" : "Photo"}
+        </span>
       )}
-      {block.type === "image" ? (
+      {block.type === "image" || block.type === "video" ? (
         <>
           <button
             type="button"
             className={toolButton(false)}
-            onClick={() => edit.onOpenMedia({ kind: "image", blockIndex: active.blockIndex })}
+            onClick={() =>
+              edit.onOpenMedia(
+                block.type === "video"
+                  ? { kind: "video", blockIndex: active.blockIndex }
+                  : { kind: "image", blockIndex: active.blockIndex }
+              )
+            }
           >
             Change
           </button>
@@ -405,11 +413,18 @@ function StageToolbar({
             min={PAGE_PHOTO_WIDTH_MIN}
             max={PAGE_PHOTO_WIDTH_MAX}
             step={PAGE_PHOTO_WIDTH_STEP}
-            aria-label="Photo size"
+            aria-label={block.type === "video" ? "Video size" : "Photo size"}
             value={resolvePagePhotoWidth(block.width)}
             onPointerDown={() => edit.onGestureStart()}
             onPointerUp={() => edit.onGestureEnd()}
-            onChange={(event) => edit.onPhotoWidth({ kind: "image", blockIndex: active.blockIndex }, Number(event.target.value))}
+            onChange={(event) =>
+              edit.onPhotoWidth(
+                block.type === "video"
+                  ? { kind: "video", blockIndex: active.blockIndex }
+                  : { kind: "image", blockIndex: active.blockIndex },
+                Number(event.target.value)
+              )
+            }
             className="w-16 accent-[var(--csc-accent)]"
           />
         </>

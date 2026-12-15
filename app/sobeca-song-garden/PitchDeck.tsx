@@ -5,6 +5,7 @@ import type { CopyBlock, PitchSlide } from "./content";
 import { InlineMediaRow, InlinePitchImage } from "@/components/pitch/InlinePitchImage";
 import { PitchText } from "@/components/pitch/PitchText";
 import { pitchFollowMargin } from "@/lib/pitches/block-space";
+import { PitchInsetVideo } from "@/components/pitch/PitchInsetVideo";
 import { resolvePagePhotoWidth } from "@/lib/pitches/inline-photo";
 import { paragraphDrawsIndent, paragraphIndentChoice } from "@/lib/pitches/section-indent";
 
@@ -24,7 +25,7 @@ function splitLastSentence(text: string): { before: string; last: string } {
 function closingProse(blocks: CopyBlock[]): { index: number; before: string; last: string } | null {
   for (let index = blocks.length - 1; index >= 0; index -= 1) {
     const block = blocks[index];
-    if (block.type === "image") continue;
+    if (block.type === "image" || block.type === "video") continue;
     if (block.type !== "paragraph" && block.type !== "line") return null;
     if (block.image) return null;
     const { before, last } = splitLastSentence(block.text);
@@ -180,6 +181,13 @@ function Block({
         className="mt-10 w-full"
         style={{ width: `${resolvePagePhotoWidth(block.width)}%` }}
       />
+    );
+  }
+  if (block.type === "video") {
+    return (
+      <div className="mt-10" style={{ width: `${resolvePagePhotoWidth(block.width)}%` }}>
+        <PitchInsetVideo src={block.src} label={block.alt} />
+      </div>
     );
   }
   if (block.type === "list") {

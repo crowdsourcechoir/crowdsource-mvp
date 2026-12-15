@@ -597,6 +597,25 @@ const withVideo = acceptSlides([
 ]);
 assert.equal(withVideo?.[0]?.video, "https://cdn.example/pitch-loop.mp4");
 assert.equal(withVideo?.[0]?.videoLabel, "Your love keeps lifting me higher");
+const withInset = acceptSlides([
+  {
+    id: "title",
+    image: meetingNow.slides[0]!.image,
+    imageAlt: meetingNow.slides[0]!.imageAlt,
+    blocks: [
+      { type: "heading", text: "One" },
+      { type: "video", src: "  https://cdn.example/inset.mp4  ", alt: "  Grand opening  ", width: 60 },
+      { type: "video", src: "javascript:alert(1)", alt: "Blocked" },
+    ],
+  },
+]);
+const inset = withInset?.[0]?.blocks[1];
+const blocked = withInset?.[0]?.blocks[2];
+assert.equal(inset?.type, "video");
+assert.equal(inset && "src" in inset ? inset.src : "", "https://cdn.example/inset.mp4");
+assert.equal(inset && "alt" in inset ? inset.alt : "", "Grand opening");
+assert.equal(inset && "width" in inset ? inset.width : undefined, 60);
+assert.equal(blocked && "src" in blocked ? blocked.src : "kept", "");
 const blankVideo = acceptSlides([
   {
     id: "title",

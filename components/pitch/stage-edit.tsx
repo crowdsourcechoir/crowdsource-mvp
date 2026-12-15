@@ -10,12 +10,14 @@ export type StageField =
   | { kind: "table-header"; blockIndex: number; column: number }
   | { kind: "table-cell"; blockIndex: number; row: number; column: number }
   | { kind: "image"; blockIndex: number }
+  | { kind: "video"; blockIndex: number }
   | { kind: "closing" };
 
 export type StageMediaTarget =
   | { kind: "block"; blockIndex: number }
   | { kind: "list-item"; blockIndex: number; itemIndex: number }
-  | { kind: "image"; blockIndex: number };
+  | { kind: "image"; blockIndex: number }
+  | { kind: "video"; blockIndex: number };
 
 export function stageFieldKey(field: StageField): string {
   switch (field.kind) {
@@ -29,6 +31,8 @@ export function stageFieldKey(field: StageField): string {
       return `c${field.blockIndex}-${field.row}-${field.column}`;
     case "image":
       return `img${field.blockIndex}`;
+    case "video":
+      return `vid${field.blockIndex}`;
     case "closing":
       return "closing";
   }
@@ -65,7 +69,7 @@ export type StageSession = {
   onAddTableRow: (blockIndex: number) => void;
   onAddTableColumn: (blockIndex: number) => void;
   onDeleteTableRow: (blockIndex: number, rowIndex: number) => void;
-  onInsert: (index: number, choice: TextBlockType | "list" | "table" | "photo") => void;
+  onInsert: (index: number, choice: TextBlockType | "list" | "table" | "photo" | "video") => void;
   onBlockSpan: (blockIndex: number, span: number) => void;
   onBlockWidth: (blockIndex: number, mode: BlockWidthMode) => void;
   onDragStartBlock: (blockIndex: number, event: DragEvent<HTMLElement>) => void;
