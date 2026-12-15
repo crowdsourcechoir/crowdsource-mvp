@@ -18,6 +18,7 @@ type ReviewRow = {
   forwards: number;
   ready: boolean;
   marketingConsent: boolean;
+  teamId: string;
 };
 
 const VISIBILITY_LABEL: Record<ReviewRow["visibility"], string> = {
@@ -36,21 +37,29 @@ const VISIBILITY_TONE: Record<ReviewRow["visibility"], StatusTone> = {
 
 export default function FanChantReview() {
   const [chants, setChants] = useState<ReviewRow[]>([]);
+  const [teams, setTeams] = useState<{ id: string; name: string }[]>([]);
+  const [team, setTeam] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/fan-chant/review", { cache: "no-store" });
-    const body = (await res.json().catch(() => ({}))) as { chants?: ReviewRow[]; error?: string };
+    const query = team ? `?team=${encodeURIComponent(team)}` : "";
+    const res = await fetch(`/api/fan-chant/review${query}`, { cache: "no-store" });
+    const body = (await res.json().catch(() => ({}))) as {
+      chants?: ReviewRow[];
+      teams?: { id: string; name: string }[];
+      error?: string;
+    };
     if (!res.ok) {
       setError(body.error || "Could not load chants.");
       return;
     }
     setChants(body.chants ?? []);
+    setTeams(body.teams ?? []);
     setError(null);
-  }, []);
+  }, [team]);
 
   useEffect(() => {
     void load().catch(() => setError("Could not load chants."));
@@ -79,6 +88,21 @@ export default function FanChantReview() {
       title="Chants"
       description="Nothing plays in the garden until you approve it. Production status is for the creative team and does not publish the video."
     >
+      <label className="block max-w-xs text-sm text-white/70">
+        Team
+        <select
+          value={team}
+          onChange={(event) => setTeam(event.target.value)}
+          className="mt-1 w-full rounded-lg border border-white/15 bg-transparent px-3 py-2 text-sm text-white focus:border-[var(--csc-accent)] focus:outline-none"
+        >
+          <option value="">All teams</option>
+          {teams.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name}
+            </option>
+          ))}
+        </select>
+      </label>
       {error ? <p className="text-sm text-white">{error}</p> : null}
       {chants.length === 0 ? <p className="text-sm text-gray-400">No chants yet.</p> : null}
       <div className="csc-list">
@@ -87,6 +111,7 @@ export default function FanChantReview() {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-sm font-semibold text-white">{chant.fanName || "Unnamed"}</p>
+                <span className="text-xs text-gray-400">{teams.find((item) => item.id === chant.teamId)?.name || chant.teamId}</span>
                 <StatusPill tone={VISIBILITY_TONE[chant.visibility]}>{VISIBILITY_LABEL[chant.visibility]}</StatusPill>
                 {chant.featured ? <StatusPill tone="ok">Featured</StatusPill> : null}
                 {!chant.ready ? <StatusPill tone="warn">File missing</StatusPill> : null}

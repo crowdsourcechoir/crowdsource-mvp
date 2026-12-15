@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
 import { demoUnlocked } from "@/lib/fan-chant/access";
-import { readVideo } from "@/lib/fan-chant/store";
+import { chantGate, readVideo } from "@/lib/fan-chant/store";
 import { signedInOwner } from "@/lib/operators/current";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request, context: { params: { id: string } }) {
+  const gate = await chantGate(context.params.id);
+  if (!gate) return NextResponse.json({ error: "No video." }, { status: 404 });
   const owner = await signedInOwner();
-  if (!owner && !(await demoUnlocked())) {
+  if (!owner && !(await demoUnlocked(gate.teamId))) {
     return NextResponse.json({ error: "Password required." }, { status: 401 });
   }
   const video = await readVideo(context.params.id, { owner });

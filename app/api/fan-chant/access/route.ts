@@ -7,7 +7,7 @@ import {
   hashFanChantPassword,
   passwordMatches,
 } from "@/lib/fan-chant/access";
-import { fanChantShareFrom, fanChantTimingFrom } from "@/lib/fan-chant/logic";
+import { FAN_CHANT_TEAM_ID, fanChantShareFrom, fanChantTimingFrom, teamSlug } from "@/lib/fan-chant/logic";
 import { readPasswordHash, readShareText, readTiming, writePasswordHash, writeShareText, writeTiming } from "@/lib/fan-chant/store";
 import { signedInOwner } from "@/lib/operators/current";
 
@@ -55,12 +55,15 @@ export async function PATCH(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => ({}))) as { password?: unknown };
+  const body = (await request.json().catch(() => ({}))) as { password?: unknown; team?: unknown };
+  const team = teamSlug(body.team) || FAN_CHANT_TEAM_ID;
   const password = typeof body.password === "string" ? body.password : "";
-  if (!(await passwordMatches(password))) {
+  if (!(await passwordMatches(password, team))) {
     return NextResponse.json({ error: "That password did not match." }, { status: 401 });
   }
-  const cookie = demoCookieOptions(await expectedDemoToken());
+  const token = await expectedDemoToken(team);
+  if (!token) return NextResponse.json({ error: "That password did not match." }, { status: 401 });
+  const cookie = demoCookieOptions(token, team);
   (await cookies()).set(cookie.name, cookie.value, cookie.options);
   return NextResponse.json({ ok: true });
 }

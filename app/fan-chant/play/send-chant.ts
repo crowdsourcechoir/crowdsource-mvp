@@ -9,6 +9,8 @@ type SendInput = {
   title: string;
   marketing: boolean;
   submissionId: string;
+  teamId: string;
+  campaignId: string;
   onProgress: (fraction: number) => void;
 };
 
@@ -60,6 +62,8 @@ export async function sendChant(input: SendInput): Promise<void> {
     consent: true,
     marketingConsent: input.marketing,
     submissionId: input.submissionId,
+    teamId: input.teamId,
+    campaignId: input.campaignId,
     size: input.file.size,
   };
   const preparedRes = await fetch("/api/fan-chant/chants/prepare", {
@@ -95,6 +99,8 @@ export async function sendChant(input: SendInput): Promise<void> {
   form.set("consent", "yes");
   form.set("marketing", input.marketing ? "yes" : "");
   form.set("submissionId", input.submissionId);
+  form.set("team", input.teamId);
+  form.set("campaign", input.campaignId);
   form.set("mimeType", mimeType);
   const posted = await postForm(form, input.onProgress);
   if (!posted.received) throw new Error(posted.error || "Could not keep that video.");

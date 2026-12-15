@@ -9,6 +9,7 @@ import {
   type FanChant,
   type FanChantTiming,
   type PublicChant,
+  FAN_CHANT_TEAM_ID,
   creativeStatusFrom,
   fanChantShareFrom,
   fanChantTimingFrom,
@@ -20,9 +21,11 @@ import {
   safeFanName,
   safeLabel,
   toggleHeart,
+  teamSlug,
   videoExtension,
   visibilityFrom,
 } from "./logic";
+import { saveTeam } from "./teams";
 
 const BUCKET = process.env.SUPABASE_MEDIA_BUCKET || "agent-media";
 /** Videos and contact details. Created private so a public media bucket cannot serve them. */
@@ -60,6 +63,8 @@ export type ReviewChant = {
   ready: boolean;
   marketingConsent: boolean;
   mimeType: string;
+  teamId: string;
+  campaignId: string;
 };
 
 export type PreparedUpload = {
@@ -135,6 +140,8 @@ function normalizeChant(raw: unknown, legacyPublic: boolean): FanChant | null {
     submissionId: typeof row.submissionId === "string" ? row.submissionId.slice(0, 80) : "",
     storagePath: typeof row.storagePath === "string" ? row.storagePath : "",
     ready: row.ready !== false,
+    teamId: teamSlug(row.teamId) || FAN_CHANT_TEAM_ID,
+    campaignId: typeof row.campaignId === "string" ? row.campaignId.slice(0, 80) : "",
   };
 }
 
@@ -252,23 +259,29 @@ function toFeed(chant: FanChant): FanChant {
   };
 }
 
-async function readFeed(): Promise<FanChant[]> {
-  const raw = await readJson(FEED_PATH);
-  if (!Array.isArray(raw)) return [];
-  return raw.map((item) => normalizeChant(item, true)).filter((item): item is FanChant => Boolean(item && isGardenChant(item)));
+function feedPath(teamId: string): string {
+  return teamId === FAN_CHANT_TEAM_ID ? FEED_PATH : `fan-chant/feeds/${teamId}.json`;
 }
 
-async function writeFeed(chants: FanChant[]): Promise<void> {
+async function readFeed(teamId = FAN_CHANT_TEAM_ID): Promise<FanChant[]> {
+  const raw = await readJson(feedPath(teamId));
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => normalizeChant(item, true))
+    .filter((item): item is FanChant => Boolean(item && item.teamId === teamId && isGardenChant(item)));
+}
+
+async function writeFeed(chants: FanChant[], teamId = FAN_CHANT_TEAM_ID): Promise<void> {
   await writeJson(
-    FEED_PATH,
-    chants.filter(isGardenChant).map(toFeed)
+    feedPath(teamId),
+    chants.filter((item) => isGardenChant(item) && item.teamId === teamId).map(toFeed)
   );
 }
 
 async function upsertFeed(chant: FanChant): Promise<void> {
-  const feed = (await readFeed()).filter((item) => item.id !== chant.id);
+  const feed = (await readFeed(chant.teamId)).filter((item) => item.id !== chant.id);
   if (isGardenChant(chant)) feed.push(toFeed(chant));
-  await writeFeed(feed);
+  await writeFeed(feed, chant.teamId);
 }
 
 async function migrateOnce(): Promise<void> {
@@ -307,6 +320,8 @@ function reviewOf(chant: FanChant): ReviewChant {
     ready: chant.ready,
     marketingConsent: chant.marketingConsent,
     mimeType: chant.mimeType,
+    teamId: chant.teamId,
+    campaignId: chant.campaignId,
   };
 }
 
@@ -325,6 +340,7 @@ export async function writePasswordHash(passwordHash: string | null): Promise<vo
   await locked(async () => {
     const state = await readRaw();
     await writeMeta({ ...state, passwordHash });
+    await saveTeam({ id: FAN_CHANT_TEAM_ID }, passwordHash);
   });
 }
 
@@ -344,6 +360,7 @@ export async function writeShareText(shareText: string): Promise<string> {
   await locked(async () => {
     const state = await readRaw();
     await writeMeta({ ...state, shareText: next });
+    await saveTeam({ id: FAN_CHANT_TEAM_ID, shareText: next });
   });
   return next;
 }
@@ -354,21 +371,32 @@ export async function writeTiming(timing: FanChantTiming): Promise<FanChantTimin
   await locked(async () => {
     const state = await readRaw();
     await writeMeta({ ...state, timing: next });
+    await saveTeam({ id: FAN_CHANT_TEAM_ID, timing: next });
   });
   return next;
 }
 
-export async function listPublicChants(deviceId: string): Promise<PublicChant[]> {
+export async function listPublicChants(deviceId: string, teamId = FAN_CHANT_TEAM_ID): Promise<PublicChant[]> {
   await migrateOnce();
-  return publicChants(await readFeed(), deviceId);
+  const team = teamSlug(teamId) || FAN_CHANT_TEAM_ID;
+  return publicChants(await readFeed(team), deviceId);
 }
 
-export async function listReview(): Promise<ReviewChant[]> {
+export async function listReview(teamId?: string): Promise<ReviewChant[]> {
   await migrateOnce();
+  const team = teamId ? teamSlug(teamId) : "";
   const chants = await listChantFiles();
   return chants
+    .filter((chant) => !team || chant.teamId === team)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map(reviewOf);
+}
+
+export async function chantGate(id: string): Promise<{ teamId: string; public: boolean } | null> {
+  await migrateOnce();
+  const chant = await readChantFile(id);
+  if (!chant) return null;
+  return { teamId: chant.teamId, public: isGardenChant(chant) };
 }
 
 type SubmissionInput = {
@@ -380,6 +408,8 @@ type SubmissionInput = {
   consent: boolean;
   marketingConsent: boolean;
   submissionId: string;
+  teamId?: string;
+  campaignId?: string;
 };
 
 function newChant(input: SubmissionInput, ready: boolean, storagePath: string): FanChant {
@@ -404,6 +434,8 @@ function newChant(input: SubmissionInput, ready: boolean, storagePath: string): 
     submissionId: input.submissionId,
     storagePath,
     ready,
+    teamId: teamSlug(input.teamId) || FAN_CHANT_TEAM_ID,
+    campaignId: (input.campaignId ?? "").slice(0, 80),
   };
 }
 
@@ -427,6 +459,9 @@ export async function prepareSubmission(input: SubmissionInput): Promise<Prepare
   await migrateOnce();
   return locked(async () => {
     const existing = await findBySubmission(input.submissionId);
+    if (existing && existing.teamId !== (teamSlug(input.teamId) || FAN_CHANT_TEAM_ID)) {
+      throw new Error("That send belongs to another garden.");
+    }
     const chant =
       existing ??
       newChant(
@@ -482,6 +517,9 @@ export async function addChant(input: SubmissionInput & { bytes: Buffer }): Prom
   await migrateOnce();
   return locked(async () => {
     const existing = input.submissionId ? await findBySubmission(input.submissionId) : null;
+    if (existing && existing.teamId !== (teamSlug(input.teamId) || FAN_CHANT_TEAM_ID)) {
+      throw new Error("That send belongs to another garden.");
+    }
     if (existing?.ready) return reviewOf(existing);
     const chant =
       existing ??
@@ -513,7 +551,7 @@ export async function heartChant(id: string, deviceId: string): Promise<PublicCh
     const next = toggleHeart(chant, deviceId);
     await writeChantFile(next);
     await upsertFeed(next);
-    return project(next, deviceId, await readFeed());
+    return project(next, deviceId, await readFeed(next.teamId));
   });
 }
 
@@ -525,7 +563,7 @@ export async function forwardChant(id: string): Promise<PublicChant | null> {
     const next = noteForward(chant);
     await writeChantFile(next);
     await upsertFeed(next);
-    return project(next, "", await readFeed());
+    return project(next, "", await readFeed(next.teamId));
   });
 }
 

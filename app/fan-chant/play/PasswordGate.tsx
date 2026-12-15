@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-export default function PasswordGate() {
+export default function PasswordGate({ team = "fan-chant", name = "Fan Chant" }: { team?: string; name?: string }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -15,7 +15,7 @@ export default function PasswordGate() {
       const res = await fetch("/api/fan-chant/access", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ password, team }),
       });
       if (!res.ok) {
         setError("That password did not match.");
@@ -36,7 +36,7 @@ export default function PasswordGate() {
           <img src="/brand/crowdsource-choir-logo.png" alt="Crowdsource Choir" className="h-8 w-auto" />
           <img src="/brand/fan-chant/retro-white.png" alt="Fan Chant" className="h-16 w-auto" />
         </div>
-        <h1 className="text-3xl font-semibold">Fan Chant demo</h1>
+        <h1 className="text-3xl font-semibold">{name}</h1>
         <p className="mt-3 text-sm text-white/70">Enter the password to watch, heart, and record chants.</p>
         <input
           type="password"

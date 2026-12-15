@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import FanChantReview from "@/components/settings/FanChantReview";
+import FanChantTeams from "@/components/settings/FanChantTeams";
 import { SettingsButton, SettingsPanel } from "@/components/settings/ui";
 import { DEFAULT_FAN_CHANT_SHARE, DEFAULT_FAN_CHANT_TIMING, type FanChantTiming } from "@/lib/fan-chant/logic";
 
@@ -70,6 +71,7 @@ export default function FanChantSettings() {
   return (
     <div className="space-y-5">
     <FanChantReview />
+    <FanChantTeams />
     <SettingsPanel
       eyebrow="Demo"
       title="Password"

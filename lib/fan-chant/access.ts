@@ -1,9 +1,18 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
-import { readPasswordHash } from "./store";
+import { NextResponse } from "next/server";
+import { signedInOwner } from "@/lib/operators/current";
+import { FAN_CHANT_TEAM_ID, teamSlug } from "./logic";
+import { readTeam } from "./teams";
 
 export const FAN_CHANT_COOKIE = "fan_chant_demo";
 export const DEFAULT_FAN_CHANT_PASSWORD = "fan-chant";
+
+export function fanChantCookieName(teamId: string): string {
+  const slug = teamSlug(teamId) || FAN_CHANT_TEAM_ID;
+  if (slug === FAN_CHANT_TEAM_ID) return FAN_CHANT_COOKIE;
+  return `fan_chant_${slug.replace(/-/g, "_")}`;
+}
 
 export function hashFanChantPassword(password: string): string {
   const salt = randomBytes(16).toString("hex");
@@ -20,30 +29,47 @@ export function verifyFanChantPassword(password: string, stored: string): boolea
   return timingSafeEqual(next, prev);
 }
 
-function tokenFor(secret: string): string {
-  return createHmac("sha256", secret).update("fan-chant-demo").digest("hex");
+function tokenFor(secret: string, teamId: string): string {
+  const message = teamId === FAN_CHANT_TEAM_ID ? "fan-chant-demo" : `fan-chant-demo:${teamId}`;
+  return createHmac("sha256", secret).update(message).digest("hex");
 }
 
-export async function expectedDemoToken(): Promise<string> {
-  const hash = await readPasswordHash();
-  return tokenFor(hash ?? DEFAULT_FAN_CHANT_PASSWORD);
+export async function expectedDemoToken(teamId = FAN_CHANT_TEAM_ID): Promise<string | null> {
+  const slug = teamSlug(teamId) || FAN_CHANT_TEAM_ID;
+  const team = await readTeam(slug);
+  if (!team) return null;
+  const secret = team.passwordHash ?? (slug === FAN_CHANT_TEAM_ID ? DEFAULT_FAN_CHANT_PASSWORD : null);
+  if (!secret) return null;
+  return tokenFor(secret, slug);
 }
 
-export async function passwordMatches(password: string): Promise<boolean> {
-  const hash = await readPasswordHash();
-  if (hash) return verifyFanChantPassword(password, hash);
-  return password === DEFAULT_FAN_CHANT_PASSWORD;
+export async function passwordMatches(password: string, teamId = FAN_CHANT_TEAM_ID): Promise<boolean> {
+  const team = await readTeam(teamId);
+  if (!team) return false;
+  if (team.passwordHash) return verifyFanChantPassword(password, team.passwordHash);
+  if (team.id === FAN_CHANT_TEAM_ID) return password === DEFAULT_FAN_CHANT_PASSWORD;
+  return false;
 }
 
-export async function demoUnlocked(): Promise<boolean> {
-  const token = (await cookies()).get(FAN_CHANT_COOKIE)?.value;
-  if (!token) return false;
-  return token === (await expectedDemoToken());
+export async function gardenOpen(teamId = FAN_CHANT_TEAM_ID): Promise<boolean> {
+  return (await signedInOwner()) || (await demoUnlocked(teamId));
 }
 
-export function demoCookieOptions(token: string) {
+export function gardenLocked() {
+  return NextResponse.json({ error: "This garden is locked." }, { status: 401 });
+}
+
+export async function demoUnlocked(teamId = FAN_CHANT_TEAM_ID): Promise<boolean> {
+  const slug = teamSlug(teamId) || FAN_CHANT_TEAM_ID;
+  const token = (await cookies()).get(fanChantCookieName(slug))?.value;
+  const expected = await expectedDemoToken(slug);
+  if (!token || !expected) return false;
+  return token === expected;
+}
+
+export function demoCookieOptions(token: string, teamId = FAN_CHANT_TEAM_ID) {
   return {
-    name: FAN_CHANT_COOKIE,
+    name: fanChantCookieName(teamId),
     value: token,
     options: {
       httpOnly: true,

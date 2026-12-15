@@ -9,7 +9,7 @@ export default function FanChantSettingsPage() {
     <SettingsSubpage
       eyebrow="Workspace"
       title={card?.title ?? "Fan Chant"}
-      description="The presentation walks a team through Fan Chant. The demo is the Chant Garden a fan uses. A chant stays off the garden until it is approved here."
+      description="Each team has its own garden. A chant stays off that garden until it is approved here. The generic demo stays at /fan-chant/play."
     >
       <FanChantSettings />
     </SettingsSubpage>

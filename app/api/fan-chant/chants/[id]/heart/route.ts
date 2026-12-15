@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { demoUnlocked } from "@/lib/fan-chant/access";
-import { heartChant } from "@/lib/fan-chant/store";
+import { chantGate, heartChant } from "@/lib/fan-chant/store";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request, context: { params: { id: string } }) {
-  if (!(await demoUnlocked())) {
+  const gate = await chantGate(context.params.id);
+  if (!gate) return NextResponse.json({ error: "That chant is gone." }, { status: 404 });
+  if (!(await demoUnlocked(gate.teamId))) {
     return NextResponse.json({ error: "Password required." }, { status: 401 });
   }
   const body = (await request.json().catch(() => ({}))) as { deviceId?: unknown };

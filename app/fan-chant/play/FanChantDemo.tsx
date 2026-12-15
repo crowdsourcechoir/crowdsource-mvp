@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEFAULT_FAN_CHANT_SHARE, DEFAULT_FAN_CHANT_TIMING, GARDEN_CONSENT, MARKETING_CONSENT, chantMime, fanChantCaptureRates, fanChantShareFrom, formatChantCount, MAX_VIDEO_BYTES, type FanChantTiming, type PublicChant } from "@/lib/fan-chant/logic";
+import { DEFAULT_FAN_CHANT_SHARE, DEFAULT_FAN_CHANT_TIMING, FAN_CHANT_TEAM_ID, GARDEN_CONSENT, MARKETING_CONSENT, chantMime, fanChantCaptureRates, fanChantShareFrom, formatChantCount, MAX_VIDEO_BYTES, type FanChantTiming, type PublicChant, type PublicGarden } from "@/lib/fan-chant/logic";
 import { clearChantDraft, readChantDraft, saveChantDraft } from "./draft";
 import { sendChant } from "./send-chant";
 
@@ -180,8 +180,26 @@ function readDuration(file: Blob): Promise<number | null> {
   });
 }
 
-export default function FanChantDemo() {
+const EMPTY_GARDEN: PublicGarden = {
+  teamId: FAN_CHANT_TEAM_ID,
+  name: "Fan Chant",
+  prompt: "",
+  recordLabel: "Record your chant",
+  confirmationTitle: "You're in!",
+  confirmationBody: "Your chant is being reviewed. We'll let you know when it's live.",
+  stadiumImage: "/fan-chant/stands.jpg",
+  jumbotronImage: "/fan-chant/jumbotron.jpg",
+  logoImage: "/brand/fan-chant/retro-white.png",
+  primaryColor: "",
+  sponsorName: "",
+  campaignId: "",
+  campaignName: "",
+  closed: false,
+};
+
+export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID }: { teamId?: string }) {
   const [chants, setChants] = useState<PublicChant[]>([]);
+  const [garden, setGarden] = useState<PublicGarden>({ ...EMPTY_GARDEN, teamId });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [timing, setTiming] = useState<FanChantTiming>(DEFAULT_FAN_CHANT_TIMING);
   const [shareText, setShareText] = useState(DEFAULT_FAN_CHANT_SHARE);
@@ -237,9 +255,13 @@ export default function FanChantDemo() {
 
   const load = useCallback(async () => {
     if (!phone.current) phone.current = deviceId();
-    const res = await fetch(`/api/fan-chant/chants?deviceId=${encodeURIComponent(phone.current)}`, { cache: "no-store" });
+    const campaign = new URLSearchParams(window.location.search).get("c") ?? "";
+    const res = await fetch(
+      `/api/fan-chant/chants?deviceId=${encodeURIComponent(phone.current)}&team=${encodeURIComponent(teamId)}&c=${encodeURIComponent(campaign)}`,
+      { cache: "no-store" }
+    );
     if (!res.ok) return;
-    const body = (await res.json()) as { chants: PublicChant[]; timing?: FanChantTiming; shareText?: unknown };
+    const body = (await res.json()) as { chants: PublicChant[]; timing?: FanChantTiming; shareText?: unknown; garden?: PublicGarden };
     if (!linkRead.current) {
       linkRead.current = true;
       const fromLink = new URLSearchParams(window.location.search).get("v");
@@ -263,13 +285,14 @@ export default function FanChantDemo() {
     );
     if (body.timing) setTiming(body.timing);
     if (body.shareText !== undefined) setShareText(fanChantShareFrom(body.shareText));
+    if (body.garden) setGarden(body.garden);
     setSelectedId((current) => {
       if (current && body.chants.some((chant) => chant.id === current)) return current;
       const linked = linkedId.current;
       if (linked && body.chants.some((chant) => chant.id === linked)) return linked;
       return body.chants[0]?.id ?? null;
     });
-  }, []);
+  }, [teamId]);
 
   useEffect(() => {
     if (!selectedId || phase !== "idle") return;
@@ -618,6 +641,8 @@ export default function FanChantDemo() {
         title,
         marketing,
         submissionId: submissionId.current,
+        teamId,
+        campaignId: garden.campaignId,
         onProgress: (fraction) => setSavePct(Math.round(fraction * 100)),
       });
       setPreviewFile(null);
@@ -881,7 +906,7 @@ export default function FanChantDemo() {
           50% { transform: translateY(-8px); opacity: 1; }
         }
       `}</style>
-      {desktop ? <img src="/fan-chant/stands.jpg" alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
+      {desktop ? <img src={garden.stadiumImage} alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
       <div
         className={desktop ? "absolute left-1/2 top-1/2" : "absolute inset-0"}
         style={
@@ -904,7 +929,7 @@ export default function FanChantDemo() {
           style={desktop ? { inset: shell.pad, borderRadius: 32 } : { inset: 0 }}
         >
       <div className="absolute" style={{ left: frame.left, top: frame.top, width: frame.width, height: frame.height }}>
-        <img src="/fan-chant/jumbotron.jpg" alt="" className="absolute inset-0 h-full w-full" />
+        <img src={garden.jumbotronImage} alt="" className="absolute inset-0 h-full w-full" />
         <div
           className="absolute overflow-hidden"
           style={{ left: "3.5%", top: "7%", width: "93%", height: "84%" }}
@@ -1103,28 +1128,47 @@ export default function FanChantDemo() {
       <div className="absolute inset-x-0 z-30 flex justify-center px-6" style={{ bottom: aboveHands }}>
         {phase === "idle" ? (
           <div className="flex flex-col items-center gap-3">
-            <button
-              type="button"
-              onClick={() => fileInput.current?.click()}
-              className="text-sm font-semibold text-white underline decoration-white/50"
-              style={{ textShadow: "0 1px 8px #000" }}
-            >
-              Upload a video
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!soundChosen.current) setSoundOn(true);
-                unlockSound();
-                setError(null);
-                setBeat("countdown");
-                setSecondsLeft(timing.countdownSeconds);
-                setPhase("take");
-              }}
-              className={glassButton}
-            >
-              Record your chant
-            </button>
+            {garden.prompt ? (
+              <p className="max-w-xs text-center text-sm font-semibold text-white" style={{ textShadow: "0 1px 8px #000" }}>
+                {garden.prompt}
+              </p>
+            ) : null}
+            {garden.closed ? (
+              <p className="max-w-xs text-center text-sm font-semibold text-white" style={{ textShadow: "0 1px 8px #000" }}>
+                This challenge has closed. The garden is still playing.
+              </p>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => fileInput.current?.click()}
+                  className="text-sm font-semibold text-white underline decoration-white/50"
+                  style={{ textShadow: "0 1px 8px #000" }}
+                >
+                  Upload a video
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!soundChosen.current) setSoundOn(true);
+                    unlockSound();
+                    setError(null);
+                    setBeat("countdown");
+                    setSecondsLeft(timing.countdownSeconds);
+                    setPhase("take");
+                  }}
+                  className={glassButton}
+                  style={garden.primaryColor ? { borderColor: garden.primaryColor, backgroundColor: `${garden.primaryColor}26` } : undefined}
+                >
+                  {garden.recordLabel}
+                </button>
+              </>
+            )}
+            {garden.sponsorName ? (
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/80" style={{ textShadow: "0 1px 8px #000" }}>
+                {garden.sponsorName}
+              </p>
+            ) : null}
           </div>
         ) : null}
         {phase === "take" && beat === "recording" ? (
@@ -1156,10 +1200,10 @@ export default function FanChantDemo() {
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/60 px-8 text-center">
           <div>
             <p className="text-4xl font-semibold" style={{ textShadow: "0 2px 16px #000" }}>
-              {"You're in!"}
+              {garden.confirmationTitle}
             </p>
             <p className="mt-3 text-sm font-semibold" style={{ textShadow: "0 1px 8px #000" }}>
-              {"Your chant is being reviewed. We'll let you know when it's live."}
+              {garden.confirmationBody}
             </p>
             <button type="button" onClick={() => setPhase("idle")} className={`${glassButton} mt-6`}>
               Back to the chants

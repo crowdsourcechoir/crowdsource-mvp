@@ -49,6 +49,10 @@ export type FanChant = {
   storagePath: string;
   /** False until the file has actually arrived. */
   ready: boolean;
+  /** Garden this chant belongs to. Older chants are the generic demo. */
+  teamId: string;
+  /** Campaign, or empty when the chant is for the whole garden. */
+  campaignId: string;
 };
 
 export type PublicChant = {
@@ -89,6 +93,131 @@ export const DEFAULT_FAN_CHANT_TIMING: FanChantTiming = {
 
 /** The sentence sent with a forwarded chant. Editable per game in Settings. */
 export const DEFAULT_FAN_CHANT_SHARE = "Watch this chant";
+
+/** The generic demo is a team, so a Mariners garden can sit beside it. */
+export const FAN_CHANT_TEAM_ID = "fan-chant";
+
+export function teamSlug(raw: unknown): string {
+  const text = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  return text
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+}
+
+export function hexColor(raw: unknown): string {
+  const text = typeof raw === "string" ? raw.trim() : "";
+  return /^#[0-9a-fA-F]{6}$/.test(text) ? text.toLowerCase() : "";
+}
+
+/** A same-site path or an https image. Anything else keeps the demo art. */
+export function safeAsset(raw: unknown, fallback: string): string {
+  const text = typeof raw === "string" ? raw.trim() : "";
+  if (!text) return fallback;
+  if (text.startsWith("/") && !text.startsWith("//") && !text.includes("..") && text.length < 300) return text;
+  if (/^https:\/\/[^\s]+$/.test(text) && text.length < 300) return text;
+  return fallback;
+}
+
+export type FanChantTeam = {
+  id: string;
+  name: string;
+  headline: string;
+  prompt: string;
+  primaryColor: string;
+  secondaryColor: string;
+  stadiumImage: string;
+  jumbotronImage: string;
+  logoImage: string;
+  recordLabel: string;
+  sponsorName: string;
+  sponsorMark: string;
+  confirmation: string;
+  shareText: string;
+  passwordHash: string | null;
+  timing: FanChantTiming;
+};
+
+export type FanChantCampaign = {
+  id: string;
+  teamId: string;
+  slug: string;
+  name: string;
+  prompt: string;
+  challenge: string;
+  recordSeconds: number | null;
+  startsAt: string;
+  endsAt: string;
+  active: boolean;
+};
+
+export const DEFAULT_TEAM_LOOK = {
+  name: "Fan Chant",
+  headline: "",
+  prompt: "",
+  primaryColor: "",
+  secondaryColor: "",
+  stadiumImage: "/fan-chant/stands.jpg",
+  jumbotronImage: "/fan-chant/jumbotron.jpg",
+  logoImage: "/brand/fan-chant/retro-white.png",
+  recordLabel: "Record your chant",
+  sponsorName: "",
+  sponsorMark: "",
+  confirmation: "You're in!\nYour chant is being reviewed. We'll let you know when it's live.",
+};
+
+export function campaignIsOpen(
+  campaign: { active: boolean; startsAt: string; endsAt: string },
+  now = Date.now()
+): boolean {
+  if (!campaign.active) return false;
+  const start = campaign.startsAt ? Date.parse(campaign.startsAt) : Number.NaN;
+  const end = campaign.endsAt ? Date.parse(campaign.endsAt) : Number.NaN;
+  if (Number.isFinite(start) && start > now) return false;
+  if (Number.isFinite(end) && end < now) return false;
+  return true;
+}
+
+export type PublicGarden = {
+  teamId: string;
+  name: string;
+  prompt: string;
+  recordLabel: string;
+  confirmationTitle: string;
+  confirmationBody: string;
+  stadiumImage: string;
+  jumbotronImage: string;
+  logoImage: string;
+  primaryColor: string;
+  sponsorName: string;
+  campaignId: string;
+  campaignName: string;
+  closed: boolean;
+};
+
+export function publicGarden(team: FanChantTeam, campaign: FanChantCampaign | null, now = Date.now()): PublicGarden {
+  const lines = team.confirmation
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const prompt = (campaign?.prompt || campaign?.challenge || team.prompt).trim();
+  return {
+    teamId: team.id,
+    name: team.name,
+    prompt,
+    recordLabel: team.recordLabel || DEFAULT_TEAM_LOOK.recordLabel,
+    confirmationTitle: lines[0] || "You're in!",
+    confirmationBody: lines.slice(1).join(" ") || "Your chant is being reviewed. We'll let you know when it's live.",
+    stadiumImage: team.stadiumImage,
+    jumbotronImage: team.jumbotronImage,
+    logoImage: team.logoImage,
+    primaryColor: team.primaryColor,
+    sponsorName: team.sponsorName,
+    campaignId: campaign?.id ?? "",
+    campaignName: campaign?.name ?? "",
+    closed: campaign ? !campaignIsOpen(campaign, now) : false,
+  };
+}
 
 /** A short line for the share sheet. Blank falls back to the starter sentence. */
 export function fanChantShareFrom(raw: unknown): string {
@@ -216,6 +345,8 @@ export type ChantSubmission = {
   consent: boolean;
   marketingConsent: boolean;
   submissionId: string;
+  teamId: string;
+  campaignId: string;
 };
 
 /** The fields a fan sends with a take. The consent sentence is the one stored on the server. */
@@ -229,6 +360,8 @@ export function submissionFrom(raw: {
   consent?: unknown;
   marketingConsent?: unknown;
   submissionId?: unknown;
+  teamId?: unknown;
+  campaignId?: unknown;
 }): { ok: true; value: ChantSubmission } | { ok: false; error: string } {
   const deviceId = typeof raw.deviceId === "string" ? raw.deviceId.trim() : "";
   if (!/^[a-zA-Z0-9_-]{8,80}$/.test(deviceId)) return { ok: false, error: "This phone needs an id." };
@@ -252,6 +385,8 @@ export function submissionFrom(raw: {
       consent: true,
       marketingConsent: raw.marketingConsent === true || raw.marketingConsent === "yes",
       submissionId,
+      teamId: teamSlug(raw.teamId) || FAN_CHANT_TEAM_ID,
+      campaignId: typeof raw.campaignId === "string" ? raw.campaignId.trim().slice(0, 80) : "",
     },
   };
 }

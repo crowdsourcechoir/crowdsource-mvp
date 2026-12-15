@@ -7,9 +7,15 @@ import {
   noteForward,
   orderedChants,
   publicChants,
+  campaignIsOpen,
+  hexColor,
+  publicGarden,
   submissionFrom,
+  teamSlug,
   toggleHeart,
+  DEFAULT_TEAM_LOOK,
   type FanChant,
+  type FanChantTeam,
 } from "./logic";
 
 function chant(id: string, createdAt: string, hearts: string[] = [], extra: Partial<FanChant> = {}): FanChant {
@@ -33,6 +39,8 @@ function chant(id: string, createdAt: string, hearts: string[] = [], extra: Part
     submissionId: "",
     storagePath: "",
     ready: true,
+    teamId: "fan-chant",
+    campaignId: "",
     ...extra,
   };
 }
@@ -113,5 +121,24 @@ if (fanChantShareFrom(undefined) !== "Watch this chant") throw new Error("a miss
 if (fanChantShareFrom("  Go   Hawks  ") !== "Go Hawks") throw new Error("a share line should collapse extra spaces");
 if (fanChantShareFrom("   ") !== "Watch this chant") throw new Error("a blank share line should use the starter sentence");
 if (fanChantShareFrom("x".repeat(200)).length !== 140) throw new Error("a share line should stay short");
+
+if (teamSlug("  Seattle Mariners! ") !== "seattle-mariners") throw new Error("a team link should be a short slug");
+if (hexColor("#0C2340") !== "#0c2340" || hexColor("blue") !== "") throw new Error("a team color should be a hex code");
+if (campaignIsOpen({ active: false, startsAt: "", endsAt: "" })) throw new Error("a paused campaign should be closed");
+if (campaignIsOpen({ active: true, startsAt: "2099-01-01T00:00:00.000Z", endsAt: "" })) {
+  throw new Error("a campaign that has not started should be closed");
+}
+const look: FanChantTeam = {
+  id: "mariners",
+  ...DEFAULT_TEAM_LOOK,
+  prompt: "Go Mariners",
+  primaryColor: "#0c2340",
+  shareText: "Watch this chant",
+  passwordHash: null,
+  timing: { countdownSeconds: 3, recordSeconds: 30 },
+};
+const shownGarden = publicGarden(look, null);
+if (shownGarden.prompt !== "Go Mariners" || shownGarden.closed) throw new Error("an open garden should show the team prompt");
+if (shownGarden.confirmationTitle !== "You're in!") throw new Error("the confirmation should keep the first line");
 
 console.log("fan-chant logic tests: ok");

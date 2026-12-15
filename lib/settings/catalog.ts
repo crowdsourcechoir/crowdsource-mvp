@@ -364,7 +364,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         icon: "fan-chant",
         domain: "Song Garden",
         title: "Fan Chant",
-        description: "The Fan Chant presentation, the demo password, how long a fan records, the share line, and review of chants before they go on screen",
+        description: "Team gardens, campaigns, the demo password, how long a fan records, and review before a chant goes on screen",
         href: "/admin/settings/fan-chant",
         statusLabel: "Password",
         status: "live",
@@ -379,6 +379,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
           "Review a chant before it can play in the garden",
           "Approve, reject, remove, restore, or feature",
           "Production status, separate from what the public sees",
+          "A team garden with its own password, colors, and prompt",
+          "A campaign line, window, and QR code",
         ],
       },
       {
