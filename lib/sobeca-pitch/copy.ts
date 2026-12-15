@@ -1,5 +1,5 @@
 import { slides, type CopyBlock, type PitchSlide } from "@/app/sobeca-song-garden/content";
-import { clampPagePhotoWidth } from "@/lib/pitches/inline-photo";
+import { clampPagePhotoWidth, clampPageVideoHeight } from "@/lib/pitches/inline-photo";
 import { readWorkspaceSettings } from "@/lib/settings/store";
 
 export const DEFAULT_COPY_COLOR = "#FFFFFF";
@@ -91,11 +91,13 @@ function overlayBlock(base: CopyBlock, incoming: unknown): CopyBlock {
   if (base.type === "video" && next.type === "video" && typeof next.alt === "string") {
     const src = safeImage(next.src, "");
     const width = clampPagePhotoWidth("width" in next ? next.width : base.width);
+    const height = clampPageVideoHeight("height" in next ? next.height : base.height);
     return {
       ...base,
       ...(src ? { src } : {}),
       alt: next.alt.slice(0, 300),
       ...(width ? { width } : { width: undefined }),
+      ...(height ? { height } : { height: undefined }),
     };
   }
 

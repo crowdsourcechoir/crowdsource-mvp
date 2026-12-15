@@ -36,3 +36,17 @@ export function clampPagePhotoWidth(value: unknown): number | undefined {
 export function resolvePagePhotoWidth(value: unknown): number {
   return clampPagePhotoWidth(value) ?? PAGE_PHOTO_WIDTH_DEFAULT;
 }
+
+/**
+ * Height of a video frame, as a percent of that video's width.
+ * Omitted videos keep the file's own shape. A taller frame scales the picture up to fill it.
+ */
+export const PAGE_VIDEO_HEIGHT_MIN = 40;
+export const PAGE_VIDEO_HEIGHT_MAX = 320;
+export const PAGE_VIDEO_HEIGHT_STEP = 2;
+
+export function clampPageVideoHeight(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  const stepped = Math.round(value / PAGE_VIDEO_HEIGHT_STEP) * PAGE_VIDEO_HEIGHT_STEP;
+  return Math.min(PAGE_VIDEO_HEIGHT_MAX, Math.max(PAGE_VIDEO_HEIGHT_MIN, stepped));
+}

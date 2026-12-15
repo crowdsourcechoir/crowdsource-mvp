@@ -15,6 +15,10 @@ import {
   PAGE_PHOTO_WIDTH_MAX,
   PAGE_PHOTO_WIDTH_MIN,
   PAGE_PHOTO_WIDTH_STEP,
+  PAGE_VIDEO_HEIGHT_MAX,
+  PAGE_VIDEO_HEIGHT_MIN,
+  PAGE_VIDEO_HEIGHT_STEP,
+  clampPageVideoHeight,
   resolvePagePhotoWidth,
 } from "@/lib/pitches/inline-photo";
 import { CROWDSOURCE_CHOIR_LOGO, type PitchLogo } from "@/lib/pitches/logo-library";
@@ -396,11 +400,16 @@ function Block({
   }
   if (block.type === "video") {
     const width = resolvePagePhotoWidth(block.width);
-    const picture = <PitchInsetVideo src={block.src} label={block.alt} />;
+    const height = clampPageVideoHeight(block.height);
+    const picture = <PitchInsetVideo src={block.src} label={block.alt} fill={Boolean(height)} />;
+    const frame = {
+      width: `${width}%`,
+      ...(height ? { aspectRatio: `100 / ${height}` } : {}),
+    };
     if (!session || !block.src) {
       return (
-        <div className="mt-8" style={{ width: `${width}%` }}>
-          {picture}
+        <div className="relative mt-8" style={frame}>
+          {height ? <div className="absolute inset-0">{picture}</div> : picture}
         </div>
       );
     }
@@ -409,10 +418,11 @@ function Block({
         data-stage-block={String(blockIndex)}
         data-stage-field={stageFieldKey({ kind: "video", blockIndex })}
         className="relative mt-8"
-        style={{ width: `${width}%` }}
+        style={frame}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div
+          className={height ? "absolute inset-0" : undefined}
           onClick={(event) => {
             event.stopPropagation();
             session.onFocus({ kind: "video", blockIndex });
@@ -429,8 +439,8 @@ function Block({
           onPointerDown={(event) => {
             event.preventDefault();
             event.stopPropagation();
-            const frame = event.currentTarget.parentElement?.parentElement;
-            const frameWidth = frame?.getBoundingClientRect().width || 1;
+            const column = event.currentTarget.parentElement?.parentElement;
+            const frameWidth = column?.getBoundingClientRect().width || 1;
             const startX = event.clientX;
             const start = width;
             session.onFocus({ kind: "video", blockIndex });
@@ -441,6 +451,39 @@ function Block({
               session.onPhotoWidth(
                 { kind: "video", blockIndex },
                 Math.min(PAGE_PHOTO_WIDTH_MAX, Math.max(PAGE_PHOTO_WIDTH_MIN, stepped))
+              );
+            };
+            const up = () => {
+              window.removeEventListener("pointermove", move);
+              session.onGestureEnd();
+            };
+            window.addEventListener("pointermove", move);
+            window.addEventListener("pointerup", up, { once: true });
+          }}
+        />
+        <button
+          type="button"
+          aria-label="Resize video height"
+          title="Drag the bottom to make the video taller"
+          className="absolute bottom-0 left-0 z-20 h-2.5 w-full cursor-ns-resize bg-[#CFFF81]/70"
+          onMouseDown={(event) => event.stopPropagation()}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const box = event.currentTarget.parentElement;
+            const rect = box?.getBoundingClientRect();
+            const boxWidth = rect?.width || 1;
+            const startY = event.clientY;
+            const start = height ?? ((rect?.height || boxWidth) / boxWidth) * 100;
+            session.onFocus({ kind: "video", blockIndex });
+            session.onGestureStart();
+            const move = (ev: PointerEvent) => {
+              const nextPx = (start / 100) * boxWidth + (ev.clientY - startY);
+              const percent = (nextPx / boxWidth) * 100;
+              const stepped = Math.round(percent / PAGE_VIDEO_HEIGHT_STEP) * PAGE_VIDEO_HEIGHT_STEP;
+              session.onVideoHeight(
+                blockIndex,
+                Math.min(PAGE_VIDEO_HEIGHT_MAX, Math.max(PAGE_VIDEO_HEIGHT_MIN, stepped))
               );
             };
             const up = () => {

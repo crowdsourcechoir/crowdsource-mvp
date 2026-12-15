@@ -6,7 +6,10 @@ import {
   PAGE_PHOTO_WIDTH_DEFAULT,
   PAGE_PHOTO_WIDTH_MIN,
   clampInlinePhotoWidth,
+  PAGE_VIDEO_HEIGHT_MAX,
+  PAGE_VIDEO_HEIGHT_MIN,
   clampPagePhotoWidth,
+  clampPageVideoHeight,
   resolveInlinePhotoWidth,
   resolvePagePhotoWidth,
 } from "./inline-photo";
@@ -30,5 +33,12 @@ assert.equal(clampPagePhotoWidth(140), undefined);
 assert.equal(resolvePagePhotoWidth(140), PAGE_PHOTO_WIDTH_DEFAULT);
 assert.equal(resolvePagePhotoWidth(undefined), PAGE_PHOTO_WIDTH_DEFAULT);
 assert.equal(resolvePagePhotoWidth(48), 48);
+
+assert.equal(clampPageVideoHeight(undefined), undefined);
+assert.equal(clampPageVideoHeight("180"), undefined);
+assert.equal(clampPageVideoHeight(180), 180);
+assert.equal(clampPageVideoHeight(179), 180);
+assert.equal(clampPageVideoHeight(10), PAGE_VIDEO_HEIGHT_MIN);
+assert.equal(clampPageVideoHeight(900), PAGE_VIDEO_HEIGHT_MAX);
 
 console.log("inline photo width ok");

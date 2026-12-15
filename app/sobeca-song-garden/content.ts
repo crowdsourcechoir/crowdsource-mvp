@@ -31,7 +31,15 @@ export type CopyBlock = (
   | ({ type: "paragraph"; rule?: boolean; indent?: boolean } & PitchText)
   | ({ type: "line" } & PitchText)
   | { type: "image"; src: string; alt: string; /** Width as a percent of the page. Omitted photos fill the page. */ width?: number }
-  | { type: "video"; src: string; alt: string; /** Width as a percent of the page. Omitted videos fill the page. */ width?: number }
+  | {
+      type: "video";
+      src: string;
+      alt: string;
+      /** Width as a percent of the page. Omitted videos fill the page. */
+      width?: number;
+      /** Height as a percent of the video's width. Omitted videos keep their own shape. */
+      height?: number;
+    }
   | { type: "table"; headers: string[]; rows: string[][] }
   | { type: "list"; items: string[]; itemMedia?: Array<ListItemMedia | null> }
 ) & {

@@ -29,7 +29,7 @@ import {
   type PitchLogoTone,
 } from "@/lib/pitches/logo-library";
 import { headingIconFrom } from "@/lib/pitches/heading-marks";
-import { clampInlinePhotoWidth, clampPagePhotoWidth } from "@/lib/pitches/inline-photo";
+import { clampInlinePhotoWidth, clampPagePhotoWidth, clampPageVideoHeight } from "@/lib/pitches/inline-photo";
 import { clampBlockSpan, normalizeRows } from "@/lib/pitches/structure";
 import { overlayColor as storedOverlayColor } from "@/lib/pitches/photo-overlay";
 
@@ -371,6 +371,7 @@ function isBlock(value: unknown): value is CopyBlock {
       return false;
     }
     if (block.width !== undefined && (typeof block.width !== "number" || !Number.isFinite(block.width))) return false;
+    if (block.height !== undefined && (typeof block.height !== "number" || !Number.isFinite(block.height))) return false;
     return true;
   }
   if (!("text" in block) || typeof block.text !== "string" || block.text.length > MAX_TEXT) return false;
@@ -488,11 +489,13 @@ function copyBlock(block: CopyBlock): CopyBlock {
   }
   if (block.type === "video") {
     const width = clampPagePhotoWidth(block.width);
+    const height = clampPageVideoHeight(block.height);
     return {
       type: "video",
       src: safeVideo(block.src) ?? "",
       alt: typeof block.alt === "string" ? block.alt.trim().slice(0, 300) : "",
       ...(width ? { width } : {}),
+      ...(height ? { height } : {}),
     };
   }
   if (!("text" in block)) return block;
@@ -626,11 +629,13 @@ function overlayBlock(base: CopyBlock, incoming: unknown): CopyBlock {
 
   if (base.type === "video" && next.type === "video") {
     const width = clampPagePhotoWidth(next.width ?? base.width);
+    const height = clampPageVideoHeight("height" in next ? next.height : base.height);
     return {
       ...base,
       alt: typeof next.alt === "string" ? next.alt.trim().slice(0, 300) : base.alt,
       src: safeVideo(next.src) ?? base.src,
       ...(width ? { width } : { width: undefined }),
+      ...(height ? { height } : { height: undefined }),
       ...layoutFrom(next),
     };
   }

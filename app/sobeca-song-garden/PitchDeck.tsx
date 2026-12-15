@@ -6,7 +6,7 @@ import { InlineMediaRow, InlinePitchImage } from "@/components/pitch/InlinePitch
 import { PitchText } from "@/components/pitch/PitchText";
 import { pitchFollowMargin } from "@/lib/pitches/block-space";
 import { PitchInsetVideo } from "@/components/pitch/PitchInsetVideo";
-import { resolvePagePhotoWidth } from "@/lib/pitches/inline-photo";
+import { clampPageVideoHeight, resolvePagePhotoWidth } from "@/lib/pitches/inline-photo";
 import { paragraphDrawsIndent, paragraphIndentChoice } from "@/lib/pitches/section-indent";
 
 const OVERLAYS = ["#CFFF81", "#FF2D95", "#C026D3"] as const;
@@ -184,9 +184,22 @@ function Block({
     );
   }
   if (block.type === "video") {
+    const height = clampPageVideoHeight(block.height);
     return (
-      <div className="mt-10" style={{ width: `${resolvePagePhotoWidth(block.width)}%` }}>
-        <PitchInsetVideo src={block.src} label={block.alt} />
+      <div
+        className="relative mt-10"
+        style={{
+          width: `${resolvePagePhotoWidth(block.width)}%`,
+          ...(height ? { aspectRatio: `100 / ${height}` } : {}),
+        }}
+      >
+        {height ? (
+          <div className="absolute inset-0">
+            <PitchInsetVideo src={block.src} label={block.alt} fill />
+          </div>
+        ) : (
+          <PitchInsetVideo src={block.src} label={block.alt} />
+        )}
       </div>
     );
   }

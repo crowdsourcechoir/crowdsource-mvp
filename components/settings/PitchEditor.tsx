@@ -59,7 +59,7 @@ import {
 import { ensureBlockKeys, insertBlockKey, moveBlockKey, removeBlockKey } from "@/lib/pitches/block-keys";
 import { insertionIndex, scrollDelta } from "@/lib/pitches/drag";
 import { pushEditorHistory, redoEditorHistory, undoEditorHistory } from "@/lib/pitches/editor-history";
-import { clampInlinePhotoWidth, clampPagePhotoWidth } from "@/lib/pitches/inline-photo";
+import { clampInlinePhotoWidth, clampPagePhotoWidth, clampPageVideoHeight } from "@/lib/pitches/inline-photo";
 import {
   buildSlidePreviewFrames,
   clampPreviewFrameIndex,
@@ -1541,12 +1541,10 @@ export default function PitchEditor({
           patchSlide(slideId, (current) => {
             const existing = current.blocks[target.blockIndex];
             if (existing?.type !== mediaType) return current;
-            return updateBlock(current, target.blockIndex, {
-              type: mediaType,
-              src: existing.src,
-              alt: existing.alt,
-              ...(nextWidth ? { width: nextWidth } : {}),
-            });
+            const next = { ...existing };
+            if (nextWidth) next.width = nextWidth;
+            else delete next.width;
+            return updateBlock(current, target.blockIndex, next);
           });
           return;
         }
@@ -1557,6 +1555,19 @@ export default function PitchEditor({
         writePhoto(slideId, target, {
           ...current,
           ...(nextWidth ? { width: nextWidth } : { width: undefined }),
+        });
+      },
+      onVideoHeight: (blockIndex, height) => {
+        gestureRef.current = true;
+        armHistory(`video-height:${slideId}:${blockIndex}`);
+        const nextHeight = clampPageVideoHeight(height);
+        patchSlide(slideId, (current) => {
+          const existing = current.blocks[blockIndex];
+          if (existing?.type !== "video") return current;
+          const next = { ...existing };
+          if (nextHeight) next.height = nextHeight;
+          else delete next.height;
+          return updateBlock(current, blockIndex, next);
         });
       },
       onPhotoSide: (target, side) => {

@@ -604,7 +604,7 @@ const withInset = acceptSlides([
     imageAlt: meetingNow.slides[0]!.imageAlt,
     blocks: [
       { type: "heading", text: "One" },
-      { type: "video", src: "  https://cdn.example/inset.mp4  ", alt: "  Grand opening  ", width: 60 },
+      { type: "video", src: "  https://cdn.example/inset.mp4  ", alt: "  Grand opening  ", width: 60, height: 179 },
       { type: "video", src: "javascript:alert(1)", alt: "Blocked" },
     ],
   },
@@ -615,6 +615,7 @@ assert.equal(inset?.type, "video");
 assert.equal(inset && "src" in inset ? inset.src : "", "https://cdn.example/inset.mp4");
 assert.equal(inset && "alt" in inset ? inset.alt : "", "Grand opening");
 assert.equal(inset && "width" in inset ? inset.width : undefined, 60);
+assert.equal(inset && "height" in inset ? inset.height : undefined, 180);
 assert.equal(blocked && "src" in blocked ? blocked.src : "kept", "");
 const blankVideo = acceptSlides([
   {
