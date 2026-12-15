@@ -147,7 +147,7 @@ export function PitchMediaLibrary({
                         className="relative block aspect-video overflow-hidden rounded border-2 bg-black"
                         style={{ borderColor: selected ? "var(--csc-accent)" : "var(--csc-row-divider)" }}
                       >
-                        <video src={video.src} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+                        <video src={video.src} muted playsInline preload="metadata" className="h-full w-full object-contain" />
                         <span className="absolute left-1.5 top-1.5 rounded bg-black/75 px-1.5 py-0.5 text-[10px] text-white">
                           Video
                         </span>
@@ -182,6 +182,7 @@ export function PitchMediaLibrary({
                             amount={overlay?.amount ?? 1}
                             color={overlay?.color}
                             className="h-full w-full"
+                            imgClassName="!object-contain"
                           />
                         </span>
                         <span className="mt-1 block truncate text-[11px] text-white/70">{photo.alt}</span>
