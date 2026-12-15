@@ -12,9 +12,13 @@ import {
   blockForAddChoice,
   besideDestination,
   duplicateBlock,
+  applyBlockWidth,
+  blockShare,
   pairWithNext,
   placeBeside,
   releaseBlock,
+  rowColumnSpans,
+  setBlockSpan,
   insertBlock,
   moveBlock,
   moveSlide,
@@ -284,5 +288,66 @@ assert.equal(beside.slides[1]?.blocks[2]?.row, undefined);
 const unpaired = reorderBlocks(beside.slides, "close", 1, 2);
 if ("error" in unpaired) throw new Error("unpair reorder failed");
 assert.equal(unpaired.slides[1]?.blocks.every((block) => block.row === undefined), true);
+
+const half = setBlockSpan(start, "close", 0, 50);
+if ("error" in half) throw new Error("half failed");
+assert.equal(half.slides[1]?.blocks[0]?.span, 50);
+assert.equal(half.slides[1]?.blocks[0]?.row, undefined);
+assert.equal(half.slides[1]?.blocks[1]?.row, undefined);
+assert.equal(acceptSlides(half.slides)?.[1]?.blocks[0]?.span, 50);
+
+const twoThirds = applyBlockWidth(start, "close", 0, "two-thirds");
+if ("error" in twoThirds) throw new Error("two thirds failed");
+assert.equal(twoThirds.slides[1]?.blocks[0]?.span, 66);
+assert.equal(twoThirds.slides[1]?.blocks[1]?.row, undefined);
+
+const snapped = setBlockSpan(start, "close", 0, 65);
+if ("error" in snapped) throw new Error("snap failed");
+assert.equal(snapped.slides[1]?.blocks[0]?.span, 66);
+const almostFull = setBlockSpan(start, "close", 0, 99);
+if ("error" in almostFull) throw new Error("full snap failed");
+assert.equal(almostFull.slides[1]?.blocks[0]?.span, undefined);
+
+const filled = applyBlockWidth(half.slides, "close", 0, "full");
+if ("error" in filled) throw new Error("fill failed");
+assert.equal(filled.slides[1]?.blocks[0]?.span, undefined);
+
+const sharedNarrow = applyBlockWidth(twoThirds.slides, "close", 0, "share");
+if ("error" in sharedNarrow) throw new Error("share narrow failed");
+assert.equal(sharedNarrow.slides[1]?.blocks[0]?.row, sharedNarrow.slides[1]?.blocks[1]?.row);
+assert.deepEqual(
+  rowColumnSpans(sharedNarrow.slides[1]!.blocks[0]!, sharedNarrow.slides[1]!.blocks[1]!),
+  [66, 34]
+);
+const rightWider = setBlockSpan(sharedNarrow.slides, "close", 1, 66);
+if ("error" in rightWider) throw new Error("right span failed");
+assert.equal(rightWider.slides[1]?.blocks[0]?.span, 34);
+assert.equal(blockShare(rightWider.slides[1]!.blocks, 1), 66);
+
+const owned = applyBlockWidth(sharedNarrow.slides, "close", 0, "own");
+if ("error" in owned) throw new Error("own failed");
+assert.equal(owned.slides[1]?.blocks[0]?.row, undefined);
+assert.equal(owned.slides[1]?.blocks[1]?.row, undefined);
+assert.equal(owned.slides[1]?.blocks[0]?.span, 66);
+assert.equal(owned.slides[1]?.blocks[1]?.span, 34);
+
+const besideNarrow = placeBeside(twoThirds.slides, "close", 2, 0, "right");
+if ("error" in besideNarrow) throw new Error("beside narrow failed");
+assert.equal(besideNarrow.slides[1]?.blocks[0]?.span, 66);
+assert.equal(besideNarrow.slides[1]?.blocks[0]?.row, besideNarrow.slides[1]?.blocks[1]?.row);
+assert.equal(besideNarrow.slides[1]?.blocks[1]?.span, undefined);
+
+const clamped = acceptSlides([
+  {
+    id: "title",
+    ...photo,
+    blocks: [
+      { type: "heading", text: "Wide", span: 10 },
+      { type: "heading", text: "Full", span: 100 },
+    ],
+  },
+]);
+assert.equal(clamped?.[0]?.blocks[0]?.span, 25);
+assert.equal(clamped?.[0]?.blocks[1]?.span, undefined);
 
 console.log("pitch structure tests ok");

@@ -1,8 +1,26 @@
 import { pitchTextParts } from "@/lib/pitches/rich-text";
 
+/** A stored newline is a designed line break. HTML would otherwise collapse it. */
+function TextWithBreaks({ text }: { text: string }) {
+  const lines = text.split("\n");
+  if (lines.length === 1) return text;
+  return lines.map((line, index) => (
+    <span key={index}>
+      {index > 0 ? <br /> : null}
+      {line}
+    </span>
+  ));
+}
+
 export function PitchText({ text }: { text: string }) {
   return pitchTextParts(text).map((part, index) => {
-    const inner = part.bold ? <strong className="font-bold">{part.text}</strong> : part.text;
+    const inner = part.bold ? (
+      <strong className="font-bold">
+        <TextWithBreaks text={part.text} />
+      </strong>
+    ) : (
+      <TextWithBreaks text={part.text} />
+    );
     if (part.href) {
       const external = part.href.startsWith("https://");
       return (
@@ -19,10 +37,12 @@ export function PitchText({ text }: { text: string }) {
     }
     return part.bold ? (
       <strong key={index} className="font-bold">
-        {part.text}
+        <TextWithBreaks text={part.text} />
       </strong>
     ) : (
-      <span key={index}>{part.text}</span>
+      <span key={index}>
+        <TextWithBreaks text={part.text} />
+      </span>
     );
   });
 }

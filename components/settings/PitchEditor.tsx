@@ -29,9 +29,9 @@ import {
   insertBlock,
   insertSlide,
   moveSlide,
-  pairWithNext,
+  applyBlockWidth,
   placeBeside,
-  releaseBlock,
+  setBlockSpan,
   removeBlock,
   reorderSlides,
   removeListItem,
@@ -1535,17 +1535,16 @@ export default function PitchEditor({
       onGestureEnd: () => {
         gestureRef.current = false;
       },
-      onShareRow: (blockIndex) => {
-        const slide = (slidesRef.current ?? []).find((item) => item.id === slideId);
-        const block = slide?.blocks[blockIndex];
-        if (!slide || !block) return;
-        const paired =
-          (block.row && slide.blocks[blockIndex + 1]?.row === block.row) ||
-          (block.row && slide.blocks[blockIndex - 1]?.row === block.row);
+      onBlockSpan: (blockIndex, span) => {
+        gestureRef.current = true;
+        armHistory(`span:${slideId}:${blockIndex}`);
+        const result = setBlockSpan(slidesRef.current ?? [], slideId, blockIndex, span);
+        if ("error" in result) return;
+        commit(result);
+      },
+      onBlockWidth: (blockIndex, mode) => {
         rememberHistory();
-        const result = paired
-          ? releaseBlock(slidesRef.current ?? [], slideId, blockIndex)
-          : pairWithNext(slidesRef.current ?? [], slideId, blockIndex);
+        const result = applyBlockWidth(slidesRef.current ?? [], slideId, blockIndex, mode);
         if ("error" in result) {
           showToast(result.error);
           return;
@@ -1591,6 +1590,7 @@ export default function PitchEditor({
             ...(existing.image && existing.imageSide === "right" ? { imageSide: "right" as const } : {}),
             ...(existing.image && existing.imageWidth ? { imageWidth: existing.imageWidth } : {}),
             ...(existing.row ? { row: existing.row } : {}),
+            ...(existing.span ? { span: existing.span } : {}),
             ...(style === "heading2" && existing.type === "heading2" && existing.icon ? { icon: existing.icon } : {}),
           });
         });

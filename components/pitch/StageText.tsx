@@ -76,9 +76,31 @@ function StageTextField({
         document.execCommand("insertText", false, plain);
       }}
       onKeyDown={(event) => {
-        if (event.key === "Enter" && onEnter && !event.shiftKey) {
+        if (event.key === "Enter" && !event.shiftKey) {
+          if (onEnter) {
+            event.preventDefault();
+            onEnter();
+            return;
+          }
           event.preventDefault();
-          onEnter();
+          const inserted = document.execCommand("insertLineBreak");
+          if (!inserted && ref.current) {
+            const selection = window.getSelection();
+            const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+            if (range && ref.current.contains(range.startContainer)) {
+              range.deleteContents();
+              const br = document.createElement("br");
+              range.insertNode(br);
+              range.setStartAfter(br);
+              range.collapse(true);
+              selection?.removeAllRanges();
+              selection?.addRange(range);
+            }
+          }
+          const value = htmlToPitchText(ref.current?.innerHTML ?? "");
+          lastEmitted.current = value;
+          emittedText.set(fieldKey, value);
+          onChange(value);
           return;
         }
         if (event.key === "/" && text.trim() === "" && onSlash) {

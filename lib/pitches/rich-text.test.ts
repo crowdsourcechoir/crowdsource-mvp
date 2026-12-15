@@ -42,6 +42,8 @@ for (const sample of samples) {
   assert.equal(htmlToPitchText(pitchTextToHtml(sample)), sample);
 }
 assert.equal(htmlToPitchText("<div>Hello</div><div>World</div>"), "Hello\nWorld");
+assert.equal(pitchTextParts("Made for\nyour moment").map((part) => part.text).join(""), "Made for\nyour moment");
+assert.equal(htmlToPitchText("Made for<br>your moment"), "Made for\nyour moment");
 assert.equal(htmlToPitchText('<span style="font-weight: bold">Fan</span>'), "**Fan**");
 assert.equal(htmlToPitchText("<strong><b>Fan</b></strong>"), "**Fan**");
 assert.equal(htmlToPitchText('<a href="javascript:alert(1)">Nope</a>'), "Nope");

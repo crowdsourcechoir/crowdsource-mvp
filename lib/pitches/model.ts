@@ -29,7 +29,7 @@ import {
 } from "@/lib/pitches/logo-library";
 import { headingIconFrom } from "@/lib/pitches/heading-marks";
 import { clampInlinePhotoWidth, clampPagePhotoWidth } from "@/lib/pitches/inline-photo";
-import { normalizeRows } from "@/lib/pitches/structure";
+import { clampBlockSpan, normalizeRows } from "@/lib/pitches/structure";
 import { overlayColor as storedOverlayColor } from "@/lib/pitches/photo-overlay";
 
 const DEFAULT_COPY_COLOR = "#FFFFFF";
@@ -311,10 +311,32 @@ function stampRow(block: CopyBlock, row: unknown): CopyBlock {
   return { ...block, row };
 }
 
+function spanOk(value: unknown): boolean {
+  return value === undefined || (typeof value === "number" && Number.isFinite(value));
+}
+
+function stampSpan(block: CopyBlock, span: unknown): CopyBlock {
+  const next = clampBlockSpan(span);
+  if (next === undefined) {
+    if (block.span === undefined) return block;
+    const copy = { ...block };
+    delete copy.span;
+    return copy;
+  }
+  if (block.span === next) return block;
+  return { ...block, span: next };
+}
+
+function layoutFrom(block: CopyBlock): { row?: string; span?: number } {
+  const span = clampBlockSpan(block.span);
+  const row = typeof block.row === "string" && /^r-[a-z0-9]{4,12}$/.test(block.row) ? block.row : undefined;
+  return { ...(row ? { row } : {}), ...(span !== undefined ? { span } : {}) };
+}
+
 function isBlock(value: unknown): value is CopyBlock {
   if (!value || typeof value !== "object") return false;
   const block = value as CopyBlock;
-  if (!rowOk(block.row)) return false;
+  if (!rowOk(block.row) || !spanOk(block.span)) return false;
   if (block.type === "list") {
     if (!Array.isArray(block.items) || !block.items.every((item) => typeof item === "string" && item.length <= MAX_TEXT)) {
       return false;
@@ -498,7 +520,7 @@ function sanitizeSlides(value: unknown): PitchSlide[] | null {
       photoOverlay: grade,
       photoOverlayAmount: overlayAmount(slide.photoOverlayAmount, grade),
       photoOverlayColor: grade ? storedOverlayColor(slide.photoOverlayColor) : undefined,
-      blocks: normalizeRows(slide.blocks.map((block) => stampRow(copyBlock(block), block.row))),
+      blocks: normalizeRows(slide.blocks.map((block) => stampSpan(stampRow(copyBlock(block), block.row), block.span))),
     };
   });
   if (slides.length !== value.length) return null;
@@ -538,6 +560,7 @@ function overlayBlock(base: CopyBlock, incoming: unknown): CopyBlock {
       ...(icon ? { icon } : {}),
       ...indent,
       ...inlineMedia,
+      ...layoutFrom(next),
     } as CopyBlock;
   }
   if (next.type !== base.type) return base;
@@ -547,7 +570,8 @@ function overlayBlock(base: CopyBlock, incoming: unknown): CopyBlock {
       typeof next.items[index] === "string" ? next.items[index].slice(0, MAX_TEXT) : item
     );
     const itemMedia = sanitizeListItemMedia(next.itemMedia ?? base.itemMedia, items.length);
-    return itemMedia ? { type: "list", items, itemMedia } : { type: "list", items };
+    const layout = layoutFrom(next);
+    return itemMedia ? { type: "list", items, itemMedia, ...layout } : { type: "list", items, ...layout };
   }
 
   if (base.type === "table" && next.type === "table" && Array.isArray(next.rows)) {
@@ -562,6 +586,7 @@ function overlayBlock(base: CopyBlock, incoming: unknown): CopyBlock {
           return typeof value === "string" ? value.slice(0, MAX_TEXT) : cell;
         })
       ),
+      ...layoutFrom(next),
     };
   }
 
@@ -576,6 +601,7 @@ function overlayBlock(base: CopyBlock, incoming: unknown): CopyBlock {
       alt: typeof next.alt === "string" ? next.alt.slice(0, 300) : base.alt,
       src: safeImage(next.src, base.src),
       ...(width ? { width } : { width: undefined }),
+      ...layoutFrom(next),
     };
   }
 

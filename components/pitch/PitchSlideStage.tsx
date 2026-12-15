@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, type ReactNode } from "react";
+import { useContext, useRef, type ReactNode } from "react";
 import type { CopyBlock, ListItemMedia, PitchSlide } from "@/app/sobeca-song-garden/content";
 import { HeadingMark } from "@/components/pitch/HeadingMark";
 import { InlineMediaRow, InlinePitchImage } from "@/components/pitch/InlinePitchImage";
@@ -19,6 +19,7 @@ import {
 import { CROWDSOURCE_CHOIR_LOGO, type PitchLogo } from "@/lib/pitches/logo-library";
 import { plainPitchText } from "@/lib/pitches/rich-text";
 import { paragraphDrawsIndent, paragraphIndentChoice } from "@/lib/pitches/section-indent";
+import { blockShare, blockSharesRow, rowColumnSpans } from "@/lib/pitches/structure";
 import { copySteps, pinnedLine, punchCopy } from "@/lib/pitches/slideshow";
 
 export const SLIDE_OVERLAYS = ["#CFFF81", "#FF2D95", "#C026D3"] as const;
@@ -77,6 +78,61 @@ export const DECK_CSS = `
 
 function weight(block: { bold?: boolean }): string {
   return block.bold ? " font-bold" : "";
+}
+
+function BlockWidthHandle({
+  side,
+  paired,
+  selected,
+  onSpan,
+  onStart,
+  onEnd,
+}: {
+  side: "left" | "right";
+  paired: boolean;
+  selected: boolean;
+  onSpan: (span: number) => void;
+  onStart: () => void;
+  onEnd: () => void;
+}) {
+  const bounds = useRef<DOMRect | null>(null);
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize block"
+      className={`absolute top-0 z-10 h-full w-3 cursor-ew-resize touch-none ${side === "left" ? "left-0" : "right-0"}`}
+      onPointerDown={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const node = event.currentTarget;
+        node.setPointerCapture(event.pointerId);
+        const row = node.closest("[data-block-row]");
+        const column = node.closest("[data-copy-column]");
+        bounds.current = ((paired ? row : column) ?? column)?.getBoundingClientRect() ?? null;
+        onStart();
+      }}
+      onPointerMove={(event) => {
+        const box = bounds.current;
+        if (!box || box.width <= 0 || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+        const percent = Math.round(((event.clientX - box.left) / box.width) * 100);
+        onSpan(side === "right" ? percent : 100 - percent);
+      }}
+      onPointerUp={(event) => {
+        bounds.current = null;
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+          event.currentTarget.releasePointerCapture(event.pointerId);
+        }
+        onEnd();
+      }}
+    >
+      <span
+        className={`pointer-events-none absolute inset-y-0 w-0.5 bg-[var(--csc-accent)] ${
+          side === "left" ? "left-0" : "right-0"
+        } ${selected ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
+      />
+    </div>
+  );
 }
 
 function blockOuterFollow(
@@ -471,7 +527,7 @@ function PageCopy({
   color?: string;
 }) {
   return (
-    <div data-slide-copy data-copy-layout="stack" className="w-full" style={{ color }}>
+    <div data-slide-copy data-copy-layout="stack" data-copy-column="" className="relative w-full" style={{ color }}>
       <SlideCopy slide={slide} display={display} arrived={arrived} columns={null} />
     </div>
   );
@@ -489,9 +545,13 @@ function steppedBlock(block: CopyBlock, blockIndex: number, visible: Set<string>
       }
     });
     if (!keptItems.length) return null;
+    const layout = {
+      ...(block.row ? { row: block.row } : {}),
+      ...(block.span ? { span: block.span } : {}),
+    };
     return keptMedia.some((media) => Boolean(media?.src))
-      ? { type: "list", items: keptItems, itemMedia: keptMedia }
-      : { type: "list", items: keptItems };
+      ? { type: "list", items: keptItems, itemMedia: keptMedia, ...layout }
+      : { type: "list", items: keptItems, ...layout };
   }
   if (block.type === "table") {
     const rows = block.rows.filter((_, rowIndex) => visible.has(`${blockIndex}:r${rowIndex}`));
@@ -563,13 +623,21 @@ function SlideCopy({
   function renderBlock(blockIndex: number, previous: CopyBlock["type"] | undefined, bodyIndex: number | null) {
     const shown = steppedBlock(slide.blocks[blockIndex], blockIndex, visible);
     if (!shown) return null;
-    const selected = edit?.selected && "blockIndex" in edit.selected && edit.selected.blockIndex === blockIndex;
+    const selected = Boolean(edit?.selected && "blockIndex" in edit.selected && edit.selected.blockIndex === blockIndex);
+    const paired = blockSharesRow(slide.blocks, blockIndex);
+    const share = blockShare(slide.blocks, blockIndex);
+    const narrowed = !paired && share < 100;
+    const resizeSide =
+      paired && slide.blocks[blockIndex - 1]?.row === slide.blocks[blockIndex]?.row ? "left" : "right";
     return (
       <div
         key={`${slide.id}-${blockIndex}`}
         id={edit ? `block-${slide.id}-${blockIndex}` : undefined}
-        className={`min-w-0 w-full ${measure ? "" : "slide-line"} ${selected ? "rounded-sm outline outline-2 outline-[#CFFF81]" : ""}`.trim()}
-        style={measure ? undefined : { animationDelay: `${140 + blockIndex * 90}ms` }}
+        className={`group relative min-w-0 ${narrowed ? "" : "w-full"} ${measure ? "" : "slide-line"} ${selected ? "rounded-sm outline outline-2 outline-[#CFFF81]" : ""}`.trim()}
+        style={{
+          ...(measure ? {} : { animationDelay: `${140 + blockIndex * 90}ms` }),
+          ...(narrowed ? { width: `${share}%` } : {}),
+        }}
         data-copy-block={bodyIndex === null ? undefined : ""}
         data-copy-type={bodyIndex === null ? undefined : hasInlineMedia(shown) ? "inline-image" : shown.type}
         data-stage-block={edit ? String(blockIndex) : undefined}
@@ -598,6 +666,16 @@ function SlideCopy({
           blockIndex={blockIndex}
           interactive={Boolean(edit)}
         />
+        {edit?.structureOpen && shown.type !== "image" ? (
+          <BlockWidthHandle
+            side={resizeSide}
+            paired={paired}
+            selected={selected}
+            onSpan={(span) => edit.onBlockSpan(blockIndex, span)}
+            onStart={() => edit.onGestureStart()}
+            onEnd={() => edit.onGestureEnd()}
+          />
+        ) : null}
       </div>
     );
   }
@@ -612,8 +690,14 @@ function SlideCopy({
       const nextIndex = indexes[cursor + 1];
       const nextRaw = nextIndex === undefined ? undefined : slide.blocks[nextIndex];
       if (raw?.row && nextRaw?.row === raw.row && nextIndex !== undefined) {
+        const [leftSpan, rightSpan] = rowColumnSpans(raw, nextRaw);
         out.push(
-          <div key={`${slide.id}-row-${blockIndex}`} className="grid grid-cols-2 items-start gap-x-6 sm:gap-x-10">
+          <div
+            key={`${slide.id}-row-${blockIndex}`}
+            data-block-row=""
+            className="grid items-start gap-x-6 sm:gap-x-10"
+            style={{ gridTemplateColumns: `${leftSpan}fr ${rightSpan}fr` }}
+          >
             {renderBlock(blockIndex, previous, measured ? cursor : null)}
             {renderBlock(nextIndex, raw.type, measured ? cursor + 1 : null)}
           </div>
@@ -650,12 +734,22 @@ function SlideCopy({
             .filter((entry): entry is { childIdx: number; shown: CopyBlock; prevType: CopyBlock["type"] | undefined } => entry.shown !== null);
           if (shownHeading && "text" in shownHeading) {
             const groupFollow = previous ? "mt-3.5 sm:mt-4" : "";
+            const groupShare = blockShare(slide.blocks, blockIndex);
+            const groupNarrow = groupShare < 100;
+            const groupSelected = Boolean(
+              edit?.selected && "blockIndex" in edit.selected && edit.selected.blockIndex === blockIndex
+            );
             out.push(
               <div
                 key={`${slide.id}-${blockIndex}-group`}
                 id={edit ? `block-${slide.id}-${blockIndex}` : undefined}
-                className={measure ? undefined : "slide-line"}
-                style={measure ? undefined : { animationDelay: `${140 + blockIndex * 90}ms` }}
+                className={`group relative min-w-0 ${groupNarrow ? "" : "w-full"} ${measure ? "" : "slide-line"} ${
+                  groupSelected ? "rounded-sm outline outline-2 outline-[#CFFF81]" : ""
+                }`.trim()}
+                style={{
+                  ...(measure ? {} : { animationDelay: `${140 + blockIndex * 90}ms` }),
+                  ...(groupNarrow ? { width: `${groupShare}%` } : {}),
+                }}
                 data-copy-block={measured ? "" : undefined}
                 data-copy-type={measured ? "inline-image" : undefined}
                 data-stage-block={edit ? String(blockIndex) : undefined}
@@ -716,6 +810,16 @@ function SlideCopy({
                     </div>
                   ))}
                 </InlineMediaRow>
+                {edit?.structureOpen ? (
+                  <BlockWidthHandle
+                    side="right"
+                    paired={false}
+                    selected={groupSelected}
+                    onSpan={(span) => edit.onBlockSpan(blockIndex, span)}
+                    onStart={() => edit.onGestureStart()}
+                    onEnd={() => edit.onGestureEnd()}
+                  />
+                ) : null}
               </div>
             );
           }
@@ -740,8 +844,12 @@ function SlideCopy({
     <div>
       {renderRun(title, titlePrevious, false)}
       <div className="mt-6 grid grid-cols-2 items-start gap-x-6 sm:gap-x-14">
-        <div className="min-w-0">{renderRun(left, slide.blocks[title[title.length - 1]]?.type, measure)}</div>
-        <div className="min-w-0">{renderRun(right, undefined, false)}</div>
+        <div className="min-w-0" data-copy-column="">
+          {renderRun(left, slide.blocks[title[title.length - 1]]?.type, measure)}
+        </div>
+        <div className="min-w-0" data-copy-column="">
+          {renderRun(right, undefined, false)}
+        </div>
       </div>
     </div>
   );

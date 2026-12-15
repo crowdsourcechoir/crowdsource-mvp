@@ -54,7 +54,105 @@ function newRowId(): string {
   return `r-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** A row is two neighboring blocks that share an id. Anything else is full width. */
+/** A row is two neighboring blocks that share an id. A block can also be narrower on its own. */
+export const BLOCK_SPAN_MIN = 25;
+export const BLOCK_SPAN_MAX = 100;
+export const BLOCK_SPAN_HALF = 50;
+export const BLOCK_SPAN_TWO_THIRDS = 66;
+
+export type BlockWidthMode = "full" | "half" | "two-thirds" | "share" | "own";
+
+/** Stored width. 100 and invalid values are omitted so a block fills its column. */
+export function clampBlockSpan(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  const rounded = Math.round(value);
+  if (rounded >= BLOCK_SPAN_MAX) return undefined;
+  return Math.min(BLOCK_SPAN_MAX - 1, Math.max(BLOCK_SPAN_MIN, rounded));
+}
+
+function withSpan(block: CopyBlock, span: number | undefined): CopyBlock {
+  const next = { ...block };
+  if (span === undefined) delete next.span;
+  else next.span = span;
+  return next;
+}
+
+function pairIndexes(blocks: CopyBlock[], index: number): { left: number; right: number } | null {
+  const row = blocks[index]?.row;
+  if (!row) return null;
+  if (blocks[index + 1]?.row === row) return { left: index, right: index + 1 };
+  if (blocks[index - 1]?.row === row) return { left: index - 1, right: index };
+  return null;
+}
+
+/** True when this block sits beside a neighbor. */
+export function blockSharesRow(blocks: CopyBlock[], index: number): boolean {
+  return pairIndexes(blocks, index) !== null;
+}
+
+/**
+ * Column shares for a pair. An omitted span is an even split.
+ * A span on the left block is its percent of the row.
+ */
+export function rowColumnSpans(left: CopyBlock, right: CopyBlock): [number, number] {
+  const leftSet = clampBlockSpan(left.span);
+  const rightSet = clampBlockSpan(right.span);
+  if (leftSet !== undefined && rightSet !== undefined) {
+    const total = leftSet + rightSet || 1;
+    const leftPct = Math.min(75, Math.max(25, Math.round((leftSet / total) * 100)));
+    return [leftPct, 100 - leftPct];
+  }
+  if (leftSet !== undefined) {
+    const clamped = Math.min(75, Math.max(25, leftSet));
+    return [clamped, 100 - clamped];
+  }
+  if (rightSet !== undefined) {
+    const clamped = Math.min(75, Math.max(25, rightSet));
+    return [100 - clamped, clamped];
+  }
+  return [50, 50];
+}
+
+/** This block's percent of its column, or of the shared row when it has a partner. */
+export function blockShare(blocks: CopyBlock[], index: number): number {
+  const pair = pairIndexes(blocks, index);
+  if (!pair) return clampBlockSpan(blocks[index]?.span) ?? 100;
+  const [left, right] = rowColumnSpans(blocks[pair.left]!, blocks[pair.right]!);
+  return pair.left === index ? left : right;
+}
+
+export function blockWidthLabel(blocks: CopyBlock[], index: number): string {
+  const share = blockShare(blocks, index);
+  if (blockSharesRow(blocks, index)) return share === 50 ? "Shared" : `Shared ${share}%`;
+  if (share === 100) return "Width";
+  if (share === BLOCK_SPAN_HALF) return "Half";
+  if (share === BLOCK_SPAN_TWO_THIRDS) return "Two thirds";
+  return `${share}%`;
+}
+
+function snapBlockSpan(span: number, paired: boolean): number {
+  const marks = paired ? [34, 50, 66] : [50, 66, 100];
+  const rounded = Math.round(span);
+  let value = rounded;
+  for (const mark of marks) {
+    if (Math.abs(rounded - mark) <= 2) {
+      value = mark;
+      break;
+    }
+  }
+  if (paired) return Math.min(75, Math.max(BLOCK_SPAN_MIN, value));
+  return Math.min(BLOCK_SPAN_MAX, Math.max(BLOCK_SPAN_MIN, value));
+}
+
+function pairShare(leftSpan: number | undefined, rightSpan: number | undefined): number | undefined {
+  let share = leftSpan;
+  if (share === undefined && rightSpan !== undefined) share = 100 - rightSpan;
+  if (share === undefined) return undefined;
+  share = Math.min(75, Math.max(BLOCK_SPAN_MIN, share));
+  return share === 50 ? undefined : share;
+}
+
+/** A row is two neighboring blocks that share an id. Anything else keeps its own width. */
 export function normalizeRows(blocks: CopyBlock[]): CopyBlock[] {
   const counts = new Map<string, number>();
   for (const block of blocks) {
@@ -191,6 +289,8 @@ export function placeBeside(
   const blocks = slide.blocks.map(cloneBlock);
   const moving = blocks[from];
   if (!moving) return { slides };
+  const movingSpan = clampBlockSpan(moving.span);
+  const targetSpan = clampBlockSpan(blocks[target]?.span);
   const oldRow = moving.row;
   const targetRow = blocks[target]?.row;
   blocks.splice(from, 1);
@@ -202,6 +302,12 @@ export function placeBeside(
   const partnerBlock = blocks[partner];
   if (!partnerBlock) return { slides };
   blocks[partner] = { ...partnerBlock, row: id };
+  const leftIndex = Math.min(at, partner);
+  const rightIndex = Math.max(at, partner);
+  const leftWasTarget = side === "right";
+  const leftShare = pairShare(leftWasTarget ? targetSpan : movingSpan, leftWasTarget ? movingSpan : targetSpan);
+  blocks[leftIndex] = withSpan(blocks[leftIndex]!, leftShare);
+  blocks[rightIndex] = withSpan(blocks[rightIndex]!, undefined);
   for (let index = 0; index < blocks.length; index += 1) {
     if (index === at || index === partner) continue;
     const row = blocks[index]?.row;
@@ -219,11 +325,19 @@ export function pairWithNext(slides: PitchSlide[], slideId: string, index: numbe
   const id = newRowId();
   const leftRow = slide.blocks[index]?.row;
   const rightRow = slide.blocks[index + 1]?.row;
+  const leftSpan = clampBlockSpan(slide.blocks[index]?.span);
+  const rightSpan = clampBlockSpan(slide.blocks[index + 1]?.span);
   const blocks = slide.blocks.map((block, blockIndex) => {
     if (blockIndex === index || blockIndex === index + 1) return { ...block, row: id };
     if (block.row && (block.row === leftRow || block.row === rightRow)) return withoutRow(block);
     return block;
   });
+  const left = blocks[index];
+  const right = blocks[index + 1];
+  if (left && right) {
+    blocks[index] = withSpan(left, pairShare(leftSpan, rightSpan));
+    blocks[index + 1] = withSpan(right, undefined);
+  }
   return {
     slides: slides.map((item) => (item.id === slideId ? settle(item, blocks) : item)),
   };
@@ -232,10 +346,83 @@ export function pairWithNext(slides: PitchSlide[], slideId: string, index: numbe
 export function releaseBlock(slides: PitchSlide[], slideId: string, index: number): SlideEdit {
   const slide = slides.find((item) => item.id === slideId);
   if (!slide || index < 0 || index >= slide.blocks.length) return { slides };
-  const blocks = slide.blocks.map((block, blockIndex) => (blockIndex === index ? withoutRow(block) : block));
+  const blocks = slide.blocks.map(cloneBlock);
+  const pair = pairIndexes(blocks, index);
+  if (!pair) {
+    const block = blocks[index];
+    if (block) blocks[index] = withoutRow(block);
+  } else {
+    const left = blocks[pair.left]!;
+    const right = blocks[pair.right]!;
+    const explicit = clampBlockSpan(left.span) !== undefined || clampBlockSpan(right.span) !== undefined;
+    if (!explicit) {
+      blocks[pair.left] = withSpan(withoutRow(left), undefined);
+      blocks[pair.right] = withSpan(withoutRow(right), undefined);
+    } else {
+      const [leftShare, rightShare] = rowColumnSpans(left, right);
+      blocks[pair.left] = withSpan(withoutRow(left), leftShare >= 100 ? undefined : leftShare);
+      blocks[pair.right] = withSpan(withoutRow(right), rightShare >= 100 ? undefined : rightShare);
+    }
+  }
   return {
     slides: slides.map((item) => (item.id === slideId ? settle(item, blocks) : item)),
   };
+}
+
+/** Clear a custom width. A shared row separates and both blocks fill the column. */
+export function fillBlock(slides: PitchSlide[], slideId: string, index: number): SlideEdit {
+  const slide = slides.find((item) => item.id === slideId);
+  if (!slide || index < 0 || index >= slide.blocks.length) return { slides };
+  const blocks = slide.blocks.map(cloneBlock);
+  const pair = pairIndexes(blocks, index);
+  if (pair) {
+    blocks[pair.left] = withSpan(withoutRow(blocks[pair.left]!), undefined);
+    blocks[pair.right] = withSpan(withoutRow(blocks[pair.right]!), undefined);
+  } else {
+    const block = blocks[index];
+    if (block) blocks[index] = withSpan(block, undefined);
+  }
+  return {
+    slides: slides.map((item) => (item.id === slideId ? settle(item, blocks) : item)),
+  };
+}
+
+/**
+ * Set this block's share of its column. On a shared row the number is this
+ * block's share of the row, and the partner takes the rest.
+ */
+export function setBlockSpan(slides: PitchSlide[], slideId: string, index: number, span: number): SlideEdit {
+  const slide = slides.find((item) => item.id === slideId);
+  if (!slide || index < 0 || index >= slide.blocks.length) return { slides };
+  if (typeof span !== "number" || !Number.isFinite(span)) return { slides };
+  const blocks = slide.blocks.map(cloneBlock);
+  const pair = pairIndexes(blocks, index);
+  const snapped = snapBlockSpan(span, pair !== null);
+  if (!pair) {
+    const block = blocks[index];
+    if (block) blocks[index] = withSpan(block, snapped >= BLOCK_SPAN_MAX ? undefined : snapped);
+  } else {
+    const selectedShare = snapped;
+    const leftShare = pair.left === index ? selectedShare : 100 - selectedShare;
+    blocks[pair.left] = withSpan(blocks[pair.left]!, leftShare === 50 ? undefined : leftShare);
+    blocks[pair.right] = withSpan(blocks[pair.right]!, undefined);
+  }
+  return {
+    slides: slides.map((item) => (item.id === slideId ? settle(item, blocks) : item)),
+  };
+}
+
+export function applyBlockWidth(
+  slides: PitchSlide[],
+  slideId: string,
+  index: number,
+  mode: BlockWidthMode
+): SlideEdit {
+  if (mode === "share") return pairWithNext(slides, slideId, index);
+  if (mode === "own") return releaseBlock(slides, slideId, index);
+  if (mode === "full") return fillBlock(slides, slideId, index);
+  if (mode === "half") return setBlockSpan(slides, slideId, index, BLOCK_SPAN_HALF);
+  return setBlockSpan(slides, slideId, index, BLOCK_SPAN_TWO_THIRDS);
 }
 
 export function reorderBlocks(slides: PitchSlide[], slideId: string, from: number, to: number): SlideEdit {

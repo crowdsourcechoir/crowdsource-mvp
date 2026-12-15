@@ -2,7 +2,7 @@
 
 import { createContext, type DragEvent } from "react";
 import type { HeadingIcon, InlineMediaSide } from "@/app/sobeca-song-garden/content";
-import type { TextBlockType } from "@/lib/pitches/structure";
+import type { BlockWidthMode, TextBlockType } from "@/lib/pitches/structure";
 
 export type StageField =
   | { kind: "text"; blockIndex: number }
@@ -66,7 +66,8 @@ export type StageSession = {
   onAddTableColumn: (blockIndex: number) => void;
   onDeleteTableRow: (blockIndex: number, rowIndex: number) => void;
   onInsert: (index: number, choice: TextBlockType | "list" | "table" | "photo") => void;
-  onShareRow: (blockIndex: number) => void;
+  onBlockSpan: (blockIndex: number, span: number) => void;
+  onBlockWidth: (blockIndex: number, mode: BlockWidthMode) => void;
   onDragStartBlock: (blockIndex: number, event: DragEvent<HTMLElement>) => void;
   onDragEndBlock: () => void;
 };

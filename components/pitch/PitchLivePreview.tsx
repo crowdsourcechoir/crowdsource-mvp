@@ -18,6 +18,7 @@ import {
   resolvePagePhotoWidth,
 } from "@/lib/pitches/inline-photo";
 import { HEADING_MARK_LABEL, HEADING_MARKS, resolveHeadingMark } from "@/lib/pitches/heading-marks";
+import { blockShare, blockSharesRow, blockWidthLabel, type BlockWidthMode } from "@/lib/pitches/structure";
 import { paragraphIndentChoice } from "@/lib/pitches/section-indent";
 import { clampPreviewFrameIndex, type SlidePreviewFrame } from "@/lib/pitches/preview-steps";
 import type { TextBlockType } from "@/lib/pitches/structure";
@@ -258,6 +259,62 @@ function toolButton(active: boolean) {
   }`;
 }
 
+function WidthMenu({
+  blocks,
+  index,
+  onChoose,
+}: {
+  blocks: CopyBlock[];
+  index: number;
+  onChoose: (mode: BlockWidthMode) => void;
+}) {
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  const share = blockShare(blocks, index);
+  const paired = blockSharesRow(blocks, index);
+  const next = blocks[index + 1];
+  const sameRow = Boolean(blocks[index]?.row) && next?.row === blocks[index]?.row;
+  const canShare = Boolean(next) && !sameRow;
+  const choices: Array<{ mode: BlockWidthMode; label: string; active: boolean }> = [
+    { mode: "full", label: "Full width", active: !paired && share === 100 },
+    { mode: "half", label: "Half", active: share === 50 },
+    { mode: "two-thirds", label: "Two thirds", active: share === 66 },
+  ];
+  if (canShare) choices.push({ mode: "share", label: "Share with next", active: false });
+  if (paired) choices.push({ mode: "own", label: "Own row", active: false });
+
+  return (
+    <details ref={detailsRef} className="relative">
+      <summary
+        className={`${toolButton(paired || share < 100)} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}
+      >
+        {blockWidthLabel(blocks, index)}
+      </summary>
+      <div
+        role="menu"
+        aria-label="Block width"
+        className="absolute left-0 top-full z-30 mt-1 w-40 rounded-md border border-[var(--csc-row-divider)] bg-[var(--csc-shell-bg)] py-1 shadow-lg"
+      >
+        {choices.map((choice) => (
+          <button
+            key={choice.mode}
+            type="button"
+            role="menuitem"
+            className={`block w-full px-3 py-1.5 text-left text-xs hover:bg-white/5 hover:text-white ${
+              choice.active ? "text-[var(--csc-accent)]" : "text-white/85"
+            }`}
+            onClick={() => {
+              if (detailsRef.current) detailsRef.current.open = false;
+              onChoose(choice.mode);
+            }}
+          >
+            {choice.label}
+          </button>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 function StageToolbar({
   slide,
   edit,
@@ -447,23 +504,8 @@ function StageToolbar({
           Delete bullet
         </button>
       ) : null}
-      {edit.structureOpen &&
-      (active.blockIndex < slide.blocks.length - 1 ||
-        (block.row !== undefined && slide.blocks[active.blockIndex - 1]?.row === block.row)) ? (
-        <button
-          type="button"
-          className={toolButton(
-            block.row !== undefined &&
-              (slide.blocks[active.blockIndex - 1]?.row === block.row ||
-                slide.blocks[active.blockIndex + 1]?.row === block.row)
-          )}
-          onClick={() => edit.onShareRow(active.blockIndex)}
-        >
-          {block.row !== undefined &&
-          (slide.blocks[active.blockIndex - 1]?.row === block.row || slide.blocks[active.blockIndex + 1]?.row === block.row)
-            ? "Own row"
-            : "Share row"}
-        </button>
+      {edit.structureOpen ? (
+        <WidthMenu blocks={slide.blocks} index={active.blockIndex} onChoose={(mode) => edit.onBlockWidth(active.blockIndex, mode)} />
       ) : null}
       {edit.structureOpen ? (
         <AddBlockMenu compact placement="down" label="Add block after" onChoose={(choice) => edit.onInsert(active.blockIndex + 1, choice)} />

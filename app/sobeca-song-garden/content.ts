@@ -36,6 +36,11 @@ export type CopyBlock = (
 ) & {
   /** Shared with one neighboring block. The two sit on one row. */
   row?: string;
+  /**
+   * Width as a percent of the column. Omitted blocks fill the column.
+   * On a shared row the left block's span is its share of that row.
+   */
+  span?: number;
 };
 
 export type PitchSlide = {
