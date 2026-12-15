@@ -1026,9 +1026,13 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
         src={garden.logoImage || "/brand/fan-chant/retro-white.png"}
         alt={garden.name || "Fan Chant"}
         className={`pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 object-contain ${
-          garden.logoImage.endsWith("/retro-white.png") ? "h-9 w-auto" : "h-20 w-20"
+          garden.logoImage.endsWith("/retro-white.png") ? "h-9 w-auto" : "h-12 w-12"
         }`}
-        style={{ top: Math.max(12, frame.top + frame.height * 0.07 + 12) }}
+        style={{
+          top: garden.logoImage.endsWith("/retro-white.png")
+            ? Math.max(12, frame.top + frame.height * 0.07 + 12)
+            : Math.max(6, frame.top + 6),
+        }}
       />
 
       {phase !== "take" ? (
