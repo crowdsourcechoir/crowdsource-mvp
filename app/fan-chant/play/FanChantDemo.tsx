@@ -651,7 +651,7 @@ export default function FanChantDemo() {
     setPhase("take");
   }
 
-  async function useUpload(file: File) {
+  async function pickUpload(file: File) {
     const mime = chantMime(file.type, file.name);
     if (!mime) {
       setError("Use a video from your camera roll.");
@@ -1052,7 +1052,7 @@ export default function FanChantDemo() {
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";
-          if (file) void useUpload(file);
+          if (file) void pickUpload(file);
         }}
       />
 
@@ -1156,10 +1156,10 @@ export default function FanChantDemo() {
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/60 px-8 text-center">
           <div>
             <p className="text-4xl font-semibold" style={{ textShadow: "0 2px 16px #000" }}>
-              You're in!
+              {"You're in!"}
             </p>
             <p className="mt-3 text-sm font-semibold" style={{ textShadow: "0 1px 8px #000" }}>
-              Your chant is being reviewed. We'll let you know when it's live.
+              {"Your chant is being reviewed. We'll let you know when it's live."}
             </p>
             <button type="button" onClick={() => setPhase("idle")} className={`${glassButton} mt-6`}>
               Back to the chants
