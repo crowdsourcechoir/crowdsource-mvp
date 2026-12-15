@@ -1,4 +1,4 @@
-import { rm } from "fs/promises";
+import { readFile, rm, writeFile } from "fs/promises";
 import path from "path";
 import { gardenHasPassword, hashFanChantPassword, passwordMatches } from "./access";
 import { addChant, listPublicChants, moderateChant } from "./store";
@@ -46,6 +46,13 @@ async function main() {
   if (await gardenHasPassword("boston-red-sox")) throw new Error("the Red Sox garden should not ask for a password");
   if (!(await gardenHasPassword("fan-chant"))) throw new Error("the generic demo should keep its password");
   if (await passwordMatches("redsox", "boston-red-sox")) throw new Error("the old demo password should not gate the Red Sox garden");
+  const soxFile = path.join(dir, "teams", "boston-red-sox.json");
+  const older = JSON.parse(await readFile(soxFile, "utf8")) as { keepsPassword?: boolean; passwordHash?: string };
+  delete older.keepsPassword;
+  older.passwordHash = hashFanChantPassword("oldgate");
+  await writeFile(soxFile, JSON.stringify(older));
+  if ((await readTeam("boston-red-sox"))?.passwordHash) throw new Error("a password already on the Red Sox garden should open it once");
+  if (await gardenHasPassword("boston-red-sox")) throw new Error("the Red Sox garden should open after that password is cleared");
   await saveTeam({ id: "boston-red-sox" }, hashFanChantPassword("fenway1"));
   if (!(await gardenHasPassword("boston-red-sox"))) throw new Error("a saved password should protect that garden");
   if (!(await passwordMatches("fenway1", "boston-red-sox"))) throw new Error("a new Red Sox password should open that garden");

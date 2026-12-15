@@ -112,6 +112,7 @@ function normalizeTeam(raw: unknown, id: string): FanChantTeam | null {
     confirmation: typeof row.confirmation === "string" && row.confirmation.trim() ? row.confirmation.trim().slice(0, 240) : DEFAULT_TEAM_LOOK.confirmation,
     shareText: fanChantShareFrom(row.shareText),
     passwordHash,
+    keepsPassword: row.keepsPassword === true,
     timing: fanChantTimingFrom(row.timing),
   };
 }
@@ -168,10 +169,9 @@ const BOSTON_RED_SOX: FanChantTeam = {
   recordLabel: "Chant for the Sox",
   shareText: "Watch this Red Sox chant.",
   passwordHash: null,
+  keepsPassword: true,
   timing: DEFAULT_FAN_CHANT_TIMING,
 };
-
-const RED_SOX_DEMO_PASSWORD = "af45d16057cf45ec48a60b45fb44c36e:f9e51be3cfc37b5c7b02042c4adc40d1c4fcf4c6110f15b2f8b24cb23bd73dcc";
 
 async function withBallpark(team: FanChantTeam): Promise<FanChantTeam> {
   if (team.id !== BOSTON_RED_SOX.id) return team;
@@ -181,14 +181,16 @@ async function withBallpark(team: FanChantTeam): Promise<FanChantTeam> {
     jumbotronImage: team.jumbotronImage === DEFAULT_TEAM_LOOK.jumbotronImage ? BOSTON_RED_SOX.jumbotronImage : team.jumbotronImage,
     crowdImage: team.crowdImage === DEFAULT_TEAM_LOOK.crowdImage ? BOSTON_RED_SOX.crowdImage : team.crowdImage,
     primaryColor: team.primaryColor === "#d53a36" ? BOSTON_RED_SOX.primaryColor : team.primaryColor,
-    passwordHash: team.passwordHash === RED_SOX_DEMO_PASSWORD ? null : team.passwordHash,
+    passwordHash: team.keepsPassword ? team.passwordHash : null,
+    keepsPassword: true,
   };
   if (
     next.stadiumImage !== team.stadiumImage ||
     next.jumbotronImage !== team.jumbotronImage ||
     next.crowdImage !== team.crowdImage ||
     next.primaryColor !== team.primaryColor ||
-    next.passwordHash !== team.passwordHash
+    next.passwordHash !== team.passwordHash ||
+    next.keepsPassword !== team.keepsPassword
   ) {
     await writeJson(`${TEAM_DIR}/${next.id}.json`, next);
   }
