@@ -1,16 +1,39 @@
-import { fanChantCaptureRates, fanChantShareFrom, fanChantTimingFrom, formatChantCount, noteForward, orderedChants, publicChants, toggleHeart, type FanChant } from "./logic";
+import {
+  chantMime,
+  fanChantCaptureRates,
+  fanChantShareFrom,
+  fanChantTimingFrom,
+  formatChantCount,
+  noteForward,
+  orderedChants,
+  publicChants,
+  submissionFrom,
+  toggleHeart,
+  type FanChant,
+} from "./logic";
 
-function chant(id: string, createdAt: string, hearts: string[] = []): FanChant {
+function chant(id: string, createdAt: string, hearts: string[] = [], extra: Partial<FanChant> = {}): FanChant {
   return {
     id,
     createdAt,
     deviceId: "maker",
     label: id,
+    fanName: "Ada",
+    email: "ada@example.com",
     mimeType: "video/webm",
     hearts,
     forwards: 0,
     consentText: "ok",
     consentAt: createdAt,
+    marketingConsent: false,
+    visibility: "public",
+    creativeStatus: "submitted",
+    featured: false,
+    moderationReason: "",
+    submissionId: "",
+    storagePath: "",
+    ready: true,
+    ...extra,
   };
 }
 
@@ -25,42 +48,57 @@ if (again.hearts.length !== 1 || again.hearts[0] !== "phone-2") {
 }
 
 const order = orderedChants([
-  chant("new", "2026-02-02T00:00:00.000Z", ["p"]),
-  chant("old", "2026-01-01T00:00:00.000Z", ["p"]),
-  chant("loud", "2026-01-15T00:00:00.000Z", ["p", "q"]),
+  chant("new", "2026-02-02T00:00:00.000Z"),
+  chant("old", "2026-01-01T00:00:00.000Z"),
+  chant("front", "2026-01-15T00:00:00.000Z", ["p", "q"], { featured: true }),
 ]);
-if (order.map((item) => item.id).join(",") !== "loud,new,old") {
-  throw new Error(`loved videos should lead, newer ties first, got ${order.map((item) => item.id).join(",")}`);
+if (order.map((item) => item.id).join(",") !== "front,new,old") {
+  throw new Error(`featured chants should lead, then newer, got ${order.map((item) => item.id).join(",")}`);
 }
 
-const shown = publicChants(order, "q");
-if (!shown[0].leading || shown[0].id !== "loud") throw new Error("the most hearts should read as leading");
-if (shown.filter((item) => item.leading).length !== 1) throw new Error("a tie for zero hearts is not a lead");
+const pending = chant("hidden", "2026-03-03T00:00:00.000Z", [], { visibility: "pending" });
+const shown = publicChants([pending, ...order], "q");
+if (shown.some((item) => item.id === "hidden")) throw new Error("a chant in review should stay off the garden");
+if (!shown[0].leading || shown[0].id !== "front") throw new Error("the featured chant should lead the garden");
+if (shown.filter((item) => item.leading).length !== 1) throw new Error("only the front featured chant leads");
 if (!shown[0].mine) throw new Error("the phone that hearted it should see its own heart");
-if (shown.some((item) => "hearts" in item && Array.isArray((item as { hearts: unknown }).hearts) && typeof shown[0].hearts !== "number")) {
-  throw new Error("the public list should show a count");
-}
+if ("email" in shown[0]) throw new Error("the public list should not carry an email");
 
-const timing = fanChantTimingFrom({ countdownSeconds: 99, recordSeconds: 0 });
-if (timing.countdownSeconds !== 8 || timing.recordSeconds !== 3) {
+const timing = fanChantTimingFrom({ countdownSeconds: 99, recordSeconds: 99 });
+if (timing.countdownSeconds !== 8 || timing.recordSeconds !== 30) {
   throw new Error(`timing should stay in range, got ${timing.countdownSeconds}/${timing.recordSeconds}`);
 }
 const defaults = fanChantTimingFrom(undefined);
-if (defaults.countdownSeconds !== 3 || defaults.recordSeconds !== 10) {
-  throw new Error("a missing timing should use the 3 second countdown and 10 second take");
+if (defaults.countdownSeconds !== 3 || defaults.recordSeconds !== 30) {
+  throw new Error("a missing timing should use the 3 second countdown and 30 second take");
 }
+const floor = fanChantTimingFrom({ recordSeconds: 0 });
+if (floor.recordSeconds !== 3) throw new Error("a take should be at least 3 seconds");
 
 const ten = fanChantCaptureRates(10);
-if (ten.audioBitsPerSecond !== 128_000 || ten.videoBitsPerSecond !== 2_432_000) {
-  throw new Error(`a 10 second take should stay clear and under the upload cap, got ${ten.videoBitsPerSecond}/${ten.audioBitsPerSecond}`);
+const thirty = fanChantCaptureRates(30);
+if (ten.videoBitsPerSecond !== 2_500_000 || thirty.videoBitsPerSecond !== 2_500_000 || ten.audioBitsPerSecond !== 128_000) {
+  throw new Error("a take should keep a steady picture instead of shrinking to fit a form post");
 }
-const twenty = fanChantCaptureRates(20);
-if (twenty.audioBitsPerSecond !== 128_000 || twenty.videoBitsPerSecond !== 1_152_000) {
-  throw new Error(`a 20 second take should still fit, got ${twenty.videoBitsPerSecond}`);
-}
-const short = fanChantCaptureRates(3);
-if (short.videoBitsPerSecond !== 2_500_000) {
-  throw new Error(`a short take should use the quality cap, got ${short.videoBitsPerSecond}`);
+
+if (chantMime("video/quicktime", "clip.mov") !== "video/quicktime") throw new Error("an iPhone video should be accepted");
+if (chantMime("", "clip.mp4") !== "video/mp4") throw new Error("an mp4 named file should be accepted");
+if (chantMime("image/jpeg", "photo.jpg") !== null) throw new Error("a photo should be refused");
+
+const missing = submissionFrom({ deviceId: "fanphone01", fanName: "Ada", email: "nope", mimeType: "video/webm", consent: true, submissionId: "submission01" });
+if (missing.ok) throw new Error("a broken email should be refused");
+const fields = submissionFrom({
+  deviceId: "fanphone01",
+  fanName: "  Ada  ",
+  email: "Ada@Example.com",
+  label: "  Go  ",
+  mimeType: "video/mp4",
+  consent: "yes",
+  marketingConsent: "yes",
+  submissionId: "submission01",
+});
+if (!fields.ok || fields.value.email !== "ada@example.com" || fields.value.fanName !== "Ada" || !fields.value.marketingConsent) {
+  throw new Error("a submission should keep the name, the private email, and the mail choice");
 }
 
 if (formatChantCount(1438) !== "1,438" || formatChantCount(5) !== "5") {

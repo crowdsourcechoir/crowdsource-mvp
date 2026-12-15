@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEFAULT_FAN_CHANT_SHARE, DEFAULT_FAN_CHANT_TIMING, fanChantCaptureRates, fanChantShareFrom, formatChantCount, MAX_VIDEO_BYTES, type FanChantTiming, type PublicChant } from "@/lib/fan-chant/logic";
+import { DEFAULT_FAN_CHANT_SHARE, DEFAULT_FAN_CHANT_TIMING, GARDEN_CONSENT, MARKETING_CONSENT, chantMime, fanChantCaptureRates, fanChantShareFrom, formatChantCount, MAX_VIDEO_BYTES, type FanChantTiming, type PublicChant } from "@/lib/fan-chant/logic";
+import { clearChantDraft, readChantDraft, saveChantDraft } from "./draft";
+import { sendChant } from "./send-chant";
 
 function deviceId(): string {
   const key = "fan-chant-device";
@@ -158,7 +160,25 @@ function SpeakerIcon({ muted }: { muted: boolean }) {
 const aboveHands = "calc(env(safe-area-inset-bottom, 0px) + 18%)";
 const railBottom = "calc(env(safe-area-inset-bottom, 0px) + 31%)";
 
-type Phase = "idle" | "take" | "review";
+type Phase = "idle" | "take" | "review" | "done";
+
+function readDuration(file: Blob): Promise<number | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    video.onloadedmetadata = () => {
+      const duration = video.duration;
+      URL.revokeObjectURL(url);
+      resolve(Number.isFinite(duration) ? duration : null);
+    };
+    video.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    video.src = url;
+  });
+}
 
 export default function FanChantDemo() {
   const [chants, setChants] = useState<PublicChant[]>([]);
@@ -172,6 +192,12 @@ export default function FanChantDemo() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewFile, setPreviewFile] = useState<Blob | null>(null);
   const [saving, setSaving] = useState(false);
+  const [savePct, setSavePct] = useState<number | null>(null);
+  const [fanName, setFanName] = useState("");
+  const [email, setEmail] = useState("");
+  const [title, setTitle] = useState("");
+  const [agreed, setAgreed] = useState(false);
+  const [marketing, setMarketing] = useState(false);
   const [bloop, setBloop] = useState(0);
   const [soundOn, setSoundOn] = useState(false);
   const [showHint, setShowHint] = useState(false);
@@ -192,6 +218,10 @@ export default function FanChantDemo() {
   const activeVideo = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const stopTake = useRef(false);
+  const held = useRef<{ file: Blob; url: string; submissionId: string } | null>(null);
+  const submissionId = useRef("");
+  const fileInput = useRef<HTMLInputElement | null>(null);
+  const settled = useRef(false);
   const phone = useRef("");
   const timingRef = useRef(timing);
   const wheelAt = useRef(0);
@@ -297,9 +327,67 @@ export default function FanChantDemo() {
 
   useEffect(() => {
     return () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      if (previewUrl && held.current?.url !== previewUrl) URL.revokeObjectURL(previewUrl);
     };
   }, [previewUrl]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void readChantDraft().then((draft) => {
+      if (cancelled || !draft) return;
+      submissionId.current = draft.submissionId;
+      setFanName(draft.fanName);
+      setEmail(draft.email);
+      setTitle(draft.title);
+      setMarketing(draft.marketing);
+      setAgreed(draft.agreed);
+      setPreviewFile(draft.blob);
+      setPreviewUrl(URL.createObjectURL(draft.blob));
+      setPhase("review");
+      setError("Your chant is still here.");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (phase !== "review" && !saving) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [phase, saving]);
+
+  useEffect(() => {
+    if (phase !== "review" || !previewFile) return;
+    const snapshot = {
+      blob: previewFile,
+      fanName,
+      email,
+      title,
+      marketing,
+      agreed,
+      submissionId: submissionId.current,
+      savedAt: Date.now(),
+    };
+    const write = () => {
+      if (settled.current) return;
+      void saveChantDraft(snapshot);
+    };
+    write();
+    const onHide = () => {
+      if (document.visibilityState === "hidden") write();
+    };
+    window.addEventListener("pagehide", write);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("pagehide", write);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, [phase, previewFile, fanName, email, title, marketing, agreed]);
 
   useEffect(() => {
     if (phase === "take") return;
@@ -350,6 +438,37 @@ export default function FanChantDemo() {
     return phase === "review" ? reviewVideo.current : activeVideo.current;
   }
 
+  function keepPrevious(message: string) {
+    const prior = held.current;
+    if (!prior) {
+      if (message !== "Your last chant is still here.") setError(message);
+      setPhase("idle");
+      return;
+    }
+    held.current = null;
+    submissionId.current = prior.submissionId;
+    setPreviewFile(prior.file);
+    setPreviewUrl(prior.url);
+    setError(message);
+    setPhase("review");
+  }
+
+  function acceptTake(blob: Blob) {
+    settled.current = false;
+    if (held.current) {
+      URL.revokeObjectURL(held.current.url);
+      held.current = null;
+    }
+    submissionId.current = crypto.randomUUID();
+    setPreviewFile(blob);
+    setPreviewUrl((current) => {
+      if (current && current !== held.current?.url) URL.revokeObjectURL(current);
+      return URL.createObjectURL(blob);
+    });
+    setError(null);
+    setPhase("review");
+  }
+
   async function runTake(cancelled: () => boolean) {
     stopTake.current = false;
     setError(null);
@@ -358,27 +477,20 @@ export default function FanChantDemo() {
     const recordSeconds = timingRef.current.recordSeconds;
     setSecondsLeft(countdown);
     if (typeof MediaRecorder === "undefined") {
-      setError("This browser cannot record a video. Try the phone camera.");
-      setPhase("idle");
+      keepPrevious("This browser cannot record a video. Upload a video you already have.");
       return;
     }
     let stream: MediaStream;
     try {
       stream = await openChantCamera();
     } catch {
-      if (!cancelled()) {
-        setError("The camera and microphone need a yes before a chant can go on the screen.");
-        setPhase("idle");
-      }
+      if (!cancelled()) keepPrevious("The camera needs a yes, or upload a video you already have.");
       return;
     }
     const mic = stream.getAudioTracks()[0];
     if (!mic || mic.readyState === "ended") {
       stream.getTracks().forEach((track) => track.stop());
-      if (!cancelled()) {
-        setError("The microphone needs a yes so the chant has sound.");
-        setPhase("idle");
-      }
+      if (!cancelled()) keepPrevious("The microphone needs a yes so the chant has sound.");
       return;
     }
     mic.enabled = true;
@@ -390,7 +502,7 @@ export default function FanChantDemo() {
     }
     if (cancelled() || stopTake.current) {
       stream.getTracks().forEach((track) => track.stop());
-      if (stopTake.current && !cancelled()) setPhase("idle");
+      if (stopTake.current && !cancelled()) keepPrevious("Your last chant is still here.");
       return;
     }
     streamRef.current = stream;
@@ -405,7 +517,7 @@ export default function FanChantDemo() {
         if (stopTake.current && !cancelled()) {
           stream.getTracks().forEach((track) => track.stop());
           if (streamRef.current === stream) streamRef.current = null;
-          setPhase("idle");
+          keepPrevious("Your last chant is still here.");
         }
         return;
       }
@@ -415,7 +527,7 @@ export default function FanChantDemo() {
         if (stopTake.current && !cancelled()) {
           stream.getTracks().forEach((track) => track.stop());
           if (streamRef.current === stream) streamRef.current = null;
-          setPhase("idle");
+          keepPrevious("Your last chant is still here.");
         }
         return;
       }
@@ -431,10 +543,7 @@ export default function FanChantDemo() {
     } catch {
       stream.getTracks().forEach((track) => track.stop());
       if (streamRef.current === stream) streamRef.current = null;
-      if (!cancelled()) {
-        setError("This browser cannot record a video. Try the phone camera.");
-        setPhase("idle");
-      }
+      if (!cancelled()) keepPrevious("This browser cannot record a video. Upload a video you already have.");
       return;
     }
     const chunks: Blob[] = [];
@@ -453,10 +562,7 @@ export default function FanChantDemo() {
     } catch {
       stream.getTracks().forEach((track) => track.stop());
       if (streamRef.current === stream) streamRef.current = null;
-      if (!cancelled()) {
-        setError("This browser cannot record a video. Try the phone camera.");
-        setPhase("idle");
-      }
+      if (!cancelled()) keepPrevious("This browser cannot record a video. Upload a video you already have.");
       return;
     }
     const started = Date.now();
@@ -473,64 +579,95 @@ export default function FanChantDemo() {
     if (liveVideo.current) liveVideo.current.srcObject = null;
     if (cancelled()) return;
     if (blob.size < 1500) {
-      setError("That take came out empty. Try again.");
-      setPhase("idle");
+      keepPrevious(held.current ? "That take came out empty. Your last one is still here." : "That take came out empty. Try again.");
       return;
     }
-    setPreviewFile(blob);
-    setPreviewUrl((current) => {
-      if (current) URL.revokeObjectURL(current);
-      return URL.createObjectURL(blob);
-    });
-    setPhase("review");
+    acceptTake(blob);
   }
 
   async function keep() {
-    if (!previewFile) return;
-    if (previewFile.size > MAX_VIDEO_BYTES) {
-      setError("That take is too big to keep. Record a shorter chant.");
+    if (!previewFile || saving) return;
+    if (!fanName.trim()) {
+      setError("Add your name so the garden can show it.");
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError("Add an email so we can tell you when it is live.");
+      return;
+    }
+    if (!agreed) {
+      setError("Agree before this chant can be sent.");
+      return;
+    }
+    if (previewFile.size > MAX_VIDEO_BYTES) {
+      setError("That video is too big. Pick one under 100MB.");
+      return;
+    }
+    if (!submissionId.current) submissionId.current = crypto.randomUUID();
     setSaving(true);
+    setSavePct(0);
     setError(null);
     try {
-      const form = new FormData();
-      const ext = previewFile.type.includes("mp4") ? "mp4" : "webm";
-      form.set("video", previewFile, `chant.${ext}`);
-      form.set("deviceId", phone.current || deviceId());
-      form.set("label", "");
-      form.set("consent", "yes");
-      const res = await fetch("/api/fan-chant/chants", { method: "POST", body: form });
-      const body = (await res.json()) as { chant?: PublicChant; error?: string };
-      if (!res.ok || !body.chant) {
-        setError(body.error || "Could not keep that video.");
-        return;
-      }
-      setSelectedId(body.chant.id);
-      setPhase("idle");
+      const ext = previewFile.type.includes("mp4") ? "mp4" : previewFile.type.includes("quicktime") ? "mov" : "webm";
+      await sendChant({
+        file: previewFile,
+        fileName: `chant.${ext}`,
+        deviceId: phone.current || deviceId(),
+        fanName,
+        email,
+        title,
+        marketing,
+        submissionId: submissionId.current,
+        onProgress: (fraction) => setSavePct(Math.round(fraction * 100)),
+      });
       setPreviewFile(null);
       setPreviewUrl((current) => {
         if (current) URL.revokeObjectURL(current);
         return null;
       });
-      await load();
-    } catch {
-      setError("Could not keep that video.");
+      submissionId.current = "";
+      settled.current = true;
+      void clearChantDraft();
+      setPhase("done");
+      window.setTimeout(() => setPhase((current) => (current === "done" ? "idle" : current)), 4200);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Your chant is still here. Try again when you have a signal.");
     } finally {
       setSaving(false);
+      setSavePct(null);
     }
   }
 
   function rerecord() {
+    if (previewFile && previewUrl) {
+      if (held.current && held.current.url !== previewUrl) URL.revokeObjectURL(held.current.url);
+      held.current = { file: previewFile, url: previewUrl, submissionId: submissionId.current };
+    }
     setPreviewFile(null);
-    setPreviewUrl((current) => {
-      if (current) URL.revokeObjectURL(current);
-      return null;
-    });
+    setPreviewUrl(null);
     setError(null);
     setBeat("countdown");
     setSecondsLeft(timing.countdownSeconds);
     setPhase("take");
+  }
+
+  async function useUpload(file: File) {
+    const mime = chantMime(file.type, file.name);
+    if (!mime) {
+      setError("Use a video from your camera roll.");
+      return;
+    }
+    if (file.size > MAX_VIDEO_BYTES) {
+      setError("That video is too big. Pick one under 100MB.");
+      return;
+    }
+    const duration = await readDuration(file);
+    const limit = timingRef.current.recordSeconds;
+    if (duration != null && duration > limit + 0.75) {
+      setError(`That video is longer than ${limit} seconds. Pick a shorter one.`);
+      return;
+    }
+    acceptTake(file);
   }
 
   function dismissHint() {
@@ -684,7 +821,8 @@ export default function FanChantDemo() {
               key={`${chant.id}:${offset}`}
               ref={offset === 0 ? activeVideo : undefined}
               src={`/api/fan-chant/video/${chant.id}`}
-              autoPlay
+              autoPlay={offset === 0}
+              preload={offset === 1 ? "auto" : offset === 0 ? "auto" : "metadata"}
               loop
               muted={offset !== 0 || !soundOn}
               playsInline
@@ -803,6 +941,14 @@ export default function FanChantDemo() {
           >
             {screenVideo}
           </div>
+          {phase === "take" && beat === "recording" ? (
+            <div className="pointer-events-none absolute left-[8%] right-[8%] top-[14%] z-20 h-1 overflow-hidden rounded-full bg-black/40">
+              <div
+                className="h-full bg-white"
+                style={{ width: `${Math.min(100, Math.max(0, ((timing.recordSeconds - secondsLeft) / Math.max(1, timing.recordSeconds)) * 100))}%` }}
+              />
+            </div>
+          ) : null}
           {phase === "take" ? (
             <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-7xl font-semibold text-white" style={{ textShadow: "0 2px 18px #000" }}>
               {beat === "recording" ? <span className="text-4xl tracking-[0.2em]">REC {secondsLeft}</span> : secondsLeft}
@@ -889,22 +1035,97 @@ export default function FanChantDemo() {
         </div>
       ) : null}
 
+      {phase === "idle" && selected && (selected.fanName || selected.label) ? (
+        <p
+          className="absolute left-4 z-30 max-w-[58%] truncate text-sm font-semibold"
+          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 30%)", textShadow: "0 1px 8px #000" }}
+        >
+          {[selected.fanName, selected.label].filter(Boolean).join(" · ")}
+        </p>
+      ) : null}
+
+      <input
+        ref={fileInput}
+        type="file"
+        accept="video/mp4,video/quicktime,video/webm,video/*"
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void useUpload(file);
+        }}
+      />
+
+      {phase === "review" ? (
+        <form
+          className="absolute left-4 right-20 z-30 flex max-h-[42%] flex-col gap-2 overflow-y-auto"
+          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 28%)" }}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void keep();
+          }}
+        >
+          <input
+            value={fanName}
+            onChange={(event) => setFanName(event.target.value)}
+            placeholder="Your name"
+            autoComplete="name"
+            maxLength={40}
+            className="rounded-full border border-white/35 bg-black/50 px-4 py-2 text-sm text-white placeholder:text-white/70"
+          />
+          <input
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="Email, just for us"
+            autoComplete="email"
+            inputMode="email"
+            maxLength={120}
+            className="rounded-full border border-white/35 bg-black/50 px-4 py-2 text-sm text-white placeholder:text-white/70"
+          />
+          <input
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Chant title, if you want one"
+            maxLength={48}
+            className="rounded-full border border-white/35 bg-black/50 px-4 py-2 text-sm text-white placeholder:text-white/70"
+          />
+          <label className="flex items-start gap-2 text-left text-xs font-semibold text-white" style={{ textShadow: "0 1px 6px #000" }}>
+            <input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} className="mt-0.5" />
+            <span>{GARDEN_CONSENT}</span>
+          </label>
+          <label className="flex items-start gap-2 text-left text-xs text-white/90" style={{ textShadow: "0 1px 6px #000" }}>
+            <input type="checkbox" checked={marketing} onChange={(event) => setMarketing(event.target.checked)} className="mt-0.5" />
+            <span>{MARKETING_CONSENT}</span>
+          </label>
+        </form>
+      ) : null}
+
       <div className="absolute inset-x-0 z-30 flex justify-center px-6" style={{ bottom: aboveHands }}>
         {phase === "idle" ? (
-          <button
-            type="button"
-            onClick={() => {
-              if (!soundChosen.current) setSoundOn(true);
-              unlockSound();
-              setError(null);
-              setBeat("countdown");
-              setSecondsLeft(timing.countdownSeconds);
-              setPhase("take");
-            }}
-            className={glassButton}
-          >
-            Record your chant
-          </button>
+          <div className="flex flex-col items-center gap-3">
+            <button
+              type="button"
+              onClick={() => fileInput.current?.click()}
+              className="text-sm font-semibold text-white underline decoration-white/50"
+              style={{ textShadow: "0 1px 8px #000" }}
+            >
+              Upload a video
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!soundChosen.current) setSoundOn(true);
+                unlockSound();
+                setError(null);
+                setBeat("countdown");
+                setSecondsLeft(timing.countdownSeconds);
+                setPhase("take");
+              }}
+              className={glassButton}
+            >
+              Record your chant
+            </button>
+          </div>
         ) : null}
         {phase === "take" && beat === "recording" ? (
           <button
@@ -926,11 +1147,26 @@ export default function FanChantDemo() {
               Re-record
             </button>
             <button type="button" disabled={saving} onClick={() => void keep()} className={`${glassButton} flex-1 disabled:opacity-50`}>
-              {saving ? "Saving…" : "Keep"}
+              {saving ? (savePct == null ? "Saving…" : `Saving ${savePct}%`) : "Keep"}
             </button>
           </div>
         ) : null}
       </div>
+      {phase === "done" ? (
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/60 px-8 text-center">
+          <div>
+            <p className="text-4xl font-semibold" style={{ textShadow: "0 2px 16px #000" }}>
+              You're in!
+            </p>
+            <p className="mt-3 text-sm font-semibold" style={{ textShadow: "0 1px 8px #000" }}>
+              Your chant is being reviewed. We'll let you know when it's live.
+            </p>
+            <button type="button" onClick={() => setPhase("idle")} className={`${glassButton} mt-6`}>
+              Back to the chants
+            </button>
+          </div>
+        </div>
+      ) : null}
       {notice ? (
         <p className="absolute inset-x-4 bottom-24 z-30 text-center text-sm font-semibold text-white" style={{ textShadow: "0 1px 8px #000" }}>
           {notice}

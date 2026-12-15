@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import FanChantReview from "@/components/settings/FanChantReview";
 import { SettingsButton, SettingsPanel } from "@/components/settings/ui";
 import { DEFAULT_FAN_CHANT_SHARE, DEFAULT_FAN_CHANT_TIMING, type FanChantTiming } from "@/lib/fan-chant/logic";
 
@@ -68,6 +69,7 @@ export default function FanChantSettings() {
 
   return (
     <div className="space-y-5">
+    <FanChantReview />
     <SettingsPanel
       eyebrow="Demo"
       title="Password"
@@ -140,7 +142,7 @@ export default function FanChantSettings() {
           <input
             type="number"
             min={3}
-            max={20}
+            max={30}
             value={timing.recordSeconds}
             onChange={(event) => setTiming((current) => ({ ...current, recordSeconds: Number(event.target.value) }))}
             className="mt-1 w-28 rounded-lg border border-white/15 bg-transparent px-3 py-2 text-sm text-white focus:border-[var(--csc-accent)] focus:outline-none"

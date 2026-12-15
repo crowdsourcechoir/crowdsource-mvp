@@ -1,15 +1,24 @@
 import { NextResponse } from "next/server";
 import { demoUnlocked } from "@/lib/fan-chant/access";
 import { readVideo } from "@/lib/fan-chant/store";
+import { signedInOwner } from "@/lib/operators/current";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request, context: { params: { id: string } }) {
-  if (!(await demoUnlocked())) {
+  const owner = await signedInOwner();
+  if (!owner && !(await demoUnlocked())) {
     return NextResponse.json({ error: "Password required." }, { status: 401 });
   }
-  const video = await readVideo(context.params.id);
+  const video = await readVideo(context.params.id, { owner });
   if (!video) return NextResponse.json({ error: "No video." }, { status: 404 });
+  if (video.signedUrl) {
+    return NextResponse.redirect(video.signedUrl, {
+      status: 302,
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  }
+  if (!video.bytes) return NextResponse.json({ error: "No video." }, { status: 404 });
   const bytes = new Uint8Array(video.bytes);
   const total = bytes.byteLength;
   const shared = {
