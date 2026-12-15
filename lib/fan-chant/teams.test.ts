@@ -27,6 +27,19 @@ async function main() {
   if (sox.logoImage !== "/brand/fan-chant/boston-red-sox.png" || sox.recordLabel !== "Chant for the Sox") {
     throw new Error("the Red Sox garden should show their logo and chant button");
   }
+  if (sox.stadiumImage !== "/fan-chant/red-sox-stands.jpg" || sox.jumbotronImage !== "/fan-chant/red-sox-jumbotron.jpg" || sox.crowdImage !== "/fan-chant/red-sox-hands.png") {
+    throw new Error("the Red Sox garden should be a ballpark in their colors");
+  }
+  await saveTeam({
+    id: "boston-red-sox",
+    stadiumImage: "/fan-chant/stands.jpg",
+    jumbotronImage: "/fan-chant/jumbotron.jpg",
+    crowdImage: "/fan-chant/hands.png",
+  });
+  const upgraded = await readTeam("boston-red-sox");
+  if (upgraded?.jumbotronImage !== "/fan-chant/red-sox-jumbotron.jpg" || upgraded.crowdImage !== "/fan-chant/red-sox-hands.png") {
+    throw new Error("an older Red Sox garden should pick up the ballpark");
+  }
   if (!(await passwordMatches("redsox", "boston-red-sox"))) throw new Error("the Red Sox password should open that garden");
   if (await passwordMatches("redsox", "fan-chant")) throw new Error("the Red Sox password should stay on that garden");
   await saveTeam({ id: "boston-red-sox", prompt: "Fenway" });

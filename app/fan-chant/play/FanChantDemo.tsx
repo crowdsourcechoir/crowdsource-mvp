@@ -192,6 +192,7 @@ const EMPTY_GARDEN: PublicGarden = {
   confirmationBody: "Your chant is being reviewed. We'll let you know when it's live.",
   stadiumImage: "/fan-chant/stands.jpg",
   jumbotronImage: "/fan-chant/jumbotron.jpg",
+  crowdImage: "/fan-chant/hands.png",
   logoImage: "/brand/fan-chant/retro-white.png",
   primaryColor: "",
   secondaryColor: "",
@@ -906,6 +907,10 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
       </div>
     );
 
+  const teamButton = garden.primaryColor
+    ? { borderColor: garden.secondaryColor || garden.primaryColor, backgroundColor: `${garden.primaryColor}26` }
+    : undefined;
+
   return (
     <main
       className="relative h-[100dvh] overflow-hidden bg-black text-white"
@@ -1014,7 +1019,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
             </span>
           ) : null}
         </div>
-        <img src="/fan-chant/hands.png" alt="" className="pointer-events-none absolute bottom-0 left-0 z-10 h-auto w-full" />
+        <img src={garden.crowdImage || "/fan-chant/hands.png"} alt="" className="pointer-events-none absolute bottom-0 left-0 z-10 h-auto w-full" />
       </div>
 
       <img
@@ -1189,11 +1194,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
                     setPhase("take");
                   }}
                   className={glassButton}
-                  style={
-                    garden.primaryColor
-                      ? { borderColor: garden.secondaryColor || garden.primaryColor, backgroundColor: `${garden.primaryColor}26` }
-                      : undefined
-                  }
+                  style={teamButton}
                 >
                   {garden.recordLabel}
                 </button>
@@ -1216,16 +1217,17 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
               unlockSound();
             }}
             className={glassButton}
+            style={teamButton}
           >
             Stop
           </button>
         ) : null}
         {phase === "review" ? (
           <div className="flex w-full max-w-sm gap-2">
-            <button type="button" onClick={rerecord} className={`${glassButton} flex-1`}>
+            <button type="button" onClick={rerecord} className={`${glassButton} flex-1`} style={teamButton}>
               Re-record
             </button>
-            <button type="button" disabled={saving} onClick={() => void keep()} className={`${glassButton} flex-1 disabled:opacity-50`}>
+            <button type="button" disabled={saving} onClick={() => void keep()} className={`${glassButton} flex-1 disabled:opacity-50`} style={teamButton}>
               {saving ? (savePct == null ? "Saving…" : `Saving ${savePct}%`) : "Keep"}
             </button>
           </div>
@@ -1240,7 +1242,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
             <p className="mt-3 text-sm font-semibold" style={{ textShadow: "0 1px 8px #000" }}>
               {garden.confirmationBody}
             </p>
-            <button type="button" onClick={() => setPhase("idle")} className={`${glassButton} mt-6`}>
+            <button type="button" onClick={() => setPhase("idle")} className={`${glassButton} mt-6`} style={teamButton}>
               Back to the chants
             </button>
           </div>

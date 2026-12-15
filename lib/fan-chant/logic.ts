@@ -128,6 +128,7 @@ export type FanChantTeam = {
   secondaryColor: string;
   stadiumImage: string;
   jumbotronImage: string;
+  crowdImage: string;
   logoImage: string;
   recordLabel: string;
   sponsorName: string;
@@ -159,6 +160,7 @@ export const DEFAULT_TEAM_LOOK = {
   secondaryColor: "",
   stadiumImage: "/fan-chant/stands.jpg",
   jumbotronImage: "/fan-chant/jumbotron.jpg",
+  crowdImage: "/fan-chant/hands.png",
   logoImage: "/brand/fan-chant/retro-white.png",
   recordLabel: "Record your chant",
   sponsorName: "",
@@ -187,6 +189,7 @@ export type PublicGarden = {
   confirmationBody: string;
   stadiumImage: string;
   jumbotronImage: string;
+  crowdImage: string;
   logoImage: string;
   primaryColor: string;
   secondaryColor: string;
@@ -211,6 +214,7 @@ export function publicGarden(team: FanChantTeam, campaign: FanChantCampaign | nu
     confirmationBody: lines.slice(1).join(" ") || "Your chant is being reviewed. We'll let you know when it's live.",
     stadiumImage: team.stadiumImage,
     jumbotronImage: team.jumbotronImage,
+    crowdImage: team.crowdImage,
     logoImage: team.logoImage,
     primaryColor: team.primaryColor,
     secondaryColor: team.secondaryColor,

@@ -104,6 +104,7 @@ function normalizeTeam(raw: unknown, id: string): FanChantTeam | null {
     secondaryColor: hexColor(row.secondaryColor),
     stadiumImage: safeAsset(row.stadiumImage, DEFAULT_TEAM_LOOK.stadiumImage),
     jumbotronImage: safeAsset(row.jumbotronImage, DEFAULT_TEAM_LOOK.jumbotronImage),
+    crowdImage: safeAsset(row.crowdImage, DEFAULT_TEAM_LOOK.crowdImage),
     logoImage: safeAsset(row.logoImage, DEFAULT_TEAM_LOOK.logoImage),
     recordLabel: text(row.recordLabel, 40) || DEFAULT_TEAM_LOOK.recordLabel,
     sponsorName: text(row.sponsorName, 40),
@@ -161,17 +162,34 @@ const BOSTON_RED_SOX: FanChantTeam = {
   primaryColor: "#d53a36",
   secondaryColor: "#001544",
   logoImage: "/brand/fan-chant/boston-red-sox.png",
+  stadiumImage: "/fan-chant/red-sox-stands.jpg",
+  jumbotronImage: "/fan-chant/red-sox-jumbotron.jpg",
+  crowdImage: "/fan-chant/red-sox-hands.png",
   recordLabel: "Chant for the Sox",
   shareText: "Watch this Red Sox chant.",
   passwordHash: "af45d16057cf45ec48a60b45fb44c36e:f9e51be3cfc37b5c7b02042c4adc40d1c4fcf4c6110f15b2f8b24cb23bd73dcc",
   timing: DEFAULT_FAN_CHANT_TIMING,
 };
 
+async function withBallpark(team: FanChantTeam): Promise<FanChantTeam> {
+  if (team.id !== BOSTON_RED_SOX.id) return team;
+  const next = {
+    ...team,
+    stadiumImage: team.stadiumImage === DEFAULT_TEAM_LOOK.stadiumImage ? BOSTON_RED_SOX.stadiumImage : team.stadiumImage,
+    jumbotronImage: team.jumbotronImage === DEFAULT_TEAM_LOOK.jumbotronImage ? BOSTON_RED_SOX.jumbotronImage : team.jumbotronImage,
+    crowdImage: team.crowdImage === DEFAULT_TEAM_LOOK.crowdImage ? BOSTON_RED_SOX.crowdImage : team.crowdImage,
+  };
+  if (next.stadiumImage !== team.stadiumImage || next.jumbotronImage !== team.jumbotronImage || next.crowdImage !== team.crowdImage) {
+    await writeJson(`${TEAM_DIR}/${next.id}.json`, next);
+  }
+  return next;
+}
+
 export async function readTeam(id: string): Promise<FanChantTeam | null> {
   const slug = teamSlug(id);
   if (!slug) return null;
   const saved = normalizeTeam(await readJson(`${TEAM_DIR}/${slug}.json`), slug);
-  if (saved) return saved;
+  if (saved) return withBallpark(saved);
   if (slug === BOSTON_RED_SOX.id) {
     await writeJson(`${TEAM_DIR}/${slug}.json`, BOSTON_RED_SOX);
     return BOSTON_RED_SOX;
