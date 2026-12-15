@@ -20,6 +20,18 @@ async function main() {
   if (await passwordMatches("msea", "fan-chant")) throw new Error("a team password should not open the generic garden");
   if (!(await passwordMatches("fan-chant", "fan-chant"))) throw new Error("the generic garden should keep the starter password");
 
+  const sox = await readTeam("boston-red-sox");
+  if (!sox || sox.name !== "Boston Red Sox" || sox.primaryColor !== "#d53a36" || sox.secondaryColor !== "#001544") {
+    throw new Error("the Red Sox garden should use their red and navy");
+  }
+  if (sox.logoImage !== "/brand/fan-chant/boston-red-sox.png" || sox.recordLabel !== "Chant for the Sox") {
+    throw new Error("the Red Sox garden should show their logo and chant button");
+  }
+  if (!(await passwordMatches("redsox", "boston-red-sox"))) throw new Error("the Red Sox password should open that garden");
+  if (await passwordMatches("redsox", "fan-chant")) throw new Error("the Red Sox password should stay on that garden");
+  await saveTeam({ id: "boston-red-sox", prompt: "Fenway" });
+  if ((await readTeam("boston-red-sox"))?.prompt !== "Fenway") throw new Error("a saved Red Sox look should stay");
+
   const demo = await readTeam("fan-chant");
   if (!demo || demo.prompt || demo.primaryColor || demo.stadiumImage !== "/fan-chant/stands.jpg") {
     throw new Error("the generic garden should keep the current look");

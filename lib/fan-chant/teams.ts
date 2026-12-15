@@ -153,11 +153,29 @@ export function teamForAdmin(team: FanChantTeam): Omit<FanChantTeam, "passwordHa
   return { ...rest, customPassword: Boolean(passwordHash) };
 }
 
+const BOSTON_RED_SOX: FanChantTeam = {
+  id: "boston-red-sox",
+  ...DEFAULT_TEAM_LOOK,
+  name: "Boston Red Sox",
+  prompt: "Let's go Red Sox",
+  primaryColor: "#d53a36",
+  secondaryColor: "#001544",
+  logoImage: "/brand/fan-chant/boston-red-sox.png",
+  recordLabel: "Chant for the Sox",
+  shareText: "Watch this Red Sox chant.",
+  passwordHash: "af45d16057cf45ec48a60b45fb44c36e:f9e51be3cfc37b5c7b02042c4adc40d1c4fcf4c6110f15b2f8b24cb23bd73dcc",
+  timing: DEFAULT_FAN_CHANT_TIMING,
+};
+
 export async function readTeam(id: string): Promise<FanChantTeam | null> {
   const slug = teamSlug(id);
   if (!slug) return null;
   const saved = normalizeTeam(await readJson(`${TEAM_DIR}/${slug}.json`), slug);
   if (saved) return saved;
+  if (slug === BOSTON_RED_SOX.id) {
+    await writeJson(`${TEAM_DIR}/${slug}.json`, BOSTON_RED_SOX);
+    return BOSTON_RED_SOX;
+  }
   if (slug !== FAN_CHANT_TEAM_ID) return null;
   const state = await readStateBits();
   const team: FanChantTeam = {
@@ -173,6 +191,7 @@ export async function readTeam(id: string): Promise<FanChantTeam | null> {
 
 export async function listTeams(): Promise<FanChantTeam[]> {
   await readTeam(FAN_CHANT_TEAM_ID);
+  await readTeam(BOSTON_RED_SOX.id);
   const ids = await listIds(TEAM_DIR);
   const teams = await Promise.all(ids.map((id) => readTeam(id)));
   return teams

@@ -189,6 +189,7 @@ export type PublicGarden = {
   jumbotronImage: string;
   logoImage: string;
   primaryColor: string;
+  secondaryColor: string;
   sponsorName: string;
   campaignId: string;
   campaignName: string;
@@ -212,6 +213,7 @@ export function publicGarden(team: FanChantTeam, campaign: FanChantCampaign | nu
     jumbotronImage: team.jumbotronImage,
     logoImage: team.logoImage,
     primaryColor: team.primaryColor,
+    secondaryColor: team.secondaryColor,
     sponsorName: team.sponsorName,
     campaignId: campaign?.id ?? "",
     campaignName: campaign?.name ?? "",

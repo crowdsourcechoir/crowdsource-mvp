@@ -194,6 +194,7 @@ const EMPTY_GARDEN: PublicGarden = {
   jumbotronImage: "/fan-chant/jumbotron.jpg",
   logoImage: "/brand/fan-chant/retro-white.png",
   primaryColor: "",
+  secondaryColor: "",
   sponsorName: "",
   campaignId: "",
   campaignName: "",
@@ -1017,9 +1018,11 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
       </div>
 
       <img
-        src="/brand/fan-chant/retro-white.png"
-        alt="Fan Chant"
-        className="pointer-events-none absolute left-1/2 z-20 h-9 w-auto -translate-x-1/2"
+        src={garden.logoImage || "/brand/fan-chant/retro-white.png"}
+        alt={garden.name || "Fan Chant"}
+        className={`pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 object-contain ${
+          garden.logoImage.endsWith("/retro-white.png") ? "h-9 w-auto" : "h-20 w-20"
+        }`}
         style={{ top: Math.max(12, frame.top + frame.height * 0.07 + 12) }}
       />
 
@@ -1186,7 +1189,11 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
                     setPhase("take");
                   }}
                   className={glassButton}
-                  style={garden.primaryColor ? { borderColor: garden.primaryColor, backgroundColor: `${garden.primaryColor}26` } : undefined}
+                  style={
+                    garden.primaryColor
+                      ? { borderColor: garden.secondaryColor || garden.primaryColor, backgroundColor: `${garden.primaryColor}26` }
+                      : undefined
+                  }
                 >
                   {garden.recordLabel}
                 </button>
