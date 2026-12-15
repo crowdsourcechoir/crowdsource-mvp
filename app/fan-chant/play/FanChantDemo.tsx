@@ -1091,11 +1091,14 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
           }}
         >
           <div
-            className={`w-full rounded-2xl border p-4 text-left shadow-[0_12px_40px_rgba(40,0,70,0.45)] ${
-              garden.primaryColor ? "border-white/20" : "border-[#e4c8ff]/70"
+            className={`w-full rounded-2xl border p-4 text-left shadow-[0_12px_40px_rgba(0,0,0,0.35)] ${
+              garden.primaryColor ? "border-white/25" : "border-[#e4c8ff]/70"
             }`}
-            style={{ background: garden.primaryColor ? "rgba(0,0,0,0.78)" : "rgba(91, 33, 182, 0.92)" }}
+            style={{ background: garden.secondaryColor || (garden.primaryColor ? garden.primaryColor : "rgba(91, 33, 182, 0.92)") }}
           >
+            {garden.primaryColor ? (
+              <img src="/brand/fan-chant/retro-white.png" alt="Fan Chant" className="mx-auto mb-3 h-7 w-auto" />
+            ) : null}
             <p className="text-sm font-semibold leading-snug text-white">
               What chant does the crowd need to sing against the xxx? Submit your chant ideas for a chance to lead the stadium in singing it.
             </p>
@@ -1106,7 +1109,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
               autoComplete="name"
               maxLength={40}
               className={`mt-3 w-full rounded-full border px-4 py-2 text-sm text-white placeholder:text-white/70 ${
-                garden.primaryColor ? "border-white/35 bg-black/50" : "border-[#e4c8ff]/45 bg-[#2e1065]/70"
+                garden.primaryColor ? "border-white/30 bg-white/10" : "border-[#e4c8ff]/45 bg-[#2e1065]/70"
               }`}
             />
             <input
@@ -1117,10 +1120,10 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
               inputMode="email"
               maxLength={120}
               className={`mt-2 w-full rounded-full border px-4 py-2 text-sm text-white placeholder:text-white/70 ${
-                garden.primaryColor ? "border-white/35 bg-black/50" : "border-[#e4c8ff]/45 bg-[#2e1065]/70"
+                garden.primaryColor ? "border-white/30 bg-white/10" : "border-[#e4c8ff]/45 bg-[#2e1065]/70"
               }`}
             />
-            <label className="mt-3 flex items-start gap-2.5 border-t border-white/10 pt-3 text-left">
+            <label className="mt-3 flex items-start gap-2.5 border-t border-white/15 pt-3 text-left">
               <input
                 type="checkbox"
                 checked={permit}
