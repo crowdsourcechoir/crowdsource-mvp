@@ -38,9 +38,9 @@ export type SeedAgencyPriorityResult = {
 };
 
 /**
- * Idempotent. The five agencies already in the queue only get their priority and "lead with"
- * stamped on (no new queue item, no new contacts). The five new ones are created with contacts
- * and queued in Booking agents.
+ * Idempotent. Agencies already in the queue only get their priority and "lead with" stamped
+ * (no new queue item, no new contacts). Unseeded ones are created with contacts and queued
+ * in Booking agents. Safe to re-run when the priority list grows (11–13 sports agencies, etc.).
  */
 export async function seedAgencyPriority2027(options?: { force?: boolean }): Promise<SeedAgencyPriorityResult> {
   const force = Boolean(options?.force);

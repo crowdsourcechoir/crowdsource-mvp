@@ -9,7 +9,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 /**
- * Idempotent seed of the ten priority experiential agencies (five new, five stamped with priority).
+ * Idempotent seed of the priority experiential / sports-marketing agencies
+ * (existing ones stamped with priority; new ones created with contacts).
  * GET ?status=1: agency names and counts only. No email addresses.
  */
 export async function GET(request: Request) {
