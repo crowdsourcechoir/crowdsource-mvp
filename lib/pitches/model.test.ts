@@ -4,6 +4,7 @@ import { conferenceBellevueSlides } from "./conference-bellevue";
 import { gatherSlides } from "./gather";
 import { initialMeetingSlides } from "./initial-meeting";
 import { nafsaLaSlides } from "./nafsa-la";
+import { humanTechWeekSlides } from "./human-tech-week";
 import { nafsaSlides } from "./nafsa";
 import { yearInReviewSlides } from "./year-in-review";
 import {
@@ -17,6 +18,7 @@ import {
   findLoadedPitch,
   GATHER_PITCH_ID,
   INITIAL_MEETING_ID,
+  HUMAN_TECH_WEEK_ID,
   NAFSA_ID,
   NAFSA_LA_ID,
   FAN_CHANT_ID,
@@ -91,6 +93,7 @@ assert.equal(reserved.pitch.passwordHash, "salt:hash");
 
 const listed = listLoadedPitches(empty, sobeca);
 assert.deepEqual(listed.map((pitch) => pitch.id), [
+  HUMAN_TECH_WEEK_ID,
   YEAR_IN_REVIEW_ID,
   FAN_CHANT_ID,
   GATHER_PITCH_ID,
@@ -158,6 +161,18 @@ assert.equal(
     : "",
   "sing@crowdsourcechoir.com"
 );
+const humanTechPitch = listed.find((pitch) => pitch.id === HUMAN_TECH_WEEK_ID);
+assert.equal(humanTechPitch?.name, "Human+Tech Week Pitch");
+assert.equal(humanTechPitch?.href, "/pitch/human-tech-week");
+assert.equal(humanTechPitch?.category, "conferences");
+assert.equal(humanTechPitch?.workstream, "premium");
+assert.equal(humanTechPitch?.slides.length, humanTechWeekSlides.length);
+assert.equal(
+  humanTechPitch?.slides[0]?.blocks[0] && "text" in humanTechPitch.slides[0].blocks[0]
+    ? humanTechPitch.slides[0].blocks[0].text
+    : "",
+  "Make human flourishing undeniable."
+);
 const priorNafsa: WebPitchesState = {
   overrides: {},
   custom: [
@@ -220,7 +235,7 @@ assert.equal("passwordHash" in toAdmin(meetingRow!), false);
 assert.equal(findLoadedPitch(assigned.state, INITIAL_MEETING_ID, sobeca)?.updatedAt, "2026-11-05T03:00:00.000Z");
 const afterAssign = listLoadedPitches(assigned.state, sobeca).map((pitch) => pitch.id);
 assert.ok(afterAssign.indexOf(INITIAL_MEETING_ID) < afterAssign.indexOf("strategy"));
-assert.equal(afterAssign[0], YEAR_IN_REVIEW_ID);
+assert.equal(afterAssign[0], HUMAN_TECH_WEEK_ID);
 
 const filed = applyPitchPatch(
   empty,

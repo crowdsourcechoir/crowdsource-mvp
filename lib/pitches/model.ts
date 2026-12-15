@@ -2,6 +2,7 @@ import type { CopyBlock, InlineMediaSide, ListItemMedia, PitchSlide } from "@/ap
 import { CONFERENCE_BELLEVUE_NAME, CONFERENCE_BELLEVUE_PROMPT, conferenceBellevueSlides } from "@/lib/pitches/conference-bellevue";
 import { GATHER_PITCH_NAME, GATHER_PITCH_PROMPT, gatherSlides } from "@/lib/pitches/gather";
 import { INITIAL_MEETING_NAME, INITIAL_MEETING_PROMPT, initialMeetingSlides } from "@/lib/pitches/initial-meeting";
+import { HUMAN_TECH_WEEK_NAME, HUMAN_TECH_WEEK_PROMPT, humanTechWeekSlides } from "@/lib/pitches/human-tech-week";
 import { NAFSA_LA_NAME, NAFSA_LA_PROMPT, nafsaLaSlides } from "@/lib/pitches/nafsa-la";
 import { NAFSA_NAME, NAFSA_PROMPT, nafsaSlides } from "@/lib/pitches/nafsa";
 import {
@@ -47,6 +48,7 @@ export const VISIT_BELLEVUE_ID = "visit-bellevue";
 export const CONFERENCE_BELLEVUE_ID = "conference-pitch-bellevue";
 export const NAFSA_ID = "nafsa-anthem";
 export const NAFSA_LA_ID = "nafsa-la-2027";
+export const HUMAN_TECH_WEEK_ID = "human-tech-week";
 export const GATHER_PITCH_ID = "gather";
 export const FAN_CHANT_ID = "fan-chant";
 export const YEAR_IN_REVIEW_ID = "year-in-review";
@@ -62,6 +64,7 @@ const MAX_NAME = 80;
 
 /** Untouched built-in decks stay in the order they were added. A save moves that deck to the top. */
 const BUILTIN_UPDATED_AT: Record<string, string> = {
+  [HUMAN_TECH_WEEK_ID]: "2026-12-15T20:30:00.000Z",
   [YEAR_IN_REVIEW_ID]: "2026-12-13T18:00:00.000Z",
   [FAN_CHANT_ID]: "2026-12-08T21:00:00.000Z",
   [GATHER_PITCH_ID]: "2026-11-13T01:55:00.000Z",
@@ -989,6 +992,7 @@ export function normalizeWebPitches(raw: unknown): WebPitchesState {
         id !== CONFERENCE_BELLEVUE_ID &&
         id !== NAFSA_ID &&
         id !== NAFSA_LA_ID &&
+        id !== HUMAN_TECH_WEEK_ID &&
         id !== GATHER_PITCH_ID &&
         id !== FAN_CHANT_ID &&
         id !== YEAR_IN_REVIEW_ID
@@ -1052,6 +1056,10 @@ function takenSlugs(state: WebPitchesState, exceptId?: string): Set<string> {
     taken.add(NAFSA_LA_ID);
     taken.add(storedSlug(state, NAFSA_LA_ID, NAFSA_LA_ID));
   }
+  if (exceptId !== HUMAN_TECH_WEEK_ID) {
+    taken.add(HUMAN_TECH_WEEK_ID);
+    taken.add(storedSlug(state, HUMAN_TECH_WEEK_ID, HUMAN_TECH_WEEK_ID));
+  }
   if (exceptId !== GATHER_PITCH_ID) {
     taken.add(GATHER_PITCH_ID);
     taken.add(storedSlug(state, GATHER_PITCH_ID, GATHER_PITCH_ID));
@@ -1106,6 +1114,7 @@ export function listLoadedPitches(
   const conferenceOverride = state.overrides[CONFERENCE_BELLEVUE_ID];
   const nafsaOverride = state.overrides[NAFSA_ID];
   const nafsaLaOverride = state.overrides[NAFSA_LA_ID];
+  const humanTechOverride = state.overrides[HUMAN_TECH_WEEK_ID];
   const gatherOverride = state.overrides[GATHER_PITCH_ID];
   const fanChantOverride = state.overrides[FAN_CHANT_ID];
   const yearOverride = state.overrides[YEAR_IN_REVIEW_ID];
@@ -1124,6 +1133,7 @@ export function listLoadedPitches(
   const conferenceSlug = storedSlug(state, CONFERENCE_BELLEVUE_ID, CONFERENCE_BELLEVUE_ID);
   const nafsaSlug = storedSlug(state, NAFSA_ID, NAFSA_ID);
   const nafsaLaSlug = storedSlug(state, NAFSA_LA_ID, NAFSA_LA_ID);
+  const humanTechSlug = storedSlug(state, HUMAN_TECH_WEEK_ID, HUMAN_TECH_WEEK_ID);
   const gatherSlug = storedSlug(state, GATHER_PITCH_ID, GATHER_PITCH_ID);
   const fanChantSlug = storedSlug(state, FAN_CHANT_ID, FAN_CHANT_ID);
   const yearSlug = storedSlug(state, YEAR_IN_REVIEW_ID, YEAR_IN_REVIEW_ID);
@@ -1145,6 +1155,10 @@ export function listLoadedPitches(
     nafsaLaOverride?.slides && nafsaLaOverride.slides.length > 0
       ? cloneSlides(nafsaLaOverride.slides)
       : cloneSlides(nafsaLaSlides);
+  const humanTechDeck =
+    humanTechOverride?.slides && humanTechOverride.slides.length > 0
+      ? cloneSlides(humanTechOverride.slides)
+      : cloneSlides(humanTechWeekSlides);
   const gatherDeck =
     gatherOverride?.slides && gatherOverride.slides.length > 0
       ? cloneSlides(gatherOverride.slides)
@@ -1273,6 +1287,26 @@ export function listLoadedPitches(
     ...libraryFields(NAFSA_LA_ID, nafsaLaSlug, nafsaLaName, nafsaLaOverride, logos),
     slides: nafsaLaDeck,
   };
+  const humanTechName = humanTechOverride?.name || HUMAN_TECH_WEEK_NAME;
+  const humanTechFiled = libraryFields(HUMAN_TECH_WEEK_ID, humanTechSlug, humanTechName, humanTechOverride, logos);
+  const humanTechKeeps = (key: "category" | "workstream") =>
+    Boolean(humanTechOverride && Object.prototype.hasOwnProperty.call(humanTechOverride, key));
+  const humanTech: LoadedPitch = {
+    id: HUMAN_TECH_WEEK_ID,
+    slug: humanTechSlug,
+    name: humanTechName,
+    title: pitchTitle(humanTechDeck, HUMAN_TECH_WEEK_NAME),
+    prompt: humanTechOverride?.prompt || HUMAN_TECH_WEEK_PROMPT,
+    live: humanTechOverride?.live !== false,
+    passwordHash: hashOrNull(humanTechOverride?.passwordHash),
+    href: hrefForPitch(HUMAN_TECH_WEEK_ID, humanTechSlug),
+    builtin: true,
+    organizationId: organizationIdFrom(humanTechOverride?.organizationId) ?? null,
+    ...humanTechFiled,
+    category: humanTechKeeps("category") ? humanTechFiled.category : "conferences",
+    workstream: humanTechKeeps("workstream") ? humanTechFiled.workstream : "premium",
+    slides: humanTechDeck,
+  };
   const gatherName = gatherOverride?.name || GATHER_PITCH_NAME;
   const gatherFiled = libraryFields(GATHER_PITCH_ID, gatherSlug, gatherName, gatherOverride, logos);
   const gatherKeeps = (key: "category" | "workstream") =>
@@ -1336,7 +1370,7 @@ export function listLoadedPitches(
   const custom = state.custom
     .filter((pitch) => !retiredNafsa.has(pitch.slug))
     .map((pitch) => presentCustom(pitch, logos));
-  return [sobecaPitch, meeting, strategy, bellevue, conference, nafsa, nafsaLa, gather, fanChant, year, ...custom].sort((a, b) => {
+  return [sobecaPitch, meeting, strategy, bellevue, conference, nafsa, nafsaLa, humanTech, gather, fanChant, year, ...custom].sort((a, b) => {
     if (a.updatedAt !== b.updatedAt) return a.updatedAt < b.updatedAt ? 1 : -1;
     return a.name.localeCompare(b.name);
   });
@@ -1510,7 +1544,9 @@ export function applyPitchPatch(
                 ? cloneSlides(nafsaSlides)
                 : current.id === NAFSA_LA_ID
                   ? cloneSlides(nafsaLaSlides)
-                  : current.id === GATHER_PITCH_ID
+                  : current.id === HUMAN_TECH_WEEK_ID
+                    ? cloneSlides(humanTechWeekSlides)
+                    : current.id === GATHER_PITCH_ID
                     ? cloneSlides(gatherSlides)
                     : current.id === FAN_CHANT_ID
                       ? cloneSlides(fanChantSlides)
@@ -1595,6 +1631,7 @@ export function applyPitchPatch(
     current.id === CONFERENCE_BELLEVUE_ID ||
     current.id === NAFSA_ID ||
     current.id === NAFSA_LA_ID ||
+    current.id === HUMAN_TECH_WEEK_ID ||
     current.id === GATHER_PITCH_ID ||
     current.id === FAN_CHANT_ID ||
     current.id === YEAR_IN_REVIEW_ID

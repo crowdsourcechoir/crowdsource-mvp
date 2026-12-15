@@ -344,6 +344,12 @@ export const PHOTO_LIBRARY: readonly LibraryPhoto[] = [
     alt: "Gather Boston stage screens showing a live feed, the Gather logo, and the Crowdsource Choir logo",
     source: "event",
   },
+  {
+    id: "human-tech-grand-opening",
+    src: "/pitch/library/human-tech-grand-opening.jpg",
+    alt: "People singing together under a spotlight in a glass hall above a city at night",
+    source: "site",
+  },
 ] as const;
 
 export function libraryPhoto(id: string): LibraryPhoto {
