@@ -470,12 +470,8 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
     if (phase !== "idle") return;
     const video = activeVideo.current;
     if (!video) return;
-    if (!joined) {
-      video.pause();
-      return;
-    }
     void video.play().catch(() => undefined);
-  }, [joined, phase, selectedId]);
+  }, [phase, selectedId, chants.length]);
 
   useEffect(() => {
     if (phase === "take") return;
@@ -916,7 +912,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
               key={`${chant.id}:${offset}`}
               ref={offset === 0 ? activeVideo : undefined}
               src={`/api/fan-chant/video/${chant.id}`}
-              autoPlay={offset === 0 && joined}
+              autoPlay={offset === 0}
               preload={offset === 1 ? "auto" : offset === 0 ? "auto" : "metadata"}
               loop
               muted={offset !== 0 || !soundOn}
@@ -926,7 +922,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
               onTimeUpdate={
                 offset === 0
                   ? (event) => {
-                      if (phase !== "idle" || chants.length < 2 || dragging) return;
+                      if (phase !== "idle" || !joined || chants.length < 2 || dragging) return;
                       const time = event.currentTarget.currentTime;
                       if (time < 0.35) scrollArmed.current = true;
                       if (!scrollArmed.current || time < 2.2) return;
@@ -1055,7 +1051,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
           ) : null}
           {!joined ? (
             <form
-              className="absolute inset-0 z-30 flex items-center justify-center bg-black/45 px-5"
+              className="absolute inset-0 z-30 flex items-center justify-center px-5"
               onPointerDown={(event) => event.stopPropagation()}
               onSubmit={(event) => {
                 event.preventDefault();
@@ -1069,14 +1065,24 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
                 }
               }}
             >
-              <div className="w-full max-w-xs rounded-2xl border border-white/20 bg-black/75 p-4 text-left shadow-[0_12px_40px_rgba(0,0,0,0.45)]">
+              <div
+                className={`w-full max-w-sm rounded-2xl border p-4 text-left shadow-[0_12px_40px_rgba(40,0,70,0.45)] ${
+                  garden.primaryColor ? "border-white/20" : "border-[#e4c8ff]/70"
+                }`}
+                style={{ background: garden.primaryColor ? "rgba(0,0,0,0.78)" : "rgba(91, 33, 182, 0.92)" }}
+              >
+                <p className="text-sm font-semibold leading-snug text-white">
+                  What chant does the crowd need to sing against the xxx? Submit your chant ideas for a chance to lead the stadium in singing it.
+                </p>
                 <input
                   value={fanName}
                   onChange={(event) => setFanName(event.target.value)}
                   placeholder="Your name"
                   autoComplete="name"
                   maxLength={40}
-                  className="w-full rounded-full border border-white/35 bg-black/50 px-4 py-2 text-sm text-white placeholder:text-white/70"
+                  className={`mt-3 w-full rounded-full border px-4 py-2 text-sm text-white placeholder:text-white/70 ${
+                    garden.primaryColor ? "border-white/35 bg-black/50" : "border-[#e4c8ff]/45 bg-[#2e1065]/70"
+                  }`}
                 />
                 <input
                   value={email}
@@ -1085,7 +1091,9 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
                   autoComplete="email"
                   inputMode="email"
                   maxLength={120}
-                  className="mt-2 w-full rounded-full border border-white/35 bg-black/50 px-4 py-2 text-sm text-white placeholder:text-white/70"
+                  className={`mt-2 w-full rounded-full border px-4 py-2 text-sm text-white placeholder:text-white/70 ${
+                    garden.primaryColor ? "border-white/35 bg-black/50" : "border-[#e4c8ff]/45 bg-[#2e1065]/70"
+                  }`}
                 />
                 <label className="mt-3 flex items-start gap-2.5 border-t border-white/10 pt-3 text-left">
                   <input
@@ -1093,7 +1101,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
                     checked={permit}
                     onChange={(event) => setPermit(event.target.checked)}
                     className="mt-0.5 h-4 w-4 shrink-0"
-                    style={{ accentColor: garden.primaryColor || "var(--csc-accent, #CFFF81)" }}
+                    style={{ accentColor: garden.primaryColor || "#c45bff" }}
                   />
                   <span className="font-mono text-[11px] leading-snug text-white/70">{DEFAULT_CONTRIBUTION_CONSENT_TEXT}</span>
                 </label>
@@ -1101,7 +1109,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
                   type="submit"
                   disabled={!fanName.trim() || !usableEmail(email) || !permit}
                   className="mt-3 w-full rounded-2xl px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
-                  style={{ background: garden.primaryColor || "#ffffff", color: garden.primaryColor ? "#ffffff" : "#000000" }}
+                  style={{ background: garden.primaryColor || "#c45bff" }}
                 >
                   Play
                 </button>
@@ -1121,11 +1129,14 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
         src={garden.logoImage || "/brand/fan-chant/retro-white.png"}
         alt={garden.name || "Fan Chant"}
         className={`pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 object-contain ${
-          garden.logoImage.endsWith("/retro-white.png") ? "h-9 w-auto" : "h-12 w-12"
+          garden.logoImage.endsWith("/retro-white.png") ? "w-auto" : "h-12 w-12"
         }`}
         style={{
+          height: garden.logoImage.endsWith("/retro-white.png")
+            ? Math.min(36, Math.max(22, frame.height * 0.07 - 10))
+            : undefined,
           top: garden.logoImage.endsWith("/retro-white.png")
-            ? Math.max(12, frame.top + frame.height * 0.07 + 12)
+            ? frame.top + Math.max(4, (frame.height * 0.07 - Math.min(36, Math.max(22, frame.height * 0.07 - 10))) / 2)
             : frame.top + Math.max(8, (frame.height * (132 / 1280) - 48) / 2),
         }}
       />
@@ -1195,7 +1206,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
         </div>
       ) : null}
 
-      {phase === "idle" && selected && (selected.fanName || selected.label) ? (
+      {joined && phase === "idle" && selected && (selected.fanName || selected.label) ? (
         <p
           className="absolute left-4 z-30 max-w-[58%] truncate text-sm font-semibold"
           style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 30%)", textShadow: "0 1px 8px #000" }}
