@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { demoUnlocked } from "@/lib/fan-chant/access";
 import { ensureFanDevice } from "@/lib/fan-chant/device";
-import { chantGate, heartChant } from "@/lib/fan-chant/store";
+import { chantGate, claimHeart, heartChant } from "@/lib/fan-chant/store";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +11,11 @@ export async function POST(_request: Request, context: { params: { id: string } 
   if (!(await demoUnlocked(gate.teamId))) {
     return NextResponse.json({ error: "Password required." }, { status: 401 });
   }
-  const chant = await heartChant(context.params.id, await ensureFanDevice());
+  const deviceId = await ensureFanDevice();
+  if (!(await claimHeart(deviceId))) {
+    return NextResponse.json({ error: "Give it a second." }, { status: 429 });
+  }
+  const chant = await heartChant(context.params.id, deviceId);
   if (!chant) return NextResponse.json({ error: "That chant is gone." }, { status: 404 });
   return NextResponse.json({ chant });
 }

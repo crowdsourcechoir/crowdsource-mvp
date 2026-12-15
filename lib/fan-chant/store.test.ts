@@ -1,6 +1,6 @@
 import { readdir, readFile, rm, writeFile, mkdir } from "fs/promises";
 import path from "path";
-import { addChant, heartChant, listPublicChants, listReview, moderateChant, readVideo, setCreativeStatus } from "./store";
+import { addChant, claimHeart, forwardChant, heartChant, listPublicChants, listReview, moderateChant, readVideo, setCreativeStatus } from "./store";
 
 const dir = path.join(process.cwd(), ".data", "fan-chant");
 
@@ -124,6 +124,11 @@ async function main() {
   if (!both?.mine || both.hearts !== 2) throw new Error("two phones should both keep a heart");
   const marks = await readdir(path.join(dir, "hearts", other.id));
   if (marks.length !== 2) throw new Error("each heart should be its own file");
+  await Promise.all([forwardChant(other.id), forwardChant(other.id)]);
+  const forwardFiles = (await readdir(path.join(dir, "forwards", other.id))).filter((name) => name.endsWith(".json"));
+  if (forwardFiles.length < 2) throw new Error("two forwards should both be kept");
+  if (!(await claimHeart("phone-pace0001", 5_000))) throw new Error("the first heart in a burst should count");
+  if (await claimHeart("phone-pace0001", 5_200)) throw new Error("a phone should wait before another heart");
   const ordered = await listPublicChants("fanphone02");
   if (ordered[0]?.id !== other.id || !ordered[0].leading) throw new Error("a featured chant should lead the garden");
 

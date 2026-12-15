@@ -250,14 +250,16 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID }: { teamId?: 
   const forwardsAhead = useRef<Record<string, number>>({});
   const linkRead = useRef(false);
   const linkedId = useRef<string | null>(null);
+  const selectedRef = useRef<string | null>(null);
   const soundChosen = useRef(false);
   timingRef.current = timing;
 
   const load = useCallback(async () => {
     if (!phone.current) phone.current = deviceId();
     const campaign = new URLSearchParams(window.location.search).get("c") ?? "";
+    const focus = selectedRef.current || linkedId.current || new URLSearchParams(window.location.search).get("v") || "";
     const res = await fetch(
-      `/api/fan-chant/chants?deviceId=${encodeURIComponent(phone.current)}&team=${encodeURIComponent(teamId)}&c=${encodeURIComponent(campaign)}`,
+      `/api/fan-chant/chants?team=${encodeURIComponent(teamId)}&c=${encodeURIComponent(campaign)}&v=${encodeURIComponent(focus)}`,
       { cache: "no-store" }
     );
     if (!res.ok) return;
@@ -305,7 +307,10 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID }: { teamId?: 
   useEffect(() => {
     phone.current = deviceId();
     void load();
-    const timer = window.setInterval(() => void load(), 4000);
+    const timer = window.setInterval(() => {
+      if (document.hidden || phaseRef.current !== "idle") return;
+      void load();
+    }, 4000);
     return () => window.clearInterval(timer);
   }, [load]);
 
@@ -443,11 +448,16 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID }: { teamId?: 
 
   const selectedIndex = Math.max(0, chants.findIndex((chant) => chant.id === selectedId));
   const selected = chants[selectedIndex] ?? null;
+  selectedRef.current = selectedId;
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
 
   function step(delta: number) {
     if (phase !== "idle" || chants.length < 2) return;
     const next = (selectedIndex + delta + chants.length) % chants.length;
+    selectedRef.current = chants[next].id;
     setSelectedId(chants[next].id);
+    if (next < 2 || next > chants.length - 3) void load();
   }
 
   function playOutLoud(video: HTMLVideoElement | null) {

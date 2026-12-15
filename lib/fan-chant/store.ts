@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import { mkdir, readFile, readdir, rm, writeFile } from "fs/promises";
 import path from "path";
 import { supabaseAdmin } from "@/lib/supabase-server";
@@ -15,7 +16,7 @@ import {
   fanChantTimingFrom,
   isGardenChant,
   MAX_VIDEO_BYTES,
-  noteForward,
+  pageChants,
   publicChants,
   safeEmail,
   safeFanName,
@@ -24,6 +25,7 @@ import {
   videoExtension,
   visibilityFrom,
 } from "./logic";
+import { allowForward, allowHeart, allowSubmit, IP_HOUR_CAP, nextStamp, SUBMIT_HOUR_CAP, type PaceStamp } from "./pace";
 import { saveTeam } from "./teams";
 
 const BUCKET = process.env.SUPABASE_MEDIA_BUCKET || "agent-media";
@@ -364,8 +366,29 @@ async function heartIds(chantId: string, fresh = false): Promise<string[]> {
   return ids;
 }
 
-async function withHearts(chant: FanChant, fresh = false): Promise<FanChant> {
-  return { ...chant, hearts: await heartIds(chant.id, fresh) };
+const forwardCache = new Map<string, { at: number; total: number }>();
+
+async function forwardTotal(chantId: string, fresh = false): Promise<number> {
+  const hit = forwardCache.get(chantId);
+  if (!fresh && hit && Date.now() - hit.at < 2000) return hit.total;
+  const bucket = await mediaBucket();
+  const dir = `fan-chant/forwards/${chantId}`;
+  const ids = await listJsonIds(dir, bucket);
+  const flag = (await readJson(`${dir}.seeded`, bucket)) as { legacy?: number } | null;
+  let legacy = typeof flag?.legacy === "number" ? flag.legacy : null;
+  if (legacy == null) {
+    const chant = await readChantFile(chantId);
+    legacy = Math.max(0, Math.round(chant?.forwards ?? 0));
+    await writeJson(`${dir}.seeded`, { legacy }, bucket);
+  }
+  const total = legacy + ids.length;
+  forwardCache.set(chantId, { at: Date.now(), total });
+  return total;
+}
+
+async function withSignals(chant: FanChant, fresh = false): Promise<FanChant> {
+  const [hearts, forwards] = await Promise.all([heartIds(chant.id, fresh), forwardTotal(chant.id, fresh)]);
+  return { ...chant, hearts, forwards };
 }
 
 async function migrateOnce(): Promise<void> {
@@ -460,10 +483,11 @@ export async function writeTiming(timing: FanChantTiming): Promise<FanChantTimin
   return next;
 }
 
-export async function listPublicChants(deviceId: string, teamId = FAN_CHANT_TEAM_ID): Promise<PublicChant[]> {
+export async function listPublicChants(deviceId: string, teamId = FAN_CHANT_TEAM_ID, focusId = ""): Promise<PublicChant[]> {
   await migrateOnce();
   const team = teamSlug(teamId) || FAN_CHANT_TEAM_ID;
-  const feed = await Promise.all((await readFeed(team)).map((chant) => withHearts(chant)));
+  const page = pageChants(await readFeed(team), focusId);
+  const feed = await Promise.all(page.map((chant) => withSignals(chant)));
   return publicChants(feed, deviceId);
 }
 
@@ -472,7 +496,7 @@ export async function listReview(teamId?: string): Promise<ReviewChant[]> {
   const team = teamId ? teamSlug(teamId) : "";
   const chants = await listChantFiles();
   const rows = await Promise.all(
-    chants.filter((chant) => !team || chant.teamId === team).map((chant) => withHearts(chant))
+    chants.filter((chant) => !team || chant.teamId === team).map((chant) => withSignals(chant))
   );
   return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(reviewOf);
 }
@@ -645,14 +669,60 @@ export async function heartChant(id: string, deviceId: string): Promise<PublicCh
 
 export async function forwardChant(id: string): Promise<PublicChant | null> {
   await migrateOnce();
-  return locked(async () => {
-    const chant = await readChantFile(id);
-    if (!chant || !isGardenChant(chant)) return null;
-    const next = noteForward(chant);
-    await writeChantFile(next);
-    await upsertFeed(next);
-    return project(next, "", await readFeed(next.teamId));
-  });
+  const chant = await readChantFile(id);
+  if (!chant || !isGardenChant(chant)) return null;
+  const bucket = await mediaBucket();
+  const stamp = `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
+  await writeJson(`fan-chant/forwards/${id}/${stamp}.json`, {}, bucket);
+  const forwards = await forwardTotal(id, true);
+  const next = { ...chant, forwards };
+  await writeChantFile(next);
+  await upsertFeed(next);
+  const feed = (await readFeed(next.teamId)).map((item) => (item.id === next.id ? next : item));
+  return project(next, "", feed);
+}
+
+function pacePath(key: string): string {
+  return `fan-chant/pace/${key}.json`;
+}
+
+async function readPace(key: string): Promise<PaceStamp | null> {
+  const raw = await readJson(pacePath(key), await mediaBucket());
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Partial<PaceStamp>;
+  return {
+    at: typeof row.at === "number" ? row.at : 0,
+    submissionId: typeof row.submissionId === "string" ? row.submissionId : "",
+    hits: Array.isArray(row.hits) ? row.hits.filter((item): item is number => typeof item === "number") : [],
+  };
+}
+
+async function claimKind(key: string, allowed: (stamp: PaceStamp | null, now: number) => boolean, now: number): Promise<boolean> {
+  const stamp = await readPace(key);
+  if (!allowed(stamp, now)) return false;
+  await writeJson(pacePath(key), nextStamp(stamp, "", now), await mediaBucket());
+  return true;
+}
+
+export async function claimHeart(deviceId: string, now = Date.now()): Promise<boolean> {
+  return claimKind(`heart-${deviceId}`, allowHeart, now);
+}
+
+export async function claimForward(deviceId: string, now = Date.now()): Promise<boolean> {
+  return claimKind(`forward-${deviceId}`, allowForward, now);
+}
+
+export async function claimSubmit(deviceId: string, ip: string, submissionId: string, now = Date.now()): Promise<boolean> {
+  const ipKey = `ip-${createHash("sha256").update(ip || "unknown").digest("hex").slice(0, 24)}`;
+  const deviceKey = `submit-${deviceId}`;
+  const [deviceStamp, ipStamp] = await Promise.all([readPace(deviceKey), readPace(ipKey)]);
+  if (!allowSubmit(deviceStamp, submissionId, now, SUBMIT_HOUR_CAP)) return false;
+  if (!allowSubmit(ipStamp, submissionId, now, IP_HOUR_CAP)) return false;
+  if (deviceStamp?.submissionId === submissionId && ipStamp?.submissionId === submissionId) return true;
+  const bucket = await mediaBucket();
+  await writeJson(pacePath(deviceKey), nextStamp(deviceStamp, submissionId, now), bucket);
+  await writeJson(pacePath(ipKey), nextStamp(ipStamp, submissionId, now), bucket);
+  return true;
 }
 
 export async function moderateChant(

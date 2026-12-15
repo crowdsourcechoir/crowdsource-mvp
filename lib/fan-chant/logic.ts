@@ -267,6 +267,21 @@ export function toggleHeart(chant: FanChant, deviceId: string): FanChant {
   };
 }
 
+/** A phone holds a short page, centered on the chant it is watching. */
+export const FAN_CHANT_PAGE = 12;
+
+export function pageChants(chants: FanChant[], focusId = "", limit = FAN_CHANT_PAGE): FanChant[] {
+  const ordered = orderedChants(chants);
+  if (ordered.length <= limit) return ordered;
+  const found = ordered.findIndex((chant) => chant.id === focusId);
+  const index = found < 0 ? 0 : found;
+  const start = Math.min(Math.max(0, index - Math.floor(limit / 2)), ordered.length - limit);
+  const page = ordered.slice(start, start + limit);
+  const lead = ordered[0];
+  if (lead?.featured && !page.some((chant) => chant.id === lead.id)) return [lead, ...page.slice(0, limit - 1)];
+  return page;
+}
+
 /** Featured chants first, then the newest. Hearts are a signal, not the order. */
 export function orderedChants(chants: FanChant[]): FanChant[] {
   return [...chants].sort((a, b) => {

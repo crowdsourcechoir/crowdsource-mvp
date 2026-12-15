@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { gardenLocked, gardenOpen } from "@/lib/fan-chant/access";
 import { ensureFanDevice } from "@/lib/fan-chant/device";
 import { FAN_CHANT_TEAM_ID, MAX_FORM_VIDEO_BYTES, submissionFrom, teamSlug } from "@/lib/fan-chant/logic";
-import { addChant, listPublicChants } from "@/lib/fan-chant/store";
+import { requestIp } from "@/lib/fan-chant/pace";
+import { addChant, claimSubmit, listPublicChants } from "@/lib/fan-chant/store";
 import { resolveGarden, submissionAllowed } from "@/lib/fan-chant/teams";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,8 @@ export async function GET(request: Request) {
   if (!(await gardenOpen(team))) return gardenLocked();
   const resolved = await resolveGarden(team, url.searchParams.get("c") ?? "");
   if (!resolved) return NextResponse.json({ error: "That garden does not exist." }, { status: 404 });
-  const chants = await listPublicChants(await ensureFanDevice(), team);
+  const focus = url.searchParams.get("v") ?? "";
+  const chants = await listPublicChants(await ensureFanDevice(), team, focus);
   return NextResponse.json(
     { chants, timing: resolved.timing, shareText: resolved.shareText, garden: resolved.garden },
     { headers: { "Cache-Control": "no-store" } }
@@ -42,6 +44,9 @@ export async function POST(request: Request) {
   if (!resolved) return NextResponse.json({ error: "That garden does not exist." }, { status: 404 });
   if (!submissionAllowed(resolved.campaign)) {
     return NextResponse.json({ error: "This challenge has closed. The garden is still playing." }, { status: 403 });
+  }
+  if (!(await claimSubmit(await ensureFanDevice(), requestIp(request), submission.value.submissionId))) {
+    return NextResponse.json({ error: "Wait a moment before the next chant." }, { status: 429 });
   }
   const file = form.get("video");
   if (!(file instanceof File)) return NextResponse.json({ error: "A video is required." }, { status: 400 });

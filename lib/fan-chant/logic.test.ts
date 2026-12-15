@@ -6,6 +6,7 @@ import {
   formatChantCount,
   noteForward,
   orderedChants,
+  pageChants,
   publicChants,
   campaignIsOpen,
   hexColor,
@@ -140,5 +141,15 @@ const look: FanChantTeam = {
 const shownGarden = publicGarden(look, null);
 if (shownGarden.prompt !== "Go Mariners" || shownGarden.closed) throw new Error("an open garden should show the team prompt");
 if (shownGarden.confirmationTitle !== "You're in!") throw new Error("the confirmation should keep the first line");
+
+const many = Array.from({ length: 20 }, (_, index) =>
+  chant(`c${String(index).padStart(2, "0")}`, new Date(Date.UTC(2026, 0, index + 1)).toISOString())
+);
+const firstPage = pageChants(many, "");
+if (firstPage.length !== 12 || firstPage[0].id !== "c19") throw new Error("a garden should open on a short page of the newest chants");
+const middle = pageChants(many, "c05");
+if (!middle.some((item) => item.id === "c05") || middle.length !== 12) {
+  throw new Error("the page should stay on the chant a fan is watching");
+}
 
 console.log("fan-chant logic tests: ok");

@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { gardenLocked, gardenOpen } from "@/lib/fan-chant/access";
+import { ensureFanDevice } from "@/lib/fan-chant/device";
 import { MAX_VIDEO_BYTES, submissionFrom } from "@/lib/fan-chant/logic";
-import { prepareSubmission } from "@/lib/fan-chant/store";
+import { requestIp } from "@/lib/fan-chant/pace";
+import { claimSubmit, prepareSubmission } from "@/lib/fan-chant/store";
 import { resolveGarden, submissionAllowed } from "@/lib/fan-chant/teams";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +17,9 @@ export async function POST(request: Request) {
   if (!resolved) return NextResponse.json({ error: "That garden does not exist." }, { status: 404 });
   if (!submissionAllowed(resolved.campaign)) {
     return NextResponse.json({ error: "This challenge has closed. The garden is still playing." }, { status: 403 });
+  }
+  if (!(await claimSubmit(await ensureFanDevice(), requestIp(request), submission.value.submissionId))) {
+    return NextResponse.json({ error: "Wait a moment before the next chant." }, { status: 429 });
   }
   const size = Number(body.size) || 0;
   if (size <= 0 || size > MAX_VIDEO_BYTES) {
