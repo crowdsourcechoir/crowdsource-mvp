@@ -2,6 +2,7 @@ import { mkdir, readFile, readdir, writeFile } from "fs/promises";
 import path from "path";
 import { supabaseAdmin } from "@/lib/supabase-server";
 import {
+  DEFAULT_FAN_CHANT_ACTION,
   DEFAULT_FAN_CHANT_SHARE,
   DEFAULT_FAN_CHANT_TIMING,
   DEFAULT_TEAM_LOOK,
@@ -185,7 +186,7 @@ const BOSTON_RED_SOX: FanChantTeam = {
   id: "boston-red-sox",
   ...DEFAULT_TEAM_LOOK,
   name: "Boston Red Sox",
-  prompt: "Let's go Red Sox",
+  prompt: DEFAULT_FAN_CHANT_ACTION,
   primaryColor: "#ff2b2b",
   secondaryColor: "#001544",
   logoImage: "/brand/fan-chant/boston-red-sox.png",
@@ -201,8 +202,12 @@ const BOSTON_RED_SOX: FanChantTeam = {
 
 async function withBallpark(team: FanChantTeam): Promise<FanChantTeam> {
   if (team.id !== BOSTON_RED_SOX.id) return team;
+  const retiredPrompt =
+    team.prompt === "Let's go Red Sox" ||
+    team.prompt === "Submit your chant idea for the upcoming Yankees rivalry. Chant, sing, or say it.";
   const next = {
     ...team,
+    prompt: retiredPrompt ? DEFAULT_FAN_CHANT_ACTION : team.prompt,
     stadiumImage: team.stadiumImage === DEFAULT_TEAM_LOOK.stadiumImage ? BOSTON_RED_SOX.stadiumImage : team.stadiumImage,
     jumbotronImage: team.jumbotronImage === DEFAULT_TEAM_LOOK.jumbotronImage ? BOSTON_RED_SOX.jumbotronImage : team.jumbotronImage,
     crowdImage: team.crowdImage === DEFAULT_TEAM_LOOK.crowdImage ? BOSTON_RED_SOX.crowdImage : team.crowdImage,
@@ -211,6 +216,7 @@ async function withBallpark(team: FanChantTeam): Promise<FanChantTeam> {
     keepsPassword: true,
   };
   if (
+    next.prompt !== team.prompt ||
     next.stadiumImage !== team.stadiumImage ||
     next.jumbotronImage !== team.jumbotronImage ||
     next.crowdImage !== team.crowdImage ||

@@ -256,6 +256,7 @@ export default function FanChantTeams({ teamId }: { teamId: string }) {
           </label>
           <label className="text-sm text-white/70">
             Line above Record
+            <span className="mt-1 block text-xs text-white/45">First sentence is the action. The rest is the lighter line under it.</span>
             <input name="prompt" value={team.prompt} onChange={(event) => editTeam({ prompt: event.target.value })} className={fieldClass} maxLength={140} />
           </label>
           <label className="text-sm text-white/70">
@@ -263,7 +264,8 @@ export default function FanChantTeams({ teamId }: { teamId: string }) {
             <input value={team.recordLabel} onChange={(event) => editTeam({ recordLabel: event.target.value })} className={fieldClass} maxLength={40} />
           </label>
           <label className="text-sm text-white/70">
-            Color
+            Button color
+            <span className="mt-1 block text-xs text-white/45">The record button uses this color.</span>
             <input value={team.primaryColor} onChange={(event) => editTeam({ primaryColor: event.target.value })} placeholder="#ff2b2b" className={fieldClass} />
           </label>
           <label className="text-sm text-white/70">

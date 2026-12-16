@@ -160,6 +160,9 @@ export type FanChantCampaign = {
   active: boolean;
 };
 
+/** Short invitation above the record button. The card already explained the chance to lead. */
+export const DEFAULT_FAN_CHANT_ACTION = "Let's hear your chant. Chant it, sing it, or say it.";
+
 export const DEFAULT_FAN_CHANT_PERMISSION =
   "What chant does the crowd need to sing against the xxx? Submit your chant ideas for a chance to lead the stadium in singing it.";
 
@@ -222,7 +225,7 @@ export function publicGarden(team: FanChantTeam, campaign: FanChantCampaign | nu
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
-  const prompt = (campaign?.prompt || campaign?.challenge || team.prompt).trim();
+  const prompt = (campaign?.prompt || campaign?.challenge || team.prompt).trim() || DEFAULT_FAN_CHANT_ACTION;
   return {
     teamId: team.id,
     name: team.name,

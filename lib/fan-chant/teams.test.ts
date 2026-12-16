@@ -69,6 +69,11 @@ async function main() {
   await saveTeam({ id: "boston-red-sox", prompt: "Sing it loud" });
   const relined = await readTeam("boston-red-sox");
   if (relined?.prompt !== "Sing it loud") throw new Error("a new line above Record should replace the previous one");
+  await saveTeam({ id: "boston-red-sox", prompt: "Let's go Red Sox" });
+  const shortened = await readTeam("boston-red-sox");
+  if (shortened?.prompt !== "Let's hear your chant. Chant it, sing it, or say it.") {
+    throw new Error("the old Red Sox line should become the short invitation");
+  }
   if (!relined.updatedAt || relined.updatedAt < savedSox.updatedAt) throw new Error("a new line should be newer than the previous save");
   if (savedSox?.permissionText !== "Sing against the Yankees.") throw new Error("the card prompt should save on that garden");
   if (savedSox?.consentText !== "The Sox can use this chant.") throw new Error("the checkbox text should save on that garden");

@@ -105,8 +105,8 @@ function wait(ms: number, cancelled: () => boolean): Promise<boolean> {
   });
 }
 
-const glassButton =
-  "rounded-full border border-[#e4c8ff]/45 bg-[#7c3aed]/15 px-6 py-3 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] backdrop-blur-md";
+const solidButton =
+  "inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold uppercase tracking-[0.06em] text-white";
 
 /** A wide window shows the stadium, with the chant inside a phone. */
 function desktopLayout(vw: number, vh: number): boolean {
@@ -134,24 +134,12 @@ function coverFrame(vw: number, vh: number): { left: number; top: number; width:
   return { left: 0, top: (vh - height) / 2, width, height };
 }
 
-function HeartIcon({ filled, className = "h-9 w-9" }: { filled: boolean; className?: string }) {
+function HeartIcon({ filled, color = "#ffffff", className = "h-8 w-8" }: { filled: boolean; color?: string; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden>
       <path
         d="M12.1 20.4c-.2.1-.4.1-.6 0C6.2 17.2 3.2 14.2 3.2 10.4 3.2 8 5 6.2 7.4 6.2c1.4 0 2.6.7 3.3 1.8.7-1.1 1.9-1.8 3.3-1.8 2.4 0 4.2 1.8 4.2 4.2 0 3.8-3 6.8-6.1 10z"
-        fill={filled ? "#fe2c55" : "white"}
-      />
-    </svg>
-  );
-}
-
-/** The forward arrow from the rail: a right-pointing head with a hooked tail. */
-function ForwardIcon({ className = "h-9 w-9" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} aria-hidden>
-      <path
-        d="M14.2 4.4c.4-.4 1.1-.4 1.5 0l5.6 5.5c.4.4.4 1.1 0 1.5l-5.6 5.5c-.4.4-1.1.4-1.5 0-.4-.4-.4-1.1 0-1.5l3.8-3.7H9.4c-2.5 0-4.6 2-4.6 4.6v1.6c0 .6-.5 1.1-1.1 1.1s-1.1-.5-1.1-1.1v-1.6c0-3.7 3-6.8 6.8-6.8h8.6l-3.8-3.7c-.4-.4-.4-1.1 0-1.4z"
-        fill="white"
+        fill={filled ? color : "white"}
       />
     </svg>
   );
@@ -166,6 +154,28 @@ function chantLink(id: string, team: string): string {
   return url.toString();
 }
 
+function CameraIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M4 7.4h2.2l1.1-1.7h5.4l1.1 1.7H18a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9.4a2 2 0 0 1 2-2zm7 2.1a3.4 3.4 0 1 0 .1 6.8 3.4 3.4 0 0 0-.1-6.8z"
+      />
+    </svg>
+  );
+}
+
+function ShareIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-7 w-7" aria-hidden>
+      <path
+        fill="white"
+        d="M16.5 4.2a2.3 2.3 0 1 1-.7 1.7l-5.1 3a2.4 2.4 0 0 1 0 1.9l5.1 3a2.3 2.3 0 1 1-.8 1.4l-5.1-3a2.4 2.4 0 1 1 0-4.6l5.1-3a2.3 2.3 0 0 1 1.5-.4z"
+      />
+    </svg>
+  );
+}
+
 function SpeakerIcon({ muted }: { muted: boolean }) {
   return (
     <svg viewBox="0 0 24 24" className="h-8 w-8" aria-hidden>
@@ -178,10 +188,6 @@ function SpeakerIcon({ muted }: { muted: boolean }) {
     </svg>
   );
 }
-
-/** Clears the home indicator and the bottom of the screen. */
-const aboveHands = "calc(env(safe-area-inset-bottom, 0px) + 18%)";
-const railBottom = "calc(env(safe-area-inset-bottom, 0px) + 31%)";
 
 type Phase = "idle" | "take" | "review" | "done";
 
@@ -260,7 +266,6 @@ export default function FanChantDemo({
   const [marketing, setMarketing] = useState(false);
   const [bloop, setBloop] = useState(0);
   const [soundOn, setSoundOn] = useState(false);
-  const [showHint, setShowHint] = useState(false);
   const [heartPop, setHeartPop] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [frame, setFrame] = useState({ left: 0, top: 0, width: 390, height: 693 });
@@ -533,24 +538,6 @@ export default function FanChantDemo({
     playOutLoud(video);
   }, [soundOn, phase, previewUrl, selectedId]);
 
-  useEffect(() => {
-    try {
-      if (window.localStorage.getItem("fan-chant-hint-arrow")) return;
-    } catch {
-      return;
-    }
-    setShowHint(true);
-    const hide = window.setTimeout(() => {
-      setShowHint(false);
-      try {
-        window.localStorage.setItem("fan-chant-hint-arrow", "1");
-      } catch {
-        /* the hint can simply fade */
-      }
-    }, 5600);
-    return () => window.clearTimeout(hide);
-  }, []);
-
   const selectedIndex = Math.max(0, chants.findIndex((chant) => chant.id === selectedId));
   const selected = chants[selectedIndex] ?? null;
   selectedRef.current = selectedId;
@@ -810,15 +797,6 @@ export default function FanChantDemo({
     acceptTake(file);
   }
 
-  function dismissHint() {
-    setShowHint(false);
-    try {
-      window.localStorage.setItem("fan-chant-hint-arrow", "1");
-    } catch {
-      /* the hint can simply fade */
-    }
-  }
-
   function toggleSound() {
     soundChosen.current = true;
     const next = !soundOn;
@@ -850,7 +828,6 @@ export default function FanChantDemo({
       setBloop((count) => count + 1);
       setHeartPop((count) => count + 1);
     }
-    dismissHint();
     void fetch(`/api/fan-chant/chants/${chant.id}/heart`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -911,7 +888,6 @@ export default function FanChantDemo({
     setDragging(false);
     const swiping = Math.abs(dy) > 72 && Math.abs(dy) > Math.abs(dx) && chants.length > 1 && phase === "idle";
     if (swiping) {
-      dismissHint();
       setDrag(dy < 0 ? -boxHeight : boxHeight);
       window.setTimeout(() => {
         step(dy < 0 ? 1 : -1);
@@ -994,9 +970,11 @@ export default function FanChantDemo({
 
   const cardPrompt = promptParts(garden.permissionText);
   const chantReady = Boolean(fanName.trim() && usableEmail(email) && permit);
-  const teamButton = garden.primaryColor
-    ? { borderColor: garden.primaryColor, backgroundColor: garden.primaryColor, color: "#ffffff" }
-    : undefined;
+  const teamButton = { backgroundColor: garden.primaryColor || "#5b21b6", color: "#ffffff" };
+  const action = promptParts(garden.prompt);
+  const inviting = chants.length === 0;
+  const actionHeadline = inviting ? "Every chant starts with one voice." : action.headline;
+  const actionSupport = inviting ? "Be the first to submit yours." : action.support;
 
   return (
     <main
@@ -1022,10 +1000,6 @@ export default function FanChantDemo({
           0% { transform: scale(1); }
           35% { transform: scale(1.35); }
           100% { transform: scale(1); }
-        }
-        @keyframes fan-swipe-hint {
-          0%, 100% { transform: translateY(0); opacity: 0.45; }
-          50% { transform: translateY(-8px); opacity: 1; }
         }
       `}</style>
       {desktop ? <img src={garden.stadiumImage} alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
@@ -1088,8 +1062,12 @@ export default function FanChantDemo({
           >
             {screenVideo}
           </div>
-          {!joined ? (
-            <img src={garden.stadiumImage} alt="" className="pointer-events-none absolute inset-0 z-[1] h-full w-full object-cover opacity-40" />
+          {!joined || (phase === "idle" && chants.length === 0) ? (
+            <img
+              src={garden.stadiumImage}
+              alt=""
+              className={`pointer-events-none absolute inset-0 z-[1] h-full w-full object-cover ${!joined && chants.length > 0 ? "opacity-40" : ""}`}
+            />
           ) : null}
           {phase === "take" && beat === "recording" ? (
             <div className="pointer-events-none absolute left-[8%] right-[8%] top-[14%] z-20 h-1 overflow-hidden rounded-full bg-black/40">
@@ -1203,75 +1181,49 @@ export default function FanChantDemo({
         </form>
       ) : null}
 
-      {joined && phase !== "take" ? (
-        <div className="absolute right-3 z-30 flex flex-col items-center gap-4" style={{ bottom: railBottom }}>
+      {joined && phase !== "take" && (selected || phase === "review") ? (
+        <button
+          type="button"
+          aria-label={soundOn ? "Mute" : "Unmute"}
+          aria-pressed={soundOn}
+          onClick={toggleSound}
+          className="absolute z-30 flex h-11 w-11 items-center justify-center"
+          style={{ top: "18%", right: "4%", filter: "drop-shadow(0 1px 4px rgba(0,0,0,0.8))" }}
+        >
+          <SpeakerIcon muted={!soundOn} />
+        </button>
+      ) : null}
+      {joined && phase === "idle" && selected ? (
+        <div className="absolute z-30 flex flex-col items-center gap-4" style={{ top: "34%", right: "3.5%" }}>
           <button
             type="button"
-            aria-label={soundOn ? "Mute" : "Unmute"}
-            aria-pressed={soundOn}
-            onClick={toggleSound}
+            aria-label={selected.mine ? "Hearted" : "Heart"}
+            aria-pressed={selected.mine}
+            onClick={() => heart(selected)}
+            className="flex min-h-11 min-w-11 flex-col items-center justify-center"
+            style={{ filter: "drop-shadow(0 1px 4px rgba(0,0,0,0.8))" }}
+          >
+            <span key={heartPop} style={heartPop ? { animation: "fan-heart-pop 280ms ease" } : undefined}>
+              <HeartIcon filled={selected.mine} color={garden.primaryColor || "#ffffff"} />
+            </span>
+            <span className="mt-1 text-[13px] font-semibold leading-none tabular-nums">{formatChantCount(selected.hearts)}</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Share this chant"
+            onClick={() => void forward(selected)}
             className="flex h-11 w-11 items-center justify-center"
             style={{ filter: "drop-shadow(0 1px 4px rgba(0,0,0,0.8))" }}
           >
-            <SpeakerIcon muted={!soundOn} />
+            <ShareIcon />
           </button>
-          {selected && phase === "idle" ? (
-            <button
-              type="button"
-              aria-label={selected.mine ? "Hearted" : "Heart"}
-              aria-pressed={selected.mine}
-              onClick={() => heart(selected)}
-              className="flex min-h-11 min-w-11 flex-col items-center justify-center"
-              style={{ filter: "drop-shadow(0 1px 4px rgba(0,0,0,0.8))" }}
-            >
-              <span key={heartPop} style={heartPop ? { animation: "fan-heart-pop 280ms ease" } : undefined}>
-                <HeartIcon filled={selected.mine} />
-              </span>
-              <span className="mt-1 text-[13px] font-semibold leading-none tabular-nums">{formatChantCount(selected.hearts)}</span>
-            </button>
-          ) : null}
-          {selected && phase === "idle" ? (
-            <button
-              type="button"
-              aria-label="Forward this chant"
-              onClick={() => void forward(selected)}
-              className="flex min-h-11 min-w-11 flex-col items-center justify-center"
-              style={{ filter: "drop-shadow(0 1px 4px rgba(0,0,0,0.8))" }}
-            >
-              <ForwardIcon />
-              <span className="mt-1 text-[13px] font-semibold leading-none tabular-nums">{formatChantCount(selected.forwards)}</span>
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
-      {joined && showHint && phase === "idle" ? (
-        <div className="pointer-events-none absolute inset-x-16 top-[34%] z-30 text-center">
-          {chants.length > 1 ? (
-            <div className="mb-2 flex justify-center" style={{ animation: "fan-swipe-hint 1.1s ease-in-out infinite" }}>
-              <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden>
-                <path d="M6 14l6-6 6 6" fill="none" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </div>
-          ) : null}
-          <p className="text-sm font-semibold" style={{ textShadow: "0 1px 8px #000" }}>
-            {chants.length > 1 ? "Swipe up for the next chant" : "Double-tap to heart"}
-          </p>
-          {chants.length > 1 ? (
-            <p className="mt-1 text-sm font-semibold" style={{ textShadow: "0 1px 8px #000" }}>
-              Double-tap to heart
-            </p>
-          ) : null}
-          <p className="mt-1 text-sm font-semibold" style={{ textShadow: "0 1px 8px #000" }}>
-            The arrow forwards this chant
-          </p>
         </div>
       ) : null}
 
       {joined && phase === "idle" && selected && (selected.fanName || selected.label) ? (
         <p
           className="absolute left-4 z-30 max-w-[58%] truncate text-sm font-semibold"
-          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 30%)", textShadow: "0 1px 8px #000" }}
+          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 46%)", textShadow: "0 1px 8px #000" }}
         >
           {[selected.fanName, selected.label].filter(Boolean).join(" · ")}
         </p>
@@ -1337,28 +1289,27 @@ export default function FanChantDemo({
         </form>
       ) : null}
 
-      <div className="absolute inset-x-0 z-30 flex justify-center px-6" style={{ bottom: aboveHands }}>
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-[46%]"
+        style={{ background: "linear-gradient(to top, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0.42) 46%, transparent 100%)" }}
+      />
+      <div className="absolute inset-x-0 z-30 flex justify-center px-6" style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 7%)" }}>
         {joined && phase === "idle" ? (
-          <div className="flex flex-col items-center gap-3">
-            {garden.prompt ? (
-              <p className="max-w-xs text-center text-sm font-semibold text-white" style={{ textShadow: "0 1px 8px #000" }}>
-                {garden.prompt}
+          <div className="flex w-full max-w-xs flex-col items-center">
+            <p className="text-center text-base font-semibold leading-snug text-white" style={{ textShadow: "0 1px 8px #000" }}>
+              {actionHeadline}
+            </p>
+            {actionSupport ? (
+              <p className="mt-1 text-center text-sm leading-snug text-white/80" style={{ textShadow: "0 1px 8px #000" }}>
+                {actionSupport}
               </p>
             ) : null}
             {watchId ? null : garden.closed ? (
-              <p className="max-w-xs text-center text-sm font-semibold text-white" style={{ textShadow: "0 1px 8px #000" }}>
+              <p className="mt-3 text-center text-sm font-semibold text-white" style={{ textShadow: "0 1px 8px #000" }}>
                 This challenge has closed. The garden is still playing.
               </p>
             ) : (
               <>
-                <button
-                  type="button"
-                  onClick={() => fileInput.current?.click()}
-                  className="text-sm font-semibold text-white underline decoration-white/50"
-                  style={{ textShadow: "0 1px 8px #000" }}
-                >
-                  Upload a video
-                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -1369,15 +1320,24 @@ export default function FanChantDemo({
                     setSecondsLeft(timing.countdownSeconds);
                     setPhase("take");
                   }}
-                  className={glassButton}
+                  className={`${solidButton} mt-3`}
                   style={teamButton}
                 >
+                  <CameraIcon />
                   {garden.recordLabel}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInput.current?.click()}
+                  className="mt-3 text-sm font-semibold text-white/90 underline decoration-white/40"
+                  style={{ textShadow: "0 1px 8px #000" }}
+                >
+                  Upload a video instead
                 </button>
               </>
             )}
             {garden.sponsorName ? (
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/80" style={{ textShadow: "0 1px 8px #000" }}>
+              <p className="mt-3 text-xs font-semibold uppercase tracking-[0.14em] text-white/80" style={{ textShadow: "0 1px 8px #000" }}>
                 {garden.sponsorName}
               </p>
             ) : null}
@@ -1392,7 +1352,7 @@ export default function FanChantDemo({
               if (!soundChosen.current) setSoundOn(true);
               unlockSound();
             }}
-            className={glassButton}
+            className={solidButton}
             style={teamButton}
           >
             Stop
@@ -1400,10 +1360,10 @@ export default function FanChantDemo({
         ) : null}
         {phase === "review" ? (
           <div className="flex w-full max-w-sm gap-2">
-            <button type="button" onClick={rerecord} className={`${glassButton} flex-1`} style={teamButton}>
+            <button type="button" onClick={rerecord} className={`${solidButton} flex-1`} style={teamButton}>
               Re-record
             </button>
-            <button type="button" disabled={saving} onClick={() => void keep()} className={`${glassButton} flex-1 disabled:opacity-50`} style={teamButton}>
+            <button type="button" disabled={saving} onClick={() => void keep()} className={`${solidButton} flex-1 disabled:opacity-50`} style={teamButton}>
               {saving ? (savePct == null ? "Saving…" : `Saving ${savePct}%`) : "Keep"}
             </button>
           </div>
@@ -1418,7 +1378,7 @@ export default function FanChantDemo({
             <p className="mt-3 text-sm font-semibold" style={{ textShadow: "0 1px 8px #000" }}>
               {garden.confirmationBody}
             </p>
-            <button type="button" onClick={() => setPhase("idle")} className={`${glassButton} mt-6`} style={teamButton}>
+            <button type="button" onClick={() => setPhase("idle")} className={`${solidButton} mt-6`} style={teamButton}>
               Back to the chants
             </button>
           </div>
