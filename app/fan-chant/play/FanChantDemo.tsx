@@ -154,7 +154,7 @@ function chantLink(id: string, team: string): string {
   const url = new URL(path, window.location.origin);
   const campaign = new URLSearchParams(window.location.search).get("c");
   if (campaign) url.searchParams.set("c", campaign);
-  url.searchParams.set("v", id);
+  if (id) url.searchParams.set("v", id);
   return url.toString();
 }
 
@@ -847,29 +847,31 @@ export default function FanChantDemo({
     window.setTimeout(() => setNotice((current) => (current === message ? null : current)), 1600);
   }
 
-  async function forward(chant: PublicChant) {
-    const url = chantLink(chant.id, garden.teamId || teamId);
+  async function shareLink(url: string) {
     const payload: ShareData = { title: "Fan Chant", text: shareText, url };
-    let sent = false;
     try {
       if (typeof navigator.share === "function") {
         await navigator.share(payload);
-        sent = true;
-      } else {
-        await navigator.clipboard.writeText(url);
-        flash("Link copied");
-        sent = true;
+        return true;
       }
+      await navigator.clipboard.writeText(url);
+      flash("Link copied");
+      return true;
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return;
+      if (err instanceof DOMException && err.name === "AbortError") return false;
       try {
         await navigator.clipboard.writeText(url);
         flash("Link copied");
-        sent = true;
+        return true;
       } catch {
         setError("Could not forward that chant.");
+        return false;
       }
     }
+  }
+
+  async function forward(chant: PublicChant) {
+    const sent = await shareLink(chantLink(chant.id, garden.teamId || teamId));
     if (!sent) return;
     const nextCount = chant.forwards + 1;
     forwardsAhead.current[chant.id] = nextCount;
@@ -1178,39 +1180,42 @@ export default function FanChantDemo({
         </form>
       ) : null}
 
-      {joined && phase !== "take" && (selected || phase === "review") ? (
-        <button
-          type="button"
-          aria-label={soundOn ? "Mute" : "Unmute"}
-          aria-pressed={soundOn}
-          onClick={toggleSound}
-          className="absolute z-30 flex h-11 w-11 items-center justify-center"
-          style={{ top: "18%", right: "4%", filter: "drop-shadow(0 1px 4px rgba(0,0,0,0.8))" }}
+      {joined && (phase === "idle" || phase === "review") ? (
+        <div
+          className="absolute z-30 flex flex-col items-center gap-3"
+          style={{ right: "3%", bottom: "calc(env(safe-area-inset-bottom, 0px) + 7% + 4.75rem)", filter: "drop-shadow(0 1px 4px rgba(0,0,0,0.8))" }}
         >
-          <SpeakerIcon muted={!soundOn} />
-        </button>
-      ) : null}
-      {joined && phase === "idle" && selected ? (
-        <div className="absolute z-30 flex flex-col items-center gap-4" style={{ top: "34%", right: "3.5%" }}>
           <button
             type="button"
-            aria-label={selected.mine ? "Hearted" : "Heart"}
-            aria-pressed={selected.mine}
-            onClick={() => heart(selected)}
+            aria-label={soundOn ? "Mute" : "Unmute"}
+            aria-pressed={soundOn}
+            onClick={toggleSound}
+            className="flex h-11 w-11 items-center justify-center"
+          >
+            <SpeakerIcon muted={!soundOn} />
+          </button>
+          <button
+            type="button"
+            aria-label={selected?.mine ? "Hearted" : "Heart"}
+            aria-pressed={Boolean(selected?.mine)}
+            onClick={() => {
+              if (selected) heart(selected);
+            }}
             className="flex min-h-11 min-w-11 flex-col items-center justify-center"
-            style={{ filter: "drop-shadow(0 1px 4px rgba(0,0,0,0.8))" }}
           >
             <span key={heartPop} style={heartPop ? { animation: "fan-heart-pop 280ms ease" } : undefined}>
-              <HeartIcon filled={selected.mine} color={garden.primaryColor || "#ffffff"} />
+              <HeartIcon filled={Boolean(selected?.mine)} color={garden.primaryColor || "#ffffff"} />
             </span>
-            <span className="mt-1 text-[13px] font-semibold leading-none tabular-nums">{formatChantCount(selected.hearts)}</span>
+            <span className="mt-1 text-[13px] font-semibold leading-none tabular-nums">{formatChantCount(selected?.hearts ?? 0)}</span>
           </button>
           <button
             type="button"
             aria-label="Share this chant"
-            onClick={() => void forward(selected)}
+            onClick={() => {
+              if (selected) void forward(selected);
+              else void shareLink(chantLink("", garden.teamId || teamId));
+            }}
             className="flex h-11 w-11 items-center justify-center"
-            style={{ filter: "drop-shadow(0 1px 4px rgba(0,0,0,0.8))" }}
           >
             <ShareIcon />
           </button>
@@ -1240,7 +1245,7 @@ export default function FanChantDemo({
 
       {phase === "review" ? (
         <form
-          className="absolute left-1/2 z-30 flex max-h-[46%] w-[min(78%,18rem)] -translate-x-1/2 flex-col gap-2 overflow-y-auto"
+          className="absolute left-1/2 z-30 flex max-h-[46%] w-[min(64%,15.5rem)] -translate-x-1/2 flex-col gap-2 overflow-y-auto"
           style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 7% + 4.75rem)" }}
           onSubmit={(event) => {
             event.preventDefault();
