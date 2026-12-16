@@ -102,6 +102,14 @@
       "schedule": "35 20 * * *"
     },
     {
+      "path": "/api/sales/cron/seed-lacoustics",
+      "schedule": "20 4 * * *"
+    },
+    {
+      "path": "/api/sales/cron/seed-lacoustics",
+      "schedule": "50 4 * * *"
+    },
+    {
       "path": "/api/sales/cron/seed-world-health-expo",
       "schedule": "15 4 * * *"
     },
