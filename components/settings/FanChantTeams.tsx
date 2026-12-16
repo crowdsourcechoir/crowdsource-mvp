@@ -80,7 +80,7 @@ export default function FanChantTeams({ teamId }: { teamId: string }) {
   const qrCampaign = teamCampaigns.find((item) => item.active) ?? teamCampaigns[0];
   const qrUrl = team && origin ? `${origin}${playPath(team.id, qrCampaign?.slug ?? "")}` : "";
 
-  async function saveLook(event: React.FormEvent) {
+  async function saveLook(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!team) return;
     setSaving(true);
