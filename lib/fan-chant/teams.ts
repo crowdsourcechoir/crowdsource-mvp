@@ -28,20 +28,43 @@ function localPath(objectPath: string): string {
   return path.join(process.cwd(), ".data", objectPath);
 }
 
+function storageMissing(status: number, body: string): boolean {
+  if (status === 404) return true;
+  const lower = body.toLowerCase();
+  return lower.includes("not found") || lower.includes("not_found");
+}
+
+/** Null only when the object is absent. A failed read throws so a garden is never replaced by the seed. */
 async function readJson(objectPath: string): Promise<unknown | null> {
   if (supabaseAdmin) {
-    const { data, error } = await supabaseAdmin.storage.from(BUCKET).download(objectPath);
-    if (error || !data) return null;
+    const base = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+    const encoded = objectPath.split("/").map(encodeURIComponent).join("/");
+    const headers = { Authorization: `Bearer ${key}`, apikey: key, "cache-control": "no-cache" };
+    // A unique query skips a cached copy of the previous save. Storage ignores the query itself.
+    let res = await fetch(`${base}/storage/v1/object/${BUCKET}/${encoded}?cb=${Date.now()}`, { headers, cache: "no-store" });
+    if (res.status === 400) {
+      const probe = await res.clone().text();
+      if (!storageMissing(res.status, probe)) {
+        res = await fetch(`${base}/storage/v1/object/${BUCKET}/${encoded}`, { headers, cache: "no-store" });
+      }
+    }
+    const body = await res.text();
+    if (!res.ok) {
+      if (storageMissing(res.status, body)) return null;
+      throw new Error("Could not read that garden.");
+    }
     try {
-      return JSON.parse(await data.text());
+      return JSON.parse(body);
     } catch {
-      return null;
+      throw new Error("That garden file could not be read.");
     }
   }
   try {
     return JSON.parse(await readFile(localPath(objectPath), "utf8"));
-  } catch {
-    return null;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw err;
   }
 }
 
@@ -115,6 +138,7 @@ function normalizeTeam(raw: unknown, id: string): FanChantTeam | null {
     shareText: fanChantShareFrom(row.shareText),
     passwordHash,
     keepsPassword: row.keepsPassword === true,
+    updatedAt: typeof row.updatedAt === "string" && Number.isFinite(Date.parse(row.updatedAt)) ? new Date(row.updatedAt).toISOString() : "",
     timing: fanChantTimingFrom(row.timing),
   };
 }
@@ -244,7 +268,10 @@ export async function saveTeam(input: Partial<FanChantTeam> & { id: string }, pa
     passwordHash: null,
     timing: DEFAULT_FAN_CHANT_TIMING,
   };
-  const next = normalizeTeam({ ...current, ...input, id, passwordHash: passwordHash === undefined ? current.passwordHash : passwordHash }, id);
+  const next = normalizeTeam(
+    { ...current, ...input, id, updatedAt: new Date().toISOString(), passwordHash: passwordHash === undefined ? current.passwordHash : passwordHash },
+    id
+  );
   if (!next) throw new Error("That team could not be saved.");
   await writeJson(`${TEAM_DIR}/${next.id}.json`, next);
   return next;

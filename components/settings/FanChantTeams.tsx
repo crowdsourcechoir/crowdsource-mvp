@@ -19,6 +19,7 @@ type TeamRow = {
   confirmation: string;
   shareText: string;
   customPassword: boolean;
+  updatedAt?: string;
   timing: { countdownSeconds: number; recordSeconds: number };
 };
 
@@ -54,7 +55,13 @@ export default function FanChantTeams({ teamId }: { teamId: string }) {
       setError(body.error || "Could not load teams.");
       return;
     }
-    setTeams(body.teams ?? []);
+    setTeams((current) =>
+      (body.teams ?? []).map((item) => {
+        const local = current.find((row) => row.id === item.id);
+        if (local?.updatedAt && (!item.updatedAt || local.updatedAt > item.updatedAt)) return { ...item, ...local, customPassword: item.customPassword };
+        return item;
+      })
+    );
     setCampaigns(body.campaigns ?? []);
     setError(null);
   }, []);
@@ -78,12 +85,13 @@ export default function FanChantTeams({ teamId }: { teamId: string }) {
     if (!team) return;
     setSaving(true);
     setError(null);
+    const typedPrompt = String(new FormData(event.currentTarget).get("prompt") ?? team.prompt);
     const res = await fetch(`/api/fan-chant/teams/${team.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         name: team.name,
-        prompt: team.prompt,
+        prompt: typedPrompt,
         permissionText: team.permissionText || DEFAULT_FAN_CHANT_PERMISSION,
         consentText: team.consentText || DEFAULT_FAN_CHANT_CONSENT,
         primaryColor: team.primaryColor,
@@ -96,14 +104,20 @@ export default function FanChantTeams({ teamId }: { teamId: string }) {
         password: nextPassword.trim() || undefined,
       }),
     });
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    const body = (await res.json().catch(() => ({}))) as { error?: string; team?: TeamRow };
     setSaving(false);
     const changedPassword = nextPassword.trim().length >= 4;
     setNextPassword("");
-    if (!res.ok) {
+    if (!res.ok || !body.team) {
       setError(body.error || "Could not save that team.");
       return;
     }
+    const saved = body.team;
+    if (saved.prompt !== typedPrompt.trim().replace(/\s+/g, " ").slice(0, 140)) {
+      setError("The line above Record did not save. It is still the previous line.");
+      return;
+    }
+    setTeams((current) => current.map((item) => (item.id === saved.id ? { ...item, ...saved } : item)));
     setNote(
       changedPassword
         ? `${team.name} is saved. ${playPath(team.id)} opens with the new password.`
@@ -242,7 +256,7 @@ export default function FanChantTeams({ teamId }: { teamId: string }) {
           </label>
           <label className="text-sm text-white/70">
             Line above Record
-            <input value={team.prompt} onChange={(event) => editTeam({ prompt: event.target.value })} className={fieldClass} maxLength={140} />
+            <input name="prompt" value={team.prompt} onChange={(event) => editTeam({ prompt: event.target.value })} className={fieldClass} maxLength={140} />
           </label>
           <label className="text-sm text-white/70">
             Record button

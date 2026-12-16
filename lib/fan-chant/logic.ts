@@ -142,6 +142,8 @@ export type FanChantTeam = {
   passwordHash: string | null;
   /** Set once a garden has been opened. A password saved after that stays. */
   keepsPassword?: boolean;
+  /** When this garden file was last saved. A newer save wins over a stale read. */
+  updatedAt?: string;
   timing: FanChantTiming;
 };
 

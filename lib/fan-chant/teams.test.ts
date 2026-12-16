@@ -65,6 +65,11 @@ async function main() {
   });
   const savedSox = await readTeam("boston-red-sox");
   if (savedSox?.prompt !== "Fenway") throw new Error("a saved Red Sox look should stay");
+  if (!savedSox.updatedAt) throw new Error("a saved line should remember when it was saved");
+  await saveTeam({ id: "boston-red-sox", prompt: "Sing it loud" });
+  const relined = await readTeam("boston-red-sox");
+  if (relined?.prompt !== "Sing it loud") throw new Error("a new line above Record should replace the previous one");
+  if (!relined.updatedAt || relined.updatedAt < savedSox.updatedAt) throw new Error("a new line should be newer than the previous save");
   if (savedSox?.permissionText !== "Sing against the Yankees.") throw new Error("the card prompt should save on that garden");
   if (savedSox?.consentText !== "The Sox can use this chant.") throw new Error("the checkbox text should save on that garden");
   if (!(await passwordMatches("fenway1", "boston-red-sox"))) throw new Error("saving the look should keep the new password");
