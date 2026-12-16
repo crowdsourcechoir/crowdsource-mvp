@@ -1252,6 +1252,11 @@ export default function FanChantDemo({
             void keep();
           }}
         >
+          {error ? (
+            <p className="text-center text-sm font-semibold leading-snug text-white" style={{ textShadow: "0 1px 8px #000" }}>
+              {error}
+            </p>
+          ) : null}
           {agreed ? null : (
             <>
               <input
@@ -1387,12 +1392,18 @@ export default function FanChantDemo({
         </div>
       ) : null}
       {notice ? (
-        <p className="absolute inset-x-4 bottom-24 z-30 text-center text-sm font-semibold text-white" style={{ textShadow: "0 1px 8px #000" }}>
+        <p
+          className="pointer-events-none absolute inset-x-16 z-30 text-center text-sm font-semibold text-white"
+          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 7% + 15rem)", textShadow: "0 1px 8px #000" }}
+        >
           {notice}
         </p>
       ) : null}
-      {error ? (
-        <p className="absolute inset-x-4 bottom-20 z-30 text-center text-sm text-white" style={{ textShadow: "0 1px 8px #000" }}>
+      {error && phase !== "review" ? (
+        <p
+          className="pointer-events-none absolute inset-x-16 z-30 text-center text-sm font-semibold text-white"
+          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 7% + 15rem)", textShadow: "0 1px 8px #000" }}
+        >
           {error}
         </p>
       ) : null}
