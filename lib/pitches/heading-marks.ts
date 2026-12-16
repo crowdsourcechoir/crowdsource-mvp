@@ -5,13 +5,26 @@ import { paragraphDrawsIndent, sectionOwner } from "@/lib/pitches/section-indent
 /** Lime marks a Heading 2 can wear. */
 export type HeadingMark = HeadingIcon;
 
-export const HEADING_MARKS: readonly HeadingMark[] = ["rocket", "ritual", "dates", "season"];
+export const HEADING_MARKS: readonly HeadingMark[] = [
+  "rocket",
+  "ritual",
+  "dates",
+  "season",
+  "connection",
+  "vision",
+  "opening",
+  "momentum",
+];
 
 export const HEADING_MARK_LABEL: Record<HeadingMark, string> = {
   rocket: "Rocket",
   ritual: "Loop",
   dates: "Calendar",
   season: "Star",
+  connection: "Link",
+  vision: "Eye",
+  opening: "Mic",
+  momentum: "Arrow",
 };
 
 const MARKS = new Set<string>(HEADING_MARKS);
@@ -24,7 +37,8 @@ export function headingIconFrom(value: unknown): HeadingIcon | "none" | undefine
 
 /**
  * Launch is a rocket. Build the ritual is a loop. Special dates is a calendar.
- * Celebrate the season is a star.
+ * Celebrate the season is a star. The Human+Tech Week value points pick a link,
+ * an eye, a microphone, and an arrow.
  */
 export function headingMarkFor(text: string): HeadingMark | null {
   const line = plainPitchText(text).replace(/\s+/g, " ").trim();
@@ -32,6 +46,10 @@ export function headingMarkFor(text: string): HeadingMark | null {
   if (/\britual\b/i.test(line)) return "ritual";
   if (/special dates/i.test(line)) return "dates";
   if (/celebrate the season/i.test(line)) return "season";
+  if (/connection across disciplines/i.test(line)) return "connection";
+  if (/vision people can feel/i.test(line)) return "vision";
+  if (/signature opening/i.test(line)) return "opening";
+  if (/momentum for the week/i.test(line)) return "momentum";
   return null;
 }
 

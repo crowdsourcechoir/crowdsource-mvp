@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { resolveHeadingMark } from "./heading-marks";
 import { humanTechWeekSlides, withHumanTechPhone } from "./human-tech-week";
 
 const older = [
@@ -48,6 +49,10 @@ assert.match(text, /IMAGINE/);
 assert.match(text, /Build a World Where Humanity Flourishes/);
 assert.match(text, /\$15,000–\$30,000/);
 assert.match(text, /sing@crowdsourcechoir\.com/);
+const valueMarks = (humanTechWeekSlides[2]?.blocks ?? [])
+  .filter((block) => block.type === "heading2")
+  .map((block) => resolveHeadingMark(block));
+assert.deepEqual(valueMarks, ["connection", "vision", "opening", "momentum"]);
 
 const saved = withHumanTechPhone([
   {

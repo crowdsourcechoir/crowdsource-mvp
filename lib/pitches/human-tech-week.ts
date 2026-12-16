@@ -126,22 +126,22 @@ export const humanTechWeekSlides: PitchSlide[] = [
     photoOverlay: "salmon",
     blocks: [
       { type: "heading", text: "Participation changes the equation." },
-      { type: "heading2", text: "Connection across the room" },
+      { type: "heading2", text: "Connection across the room", icon: "connection" },
       {
         type: "paragraph",
         text: "Turn strangers from different companies, disciplines, and institutions into collaborators through a shared creative experience.",
       },
-      { type: "heading2", text: "A theme made tangible" },
+      { type: "heading2", text: "A theme made tangible", icon: "vision" },
       {
         type: "paragraph",
         text: "Bring Build a World Where Humanity Flourishes to life through something attendees feel, embody, and express together.",
       },
-      { type: "heading2", text: "An unforgettable signature moment" },
+      { type: "heading2", text: "An unforgettable signature moment", icon: "opening" },
       {
         type: "paragraph",
         text: "Create an original experience that could only happen with these people, in this place, at this moment.",
       },
-      { type: "heading2", text: "A story worth sharing" },
+      { type: "heading2", text: "A story worth sharing", icon: "momentum" },
       {
         type: "paragraph",
         text: "Generate a moment of collective joy, with opportunities to extend its impact through original creative content.",

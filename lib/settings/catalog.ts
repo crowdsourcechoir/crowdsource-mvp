@@ -407,7 +407,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
           "Add a block from one menu (Title, Kicker, Heading, Heading 2, Heading 3, Line, Paragraph, List, Table, Photo), including a + between blocks and / in an empty block",
           "Edit copy on the live slide. A block fills its column until you narrow it. Drag slides in the outline and blocks on the stage, with an insertion line and undo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z), including after Reset",
           "Set a block to full width, half, or two thirds without moving the next block. Drag either side of a block to resize it. Put two blocks on one row with Share with next, or by dragging a block onto the left or right edge of another. Own row separates them and keeps a custom width",
-          "Choose a lime mark on a Heading 2: rocket, loop, calendar, or star. Launch, ritual, special dates, and celebrate the season pick those marks on their own",
+          "Choose a lime mark on a Heading 2: rocket, loop, calendar, star, link, eye, mic, or arrow. Launch, ritual, special dates, celebrate the season, and the Human+Tech Week value points pick those marks on their own",
           "Indent every paragraph under a Heading 2 or Heading 3 until the next header, and toggle Indent per paragraph",
           "Edit words, photos, and copy color",
           "Master Logos category with Crowdsource Choir and Fan Chant brand marks (plus custom logo upload), placing a chosen product mark large in the upper-left and aligning Crowdsource Choir on the right beneath Play",

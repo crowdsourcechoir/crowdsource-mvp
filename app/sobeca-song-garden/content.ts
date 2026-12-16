@@ -1,7 +1,7 @@
 export type InlineMediaSide = "left" | "right";
 
 /** Lime marks a Heading 2 can wear. "none" keeps the bar even when the words would pick a mark. */
-export type HeadingIcon = "rocket" | "ritual" | "dates" | "season";
+export type HeadingIcon = "rocket" | "ritual" | "dates" | "season" | "connection" | "vision" | "opening" | "momentum";
 
 export type ListItemMedia = {
   src: string;
