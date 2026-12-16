@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { demoUnlocked } from "@/lib/fan-chant/access";
 import { FAN_CHANT_TEAM_ID, teamSlug } from "@/lib/fan-chant/logic";
 import { chantGate } from "@/lib/fan-chant/store";
-import { readTeam } from "@/lib/fan-chant/teams";
+import { readTeam, resolveGarden } from "@/lib/fan-chant/teams";
 import ChantMissing from "../ChantMissing";
 import FanChantDemo from "../FanChantDemo";
 import PasswordGate from "../PasswordGate";
@@ -35,11 +35,19 @@ export default async function TeamGardenPage({
   const team = await readTeam(slug);
   if (!team) notFound();
   const focus = typeof searchParams.v === "string" ? searchParams.v.trim() : "";
+  const campaign = typeof searchParams.c === "string" ? searchParams.c.trim() : "";
+  const opened = await resolveGarden(slug, campaign);
+  const gardenProps = {
+    teamId: slug,
+    initialGarden: opened?.garden,
+    initialTiming: opened?.timing,
+    initialShare: opened?.shareText,
+  };
   let screen = <PasswordGate team={slug} name={team.name} />;
-  if (await demoUnlocked(slug)) screen = <FanChantDemo teamId={slug} />;
+  if (await demoUnlocked(slug)) screen = <FanChantDemo {...gardenProps} />;
   else if (focus) {
     const gate = await chantGate(focus);
-    screen = gate?.public && gate.teamId === slug ? <FanChantDemo teamId={slug} watchId={focus} /> : <ChantMissing />;
+    screen = gate?.public && gate.teamId === slug ? <FanChantDemo {...gardenProps} watchId={focus} /> : <ChantMissing />;
   }
   return screen;
 }

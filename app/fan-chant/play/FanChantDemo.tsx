@@ -214,12 +214,25 @@ const EMPTY_GARDEN: PublicGarden = {
   closed: false,
 };
 
-export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" }: { teamId?: string; watchId?: string }) {
+export default function FanChantDemo({
+  teamId = FAN_CHANT_TEAM_ID,
+  watchId = "",
+  initialGarden,
+  initialTiming,
+  initialShare,
+}: {
+  teamId?: string;
+  watchId?: string;
+  initialGarden?: PublicGarden;
+  initialTiming?: FanChantTiming;
+  initialShare?: string;
+}) {
   const [chants, setChants] = useState<PublicChant[]>([]);
-  const [garden, setGarden] = useState<PublicGarden>({ ...EMPTY_GARDEN, teamId });
+  const [garden, setGarden] = useState<PublicGarden>(initialGarden ?? { ...EMPTY_GARDEN, teamId });
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [timing, setTiming] = useState<FanChantTiming>(DEFAULT_FAN_CHANT_TIMING);
-  const [shareText, setShareText] = useState(DEFAULT_FAN_CHANT_SHARE);
+  const [timing, setTiming] = useState<FanChantTiming>(initialTiming ?? DEFAULT_FAN_CHANT_TIMING);
+  const [shareText, setShareText] = useState(initialShare ?? DEFAULT_FAN_CHANT_SHARE);
+  const [seen, setSeen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [beat, setBeat] = useState<"countdown" | "recording">("countdown");
@@ -337,6 +350,31 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
     url.searchParams.set("v", selectedId);
     window.history.replaceState(null, "", `${url.pathname}${url.search}`);
   }, [selectedId, phase]);
+
+  useEffect(() => {
+    const sources = [garden.jumbotronImage, garden.crowdImage, garden.logoImage, garden.stadiumImage].filter(Boolean);
+    let left = sources.length;
+    if (!left) {
+      setSeen(true);
+      return;
+    }
+    let cancelled = false;
+    const done = () => {
+      left -= 1;
+      if (!cancelled && left <= 0) setSeen(true);
+    };
+    for (const src of sources) {
+      const image = new Image();
+      image.onload = done;
+      image.onerror = done;
+      image.src = src;
+    }
+    const timer = window.setTimeout(() => setSeen(true), 4000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [garden.jumbotronImage, garden.crowdImage, garden.logoImage, garden.stadiumImage]);
 
   useEffect(() => {
     phone.current = deviceId();
@@ -961,6 +999,7 @@ export default function FanChantDemo({ teamId = FAN_CHANT_TEAM_ID, watchId = "" 
         step(event.deltaY > 0 ? 1 : -1);
       }}
     >
+      {seen ? null : <div className="absolute inset-0 z-50 bg-black" />}
       <style>{`
         @keyframes fan-heart-bloop {
           0% { transform: translate(-50%, -40%) scale(0.4); opacity: 0; }
