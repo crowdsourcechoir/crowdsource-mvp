@@ -140,7 +140,8 @@ const look: FanChantTeam = {
 };
 const shownGarden = publicGarden(look, null);
 if (shownGarden.prompt !== "Go Mariners" || shownGarden.closed) throw new Error("an open garden should show the team prompt");
-if (!shownGarden.permissionText.includes("against the xxx")) throw new Error("a garden should show the permissions welcome");
+if (!shownGarden.permissionText.includes("against the xxx")) throw new Error("a garden should show the card prompt");
+if (!shownGarden.consentText.includes("Contributions may be incorporated")) throw new Error("a garden should show the checkbox text");
 if (shownGarden.confirmationTitle !== "You're in!") throw new Error("the confirmation should keep the first line");
 
 const many = Array.from({ length: 20 }, (_, index) =>

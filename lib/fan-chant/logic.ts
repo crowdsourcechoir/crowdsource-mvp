@@ -124,8 +124,10 @@ export type FanChantTeam = {
   name: string;
   headline: string;
   prompt: string;
-  /** Welcome on the video before Play. Blank uses the starter sentence. */
+  /** Large text on the card before Play. Blank uses the starter sentence. */
   permissionText: string;
+  /** Smaller text beside the checkbox. Blank uses the starter sentence. */
+  consentText: string;
   primaryColor: string;
   secondaryColor: string;
   stadiumImage: string;
@@ -159,11 +161,15 @@ export type FanChantCampaign = {
 export const DEFAULT_FAN_CHANT_PERMISSION =
   "What chant does the crowd need to sing against the xxx? Submit your chant ideas for a chance to lead the stadium in singing it.";
 
+export const DEFAULT_FAN_CHANT_CONSENT =
+  "Contributions may be incorporated into the live experience, recordings, and future Crowdsource Choir creations.";
+
 export const DEFAULT_TEAM_LOOK = {
   name: "Fan Chant",
   headline: "",
   prompt: "",
   permissionText: "",
+  consentText: "",
   primaryColor: "",
   secondaryColor: "",
   stadiumImage: "/fan-chant/stands.jpg",
@@ -193,6 +199,7 @@ export type PublicGarden = {
   name: string;
   prompt: string;
   permissionText: string;
+  consentText: string;
   recordLabel: string;
   confirmationTitle: string;
   confirmationBody: string;
@@ -219,6 +226,7 @@ export function publicGarden(team: FanChantTeam, campaign: FanChantCampaign | nu
     name: team.name,
     prompt,
     permissionText: team.permissionText.trim() || DEFAULT_FAN_CHANT_PERMISSION,
+    consentText: team.consentText.trim() || DEFAULT_FAN_CHANT_CONSENT,
     recordLabel: team.recordLabel || DEFAULT_TEAM_LOOK.recordLabel,
     confirmationTitle: lines[0] || "You're in!",
     confirmationBody: lines.slice(1).join(" ") || "Your chant is being reviewed. We'll let you know when it's live.",
