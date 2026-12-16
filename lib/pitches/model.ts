@@ -2,7 +2,12 @@ import type { CopyBlock, InlineMediaSide, ListItemMedia, PitchSlide } from "@/ap
 import { CONFERENCE_BELLEVUE_NAME, CONFERENCE_BELLEVUE_PROMPT, conferenceBellevueSlides } from "@/lib/pitches/conference-bellevue";
 import { GATHER_PITCH_NAME, GATHER_PITCH_PROMPT, gatherSlides } from "@/lib/pitches/gather";
 import { INITIAL_MEETING_NAME, INITIAL_MEETING_PROMPT, initialMeetingSlides } from "@/lib/pitches/initial-meeting";
-import { HUMAN_TECH_WEEK_NAME, HUMAN_TECH_WEEK_PROMPT, humanTechWeekSlides } from "@/lib/pitches/human-tech-week";
+import {
+  HUMAN_TECH_WEEK_NAME,
+  HUMAN_TECH_WEEK_PROMPT,
+  humanTechWeekSlides,
+  withHumanTechPhone,
+} from "@/lib/pitches/human-tech-week";
 import { NAFSA_LA_NAME, NAFSA_LA_PROMPT, nafsaLaSlides } from "@/lib/pitches/nafsa-la";
 import { NAFSA_NAME, NAFSA_PROMPT, nafsaSlides } from "@/lib/pitches/nafsa";
 import {
@@ -1193,10 +1198,11 @@ export function listLoadedPitches(
     nafsaLaOverride?.slides && nafsaLaOverride.slides.length > 0
       ? cloneSlides(nafsaLaOverride.slides)
       : cloneSlides(nafsaLaSlides);
-  const humanTechDeck =
+  const humanTechDeck = withHumanTechPhone(
     humanTechOverride?.slides && humanTechOverride.slides.length > 0
       ? cloneSlides(humanTechOverride.slides)
-      : cloneSlides(humanTechWeekSlides);
+      : cloneSlides(humanTechWeekSlides)
+  );
   const gatherDeck =
     gatherOverride?.slides && gatherOverride.slides.length > 0
       ? cloneSlides(gatherOverride.slides)

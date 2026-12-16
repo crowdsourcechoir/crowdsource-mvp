@@ -39,6 +39,7 @@ assert.deepEqual(
     "fenway-fan-leads-chant",
     "fenway-ballpark-goes-nuts",
     "song-garden-phone-selfie",
+    "human-tech-week-phone",
     "composing-the-anthem",
     "anthem-undeniable-moment",
     "let-it-live-on",

@@ -93,6 +93,12 @@ export const PHOTO_LIBRARY: readonly LibraryPhoto[] = [
     source: "story",
   },
   {
+    id: "human-tech-week-phone",
+    src: "/pitch/library/human-tech-week-phone.jpg",
+    alt: "Phone screen with the Human+Tech Week logo showing a person recording a selfie video singing",
+    source: "story",
+  },
+  {
     id: "composing-the-anthem",
     src: "/pitch/library/composing-the-anthem.jpg",
     alt: "Composing the Anthem in the Crowdsource Choir studio from Song Garden community voices",

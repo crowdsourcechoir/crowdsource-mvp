@@ -1,6 +1,21 @@
 import type { PitchSlide } from "@/app/sobeca-song-garden/content";
 import { libraryPhoto } from "@/lib/pitches/photo-library";
 
+const PREVIOUS_PHONE_SRC = "/pitch/library/song-garden-phone-selfie.jpg";
+const PREVIOUS_PHONE_ALT =
+  "Phone screen with the Crowdsource Choir Song Garden logo showing a person recording a selfie video singing";
+
+/** Saved Human+Tech Week decks still point at the Song Garden phone. Serve the Human+Tech Week mark. */
+export function withHumanTechPhone<T>(slides: T[]): T[] {
+  const phone = libraryPhoto("human-tech-week-phone");
+  const json = JSON.stringify(slides)
+    .split(PREVIOUS_PHONE_SRC)
+    .join(phone.src)
+    .split(PREVIOUS_PHONE_ALT)
+    .join(phone.alt);
+  return JSON.parse(json) as T[];
+}
+
 /** Anthem investment pitch for the Human+Tech Week 2027 grand opening. */
 export const HUMAN_TECH_WEEK_NAME = "Human+Tech Week Pitch";
 
@@ -12,7 +27,7 @@ const photo = {
   experience: libraryPhoto("stage-wide-company"),
   value: libraryPhoto("faces-mural-leaders"),
   investment: libraryPhoto("conference-singers"),
-  source: libraryPhoto("song-garden-phone-selfie"),
+  source: libraryPhoto("human-tech-week-phone"),
   create: libraryPhoto("composing-the-anthem"),
   activate: libraryPhoto("anthem-undeniable-moment"),
   extend: libraryPhoto("let-it-live-on"),

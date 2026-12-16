@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { humanTechWeekSlides } from "./human-tech-week";
+import { humanTechWeekSlides, withHumanTechPhone } from "./human-tech-week";
 
 const older = [
   "/pitch/library/conductor.jpg",
@@ -31,7 +31,7 @@ const steps = humanTechWeekSlides[1]?.blocks.filter((block) => block.type === "h
 assert.deepEqual(
   steps.map((block) => ("image" in block ? block.image : "")),
   [
-    "/pitch/library/song-garden-phone-selfie.jpg",
+    "/pitch/library/human-tech-week-phone.jpg",
     "/pitch/library/composing-the-anthem.jpg",
     "/pitch/library/anthem-undeniable-moment.jpg",
     "/pitch/library/let-it-live-on.jpg",
@@ -48,5 +48,29 @@ assert.match(text, /IMAGINE/);
 assert.match(text, /Build a World Where Humanity Flourishes/);
 assert.match(text, /\$15,000–\$30,000/);
 assert.match(text, /sing@crowdsourcechoir\.com/);
+
+const saved = withHumanTechPhone([
+  {
+    id: "experience",
+    blocks: [
+      {
+        type: "heading2",
+        text: "1. SOURCE — Invite their voices.",
+        image: "/pitch/library/song-garden-phone-selfie.jpg",
+        imageAlt:
+          "Phone screen with the Crowdsource Choir Song Garden logo showing a person recording a selfie video singing",
+      },
+    ],
+  },
+]);
+const savedImage = saved[0]?.blocks[0];
+assert.equal(
+  savedImage && "image" in savedImage ? savedImage.image : "",
+  "/pitch/library/human-tech-week-phone.jpg"
+);
+assert.equal(
+  savedImage && "imageAlt" in savedImage ? savedImage.imageAlt : "",
+  "Phone screen with the Human+Tech Week logo showing a person recording a selfie video singing"
+);
 
 console.log("human tech week pitch ok");
