@@ -15,6 +15,16 @@ function usableEmail(value: string): boolean {
   return at > 0 && email.slice(at + 1).includes(".");
 }
 
+/** The first sentence is the headline. A blank line can set the break. */
+function promptParts(text: string): { headline: string; support: string } {
+  const trimmed = text.trim();
+  const lines = trimmed.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+  if (lines.length > 1) return { headline: lines[0], support: lines.slice(1).join(" ") };
+  const split = trimmed.match(/^(.+?[.!?])\s+([\s\S]+)$/);
+  if (split) return { headline: split[1], support: split[2] };
+  return { headline: trimmed, support: "" };
+}
+
 function deviceId(): string {
   const key = "fan-chant-device";
   const existing = window.localStorage.getItem(key);
@@ -982,6 +992,8 @@ export default function FanChantDemo({
       </div>
     );
 
+  const cardPrompt = promptParts(garden.permissionText);
+  const chantReady = Boolean(fanName.trim() && usableEmail(email) && permit);
   const teamButton = garden.primaryColor
     ? { borderColor: garden.primaryColor, backgroundColor: garden.primaryColor, color: "#ffffff" }
     : undefined;
@@ -1076,6 +1088,9 @@ export default function FanChantDemo({
           >
             {screenVideo}
           </div>
+          {!joined ? (
+            <img src={garden.stadiumImage} alt="" className="pointer-events-none absolute inset-0 z-[1] h-full w-full object-cover opacity-40" />
+          ) : null}
           {phase === "take" && beat === "recording" ? (
             <div className="pointer-events-none absolute left-[8%] right-[8%] top-[14%] z-20 h-1 overflow-hidden rounded-full bg-black/40">
               <div
@@ -1137,9 +1152,14 @@ export default function FanChantDemo({
             style={{ background: garden.secondaryColor || (garden.primaryColor ? garden.primaryColor : "rgba(91, 33, 182, 0.92)") }}
           >
             {garden.primaryColor ? (
-              <img src="/brand/fan-chant/retro-white.png" alt="Fan Chant" className="mx-auto mb-3 h-7 w-auto" />
+              <img src="/brand/fan-chant/retro-white.png" alt="Fan Chant" className="mx-auto mb-3 h-9 w-auto" />
             ) : null}
-            <p className="text-sm font-semibold leading-snug text-white">{garden.permissionText}</p>
+            <div className="text-center">
+              <p className="text-base font-semibold leading-snug text-white">{cardPrompt.headline}</p>
+              {cardPrompt.support ? (
+                <p className="mt-2 text-sm font-normal leading-snug text-white/75">{cardPrompt.support}</p>
+              ) : null}
+            </div>
             <input
               value={fanName}
               onChange={(event) => setFanName(event.target.value)}
@@ -1169,15 +1189,15 @@ export default function FanChantDemo({
                 className="mt-0.5 h-4 w-4 shrink-0"
                 style={{ accentColor: garden.primaryColor || "#c45bff" }}
               />
-              <span className="font-mono text-[11px] leading-snug text-white/70">{garden.consentText}</span>
+              <span className="text-xs leading-snug text-white/80">{garden.consentText}</span>
             </label>
             <button
               type="submit"
-              disabled={!fanName.trim() || !usableEmail(email) || !permit}
-              className="mt-3 w-full rounded-2xl px-4 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
-              style={{ background: garden.primaryColor || "#c45bff" }}
+              disabled={!chantReady}
+              className="mt-3 w-full rounded-2xl bg-white/10 px-4 py-3 text-sm font-semibold text-white/40 disabled:cursor-not-allowed enabled:text-white"
+              style={chantReady ? { background: garden.primaryColor || "#c45bff" } : undefined}
             >
-              Play
+              {"Let's Chant!"}
             </button>
           </div>
         </form>

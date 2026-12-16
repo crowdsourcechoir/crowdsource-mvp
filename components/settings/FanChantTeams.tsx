@@ -206,7 +206,7 @@ export default function FanChantTeams({ teamId }: { teamId: string }) {
         <form onSubmit={saveLook} className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm text-white/70 sm:col-span-2">
             Prompt
-            <span className="mt-1 block text-xs text-white/45">Large text on the card.</span>
+            <span className="mt-1 block text-xs text-white/45">Large text on the card. The first sentence is the headline.</span>
             <textarea
               value={team.permissionText || DEFAULT_FAN_CHANT_PERMISSION}
               onChange={(event) => editTeam({ permissionText: event.target.value })}
