@@ -110,6 +110,14 @@
       "schedule": "50 4 * * *"
     },
     {
+      "path": "/api/sales/cron/seed-partner-channels",
+      "schedule": "15 18 * * *"
+    },
+    {
+      "path": "/api/sales/cron/seed-partner-channels",
+      "schedule": "45 18 * * *"
+    },
+    {
       "path": "/api/sales/cron/seed-world-health-expo",
       "schedule": "15 4 * * *"
     },
