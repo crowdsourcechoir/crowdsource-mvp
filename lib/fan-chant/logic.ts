@@ -262,11 +262,11 @@ function clampInt(value: unknown, min: number, max: number, fallback: number): n
 }
 
 /**
- * A steady picture and 128kbps sound.
- * The file goes straight to storage, so a longer take does not have to shrink to fit a form post.
+ * 1080p-class picture at 5 Mbps, and 128kbps sound.
+ * A 30 second take stays near 20MB. The file goes straight to storage.
  */
 export function fanChantCaptureRates(_recordSeconds: number): { videoBitsPerSecond: number; audioBitsPerSecond: number } {
-  return { videoBitsPerSecond: 2_500_000, audioBitsPerSecond: 128_000 };
+  return { videoBitsPerSecond: 5_000_000, audioBitsPerSecond: 128_000 };
 }
 
 /** Countdown is the get-ready beat. Record length is the take. Both are set in Settings. */

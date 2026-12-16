@@ -42,14 +42,8 @@ function pickMime(): string {
   return "video/webm";
 }
 
-/** Front camera at 720p, and a full mic take with the chant left intact. */
+/** Front camera as sharp as the phone will give, and a full mic take with the chant left intact. */
 async function openChantCamera(): Promise<MediaStream> {
-  const video: MediaTrackConstraints = {
-    facingMode: "user",
-    width: { ideal: 1280 },
-    height: { ideal: 720 },
-    frameRate: { ideal: 30 },
-  };
   const audio: MediaTrackConstraints = {
     echoCancellation: { ideal: false },
     noiseSuppression: { ideal: false },
@@ -57,11 +51,21 @@ async function openChantCamera(): Promise<MediaStream> {
     channelCount: { ideal: 1 },
     sampleRate: { ideal: 48000 },
   };
-  try {
-    return await navigator.mediaDevices.getUserMedia({ audio, video });
-  } catch {
-    return navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: "user" } });
+  const videos: MediaTrackConstraints[] = [
+    { facingMode: "user", width: { ideal: 1080 }, height: { ideal: 1920 }, frameRate: { ideal: 30 } },
+    { facingMode: "user", width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
+    { facingMode: "user" },
+  ];
+  let last: unknown;
+  for (const video of videos) {
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio, video });
+    } catch (err) {
+      last = err;
+    }
   }
+  if (last) throw last;
+  return navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: "user" } });
 }
 
 function openRecorder(stream: MediaStream, mime: string, videoBitsPerSecond: number, audioBitsPerSecond: number): MediaRecorder {
@@ -619,12 +623,6 @@ export default function FanChantDemo({
       return;
     }
     mic.enabled = true;
-    const camera = stream.getVideoTracks()[0];
-    if (camera) {
-      await camera
-        .applyConstraints({ width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } })
-        .catch(() => undefined);
-    }
     if (cancelled() || stopTake.current) {
       stream.getTracks().forEach((track) => track.stop());
       if (stopTake.current && !cancelled()) keepPrevious("Your last chant is still here.");
@@ -975,6 +973,10 @@ export default function FanChantDemo({
   const inviting = chants.length === 0;
   const actionHeadline = inviting ? "Every chant starts with one voice." : action.headline;
   const actionSupport = inviting ? "Be the first to submit yours." : action.support;
+  const wordmark = garden.logoImage.endsWith("/retro-white.png");
+  const headerBand = frame.height * 0.07;
+  const logoHeight = wordmark ? Math.min(36, Math.max(22, headerBand - 10)) : Math.max(22, Math.min(46, headerBand - 8));
+  const logoTop = frame.top + Math.max(2, (headerBand - logoHeight) / 2);
 
   return (
     <main
@@ -1094,16 +1096,11 @@ export default function FanChantDemo({
       <img
         src={garden.logoImage || "/brand/fan-chant/retro-white.png"}
         alt={garden.name || "Fan Chant"}
-        className={`pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 object-contain ${
-          garden.logoImage.endsWith("/retro-white.png") ? "w-auto" : "h-12 w-12"
-        }`}
+        className={`pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 object-contain ${wordmark ? "w-auto" : ""}`}
         style={{
-          height: garden.logoImage.endsWith("/retro-white.png")
-            ? Math.min(36, Math.max(22, frame.height * 0.07 - 10))
-            : undefined,
-          top: garden.logoImage.endsWith("/retro-white.png")
-            ? frame.top + Math.max(4, (frame.height * 0.07 - Math.min(36, Math.max(22, frame.height * 0.07 - 10))) / 2)
-            : frame.top + Math.max(8, (frame.height * (132 / 1280) - 48) / 2),
+          height: logoHeight,
+          width: wordmark ? undefined : logoHeight,
+          top: logoTop,
         }}
       />
 
@@ -1243,8 +1240,8 @@ export default function FanChantDemo({
 
       {phase === "review" ? (
         <form
-          className="absolute left-4 right-20 z-30 flex max-h-[42%] flex-col gap-2 overflow-y-auto"
-          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 28%)" }}
+          className="absolute left-1/2 z-30 flex max-h-[46%] w-[min(78%,18rem)] -translate-x-1/2 flex-col gap-2 overflow-y-auto"
+          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 7% + 4.75rem)" }}
           onSubmit={(event) => {
             event.preventDefault();
             void keep();
@@ -1280,7 +1277,7 @@ export default function FanChantDemo({
             onChange={(event) => setTitle(event.target.value)}
             placeholder="Chant title, if you want one"
             maxLength={48}
-            className="rounded-full border border-white/35 bg-black/50 px-4 py-2 text-sm text-white placeholder:text-white/70"
+            className="rounded-full border border-white/35 bg-black/50 px-4 py-2 text-center text-sm text-white placeholder:text-white/70"
           />
           <label className="flex items-start gap-2 text-left text-xs text-white/90" style={{ textShadow: "0 1px 6px #000" }}>
             <input type="checkbox" checked={marketing} onChange={(event) => setMarketing(event.target.checked)} className="mt-0.5" />

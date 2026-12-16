@@ -86,7 +86,7 @@ if (floor.recordSeconds !== 3) throw new Error("a take should be at least 3 seco
 
 const ten = fanChantCaptureRates(10);
 const thirty = fanChantCaptureRates(30);
-if (ten.videoBitsPerSecond !== 2_500_000 || thirty.videoBitsPerSecond !== 2_500_000 || ten.audioBitsPerSecond !== 128_000) {
+if (ten.videoBitsPerSecond !== 5_000_000 || thirty.videoBitsPerSecond !== 5_000_000 || ten.audioBitsPerSecond !== 128_000) {
   throw new Error("a take should keep a steady picture instead of shrinking to fit a form post");
 }
 
