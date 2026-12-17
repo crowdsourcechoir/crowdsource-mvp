@@ -1,5 +1,5 @@
 import type { EmailSection } from "../../document/types";
-import { imageHref, imageRef, mjImage, sectionColors, wrapSection, type RenderedSection, type SectionContext } from "../section";
+import { imageHref, imageRef, mjImage, photoClass, sectionColors, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 export function renderFullBleedImage(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -14,7 +14,7 @@ export function renderFullBleedImage(section: EmailSection, ctx: SectionContext)
   const mjml = wrapSection(
     section,
     ctx.tokens,
-    `<mj-column width="${ctx.tokens.contentWidth}px">${mjImage({ src: image.url, alt: image.alt, width, href })}</mj-column>`,
+    `<mj-column width="${ctx.tokens.contentWidth}px">${mjImage({ src: image.url, alt: image.alt, width, href, cssClass: photoClass(ctx) })}</mj-column>`,
     colors
   );
   return {

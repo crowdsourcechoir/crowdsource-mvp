@@ -66,6 +66,8 @@ export default function Inspector({
   onChange,
   onDuplicate,
   onRemove,
+  showActions = true,
+  showMedia = true,
 }: {
   section: EmailSection | null;
   events: EventOption[];
@@ -73,6 +75,8 @@ export default function Inspector({
   onChange: (section: EmailSection) => void;
   onDuplicate: () => void;
   onRemove: () => void;
+  showActions?: boolean;
+  showMedia?: boolean;
 }) {
   if (!section) {
     return <p className="text-sm text-gray-400">Click a section in the email to edit it.</p>;
@@ -163,7 +167,7 @@ export default function Inspector({
         </div>
       ) : null}
 
-      {image || section.type === "hero" || section.type === "full_bleed_image" || section.type === "image_story" || section.type === "song_garden_invitation" || section.type === "artist_feature" || section.type === "event" ? (
+      {showMedia && (image || section.type === "hero" || section.type === "full_bleed_image" || section.type === "image_story" || section.type === "song_garden_invitation" || section.type === "artist_feature" || section.type === "event") ? (
         <div>
           <EmailImageField
             key={section.id}
@@ -199,7 +203,7 @@ export default function Inspector({
         </div>
       ) : null}
 
-      {section.type === "gallery" ? <GalleryFields section={section} onChange={onChange} /> : null}
+      {showMedia && section.type === "gallery" ? <GalleryFields section={section} onChange={onChange} /> : null}
 
       {section.type === "event" ? (
         <div>
@@ -233,12 +237,14 @@ export default function Inspector({
         </div>
       ) : null}
 
-      <div className="flex flex-wrap gap-2">
-        <SettingsButton onClick={onDuplicate}>Duplicate</SettingsButton>
-        <SettingsButton variant="danger" disabled={onlyFooter && section.type === "footer"} onClick={onRemove}>
-          Remove
-        </SettingsButton>
-      </div>
+      {showActions ? (
+        <div className="flex flex-wrap gap-2">
+          <SettingsButton onClick={onDuplicate}>Duplicate</SettingsButton>
+          <SettingsButton variant="danger" disabled={onlyFooter && section.type === "footer"} onClick={onRemove}>
+            Remove
+          </SettingsButton>
+        </div>
+      ) : null}
     </div>
   );
 }

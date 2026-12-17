@@ -1,6 +1,33 @@
 const PREVIEW_BRIDGE_SOURCE = `(function () {
+  var interactive = __INTERACTIVE__;
   var token = /(?:^|\\s)csc-sec-([A-Za-z0-9_-]+)/;
   var queued = 0;
+  var lastField = null;
+  var savedRange = null;
+  function post(message) {
+    parent.postMessage(Object.assign({ source: "csc-email-preview" }, message), "*");
+  }
+  function sectionIdFrom(node) {
+    var el = node;
+    while (el && el !== document.body) {
+      if (el.getAttribute) {
+        var attr = el.getAttribute("data-csc-section");
+        if (attr) return attr;
+      }
+      var match = String(el.className || "").match(token);
+      if (match) return match[1].replace(/-outlook$/, "");
+      el = el.parentElement;
+    }
+    return "";
+  }
+  function fieldEl(node) {
+    var el = node && node.nodeType === 1 ? node : node && node.parentElement;
+    while (el && el !== document.body) {
+      if (el.classList && el.classList.contains("csc-edit")) return el;
+      el = el.parentElement;
+    }
+    return null;
+  }
   function measure() {
     var map = new Map();
     var nodes = document.querySelectorAll('[class*="csc-sec-"]');
@@ -21,7 +48,7 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
       document.documentElement ? document.documentElement.scrollHeight : 0,
       document.body ? document.body.scrollHeight : 0
     );
-    parent.postMessage({ source: "csc-email-preview", type: "layout", height: height, boxes: boxes }, "*");
+    post({ type: "layout", height: height, boxes: boxes });
   }
   function schedule() {
     if (queued) return;
@@ -30,6 +57,138 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
       measure();
     });
   }
+  function placeholderText(el) {
+    return el.getAttribute("data-csc-placeholder") || "";
+  }
+  function isPlaceholder(el) {
+    return el.classList.contains("csc-placeholder") || el.textContent.trim() === placeholderText(el);
+  }
+  function payload(el) {
+    var rich = el.getAttribute("data-csc-rich") === "1";
+    return {
+      sectionId: el.getAttribute("data-csc-section") || sectionIdFrom(el),
+      field: el.getAttribute("data-csc-field") || "",
+      text: isPlaceholder(el) ? "" : (el.innerText || ""),
+      html: isPlaceholder(el) ? "" : el.innerHTML,
+      href: el.getAttribute("data-csc-href"),
+      rich: rich
+    };
+  }
+  function selectSection(id) {
+    var current = document.querySelectorAll(".csc-selected");
+    for (var i = 0; i < current.length; i++) current[i].classList.remove("csc-selected");
+    if (!id) return;
+    var nodes = document.querySelectorAll('[class*="csc-sec-"]');
+    for (var n = 0; n < nodes.length; n++) {
+      var match = String(nodes[n].className || "").match(token);
+      if (match && match[1].replace(/-outlook$/, "") === id) nodes[n].classList.add("csc-selected");
+    }
+    schedule();
+  }
+  function focusField(el) {
+    if (!interactive) return;
+    lastField = el;
+    el.setAttribute("contenteditable", "true");
+    if (isPlaceholder(el)) {
+      el.classList.remove("csc-placeholder");
+      el.textContent = "";
+    }
+    el.focus();
+  }
+  if (interactive) {
+    document.addEventListener("click", function (event) {
+      var anchor = event.target.closest ? event.target.closest("a") : null;
+      if (anchor) event.preventDefault();
+      var image = event.target.closest ? event.target.closest("img") : null;
+      if (image) {
+        var cell = image.closest("[class*='csc-photo']");
+        var indexMatch = cell ? String(cell.className || "").match(/csc-photo-(\\d+)/) : null;
+        post({ type: "image", sectionId: sectionIdFrom(image), index: indexMatch ? Number(indexMatch[1]) : 0 });
+        selectSection(sectionIdFrom(image));
+        return;
+      }
+      var field = fieldEl(event.target);
+      if (!field) {
+        var id = sectionIdFrom(event.target);
+        if (id) {
+          selectSection(id);
+          post({ type: "select", sectionId: id });
+        }
+        return;
+      }
+      focusField(field);
+      selectSection(field.getAttribute("data-csc-section") || sectionIdFrom(field));
+      var box = field.getBoundingClientRect();
+      post(Object.assign({ type: "select", x: box.left, y: box.top, width: box.width }, payload(field)));
+    });
+    document.addEventListener("input", function (event) {
+      var field = fieldEl(event.target);
+      if (!field) return;
+      post(Object.assign({ type: "input" }, payload(field)));
+    });
+    document.addEventListener("focusout", function (event) {
+      var field = fieldEl(event.target);
+      if (!field) return;
+      if (!field.textContent.trim()) {
+        field.classList.add("csc-placeholder");
+        field.textContent = placeholderText(field);
+      }
+      post(Object.assign({ type: "commit" }, payload(field)));
+    });
+    document.addEventListener("selectionchange", function () {
+      var sel = document.getSelection();
+      if (!sel || !sel.rangeCount || !lastField) return;
+      var node = sel.anchorNode;
+      if (node && lastField.contains(node)) savedRange = sel.getRangeAt(0).cloneRange();
+    });
+    document.addEventListener("mouseover", function (event) {
+      post({ type: "hover", sectionId: sectionIdFrom(event.target) });
+    });
+    document.addEventListener("keydown", function (event) {
+      var meta = event.metaKey || event.ctrlKey;
+      if (meta && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        post({ type: event.shiftKey ? "redo" : "undo" });
+      }
+    });
+  }
+  window.addEventListener("message", function (event) {
+    var data = event.data;
+    if (!data || data.source !== "csc-email-editor") return;
+    if (data.type === "select") selectSection(data.id || "");
+    if (data.type === "focus" && data.field) {
+      selectSection(data.id || "");
+      var fields = document.querySelectorAll('[data-csc-field="' + data.field + '"]');
+      for (var f = 0; f < fields.length; f++) {
+        var node = fields[f];
+        if (node.closest && node.closest(".csc-selected")) {
+          focusField(node);
+          break;
+        }
+      }
+    }
+    if (data.type === "command" && interactive) {
+      var active = document.activeElement;
+      var el = active && active.classList && active.classList.contains("csc-edit") ? active : lastField;
+      if (!el) return;
+      el.focus();
+      if (savedRange) {
+        var sel = document.getSelection();
+        if (sel) {
+          sel.removeAllRanges();
+          sel.addRange(savedRange);
+        }
+      }
+      if (data.name === "bold") document.execCommand("bold");
+      else if (data.name === "italic") document.execCommand("italic");
+      else if (data.name === "underline") document.execCommand("underline");
+      else if (data.name === "list") document.execCommand("insertUnorderedList");
+      else if (data.name === "paragraph") document.execCommand("insertParagraph");
+      else if (data.name === "link" && data.href) document.execCommand("createLink", false, data.href);
+      else if (data.name === "unlink") document.execCommand("unlink");
+      post(Object.assign({ type: "input" }, payload(el)));
+    }
+  });
   window.addEventListener("load", schedule);
   window.addEventListener("resize", schedule);
   if (window.ResizeObserver) new ResizeObserver(schedule).observe(document.documentElement);
@@ -40,10 +199,11 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
   schedule();
 })();`;
 
-/** Injects the editor measurement script into compiled preview HTML. Sends stay free of it. */
-export function editorPreviewHtml(html: string): string {
+/** Injects the editor bridge into compiled preview HTML. Sends stay free of it. */
+export function editorPreviewHtml(html: string, interactive = true): string {
   if (!html.trim()) return "";
-  const tag = `<script>${PREVIEW_BRIDGE_SOURCE}</script>`;
+  const source = PREVIEW_BRIDGE_SOURCE.replace("__INTERACTIVE__", interactive ? "true" : "false");
+  const tag = `<script>${source}</script>`;
   const marker = "</body>";
   const at = html.lastIndexOf(marker);
   if (at === -1) return `${html}${tag}`;

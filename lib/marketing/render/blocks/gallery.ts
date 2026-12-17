@@ -1,6 +1,6 @@
 import type { EmailSection, ImageRef } from "../../document/types";
 import { safeHref } from "../html";
-import { mjImage, sectionColors, wrapSection, type RenderedSection, type SectionContext } from "../section";
+import { mjImage, photoClass, sectionColors, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 function imagesOf(props: Record<string, unknown>): ImageRef[] {
@@ -34,10 +34,10 @@ export function renderGallery(section: EmailSection, ctx: SectionContext): Rende
     return href ? [{ url: href, label: image.alt || href }] : [];
   });
   const columns = images
-    .map((image) => {
+    .map((image, index) => {
       const imageWidthPx = Math.min(imageWidth(ctx.tokens, image.ratio), width);
       const href = image.href ? safeHref(image.href) : null;
-      return `<mj-column width="${width}px">${mjImage({ src: image.url, alt: image.alt, width: imageWidthPx, href })}</mj-column>`;
+      return `<mj-column width="${width}px">${mjImage({ src: image.url, alt: image.alt, width: imageWidthPx, href, cssClass: photoClass(ctx, index) })}</mj-column>`;
     })
     .join("");
   return {

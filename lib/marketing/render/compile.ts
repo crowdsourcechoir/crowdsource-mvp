@@ -59,6 +59,7 @@ export function compileEmailDocument(input: {
       companyName: input.companyName,
       physicalAddress: input.physicalAddress,
       event: input.eventsBySectionId?.[section.id] ?? null,
+      editable: input.annotate === true,
     });
     if ("error" in rendered) {
       errors.push(rendered.error);
@@ -83,7 +84,7 @@ export function compileEmailDocument(input: {
     </mj-attributes>
     <mj-style>
       .csc-btn a { text-transform: uppercase !important; letter-spacing: 0.14em !important; }
-      @media only screen and (max-width: 480px) {
+      ${input.annotate ? `.csc-optional, .csc-placeholder { display: none !important; } .csc-selected .csc-optional { display: table-cell !important; } .csc-selected table.csc-optional { display: table !important; } .csc-selected .csc-placeholder { display: inline !important; } .csc-edit:focus { outline: 1px solid #cfff81; outline-offset: 2px; }` : ""}@media only screen and (max-width: 480px) {
         .hide-on-mobile { display: none !important; max-height: 0 !important; overflow: hidden !important; }
       }
     </mj-style>

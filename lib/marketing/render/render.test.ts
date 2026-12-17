@@ -392,6 +392,10 @@ const marked = compileEmailDocument({
 assert.equal(marked.ok, true, marked.errors.join("; "));
 assert.match(marked.html, /csc-sec-hero/);
 assert.match(marked.html, /csc-sec-footer/);
+assert.match(marked.html, /data-csc-field="title"/);
 assert.equal(marked.html.includes("<script"), false);
+const plain = compile([section("hero", { title: "Hi" }), footer]);
+assert.equal(plain.html.includes("csc-edit"), false);
+assert.equal(plain.html.includes("data-csc-field"), false);
 
 console.log("marketing render tests ok");

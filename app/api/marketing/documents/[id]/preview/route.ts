@@ -9,6 +9,7 @@ import { compileEmailDocument } from "@/lib/marketing/render/compile";
 import type { EventBlockData } from "@/lib/marketing/render/event-data";
 import { personalizeEmail } from "@/lib/marketing/render/personalize";
 import { resolveEmailTokens } from "@/lib/marketing/render/tokens";
+import { ensureEmailSignature, ensureEmailSignatureHtml } from "@/lib/sales/outreach/signature";
 
 export const dynamic = "force-dynamic";
 
@@ -73,8 +74,8 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       loaded.document.personalization
     );
     return NextResponse.json({
-      html: personalized.html,
-      text: personalized.text,
+      html: ensureEmailSignatureHtml(personalized.html),
+      text: ensureEmailSignature(personalized.text),
       errors: compiled.warnings,
     });
   });

@@ -1,6 +1,6 @@
 import type { EmailSection } from "../../document/types";
 import { escapeHtml, escapePreservingTokens, safeHref } from "../html";
-import { imageHref, imageRef, mjButton, mjImage, propString, sectionColors, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
+import { editorButton, fieldInner, imageHref, imageRef, mjImage, photoClass, propString, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 export function renderHero(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -22,28 +22,56 @@ export function renderHero(section: EmailSection, ctx: SectionContext): Rendered
   const parts: string[] = [];
   if (image) {
     const width = Math.min(imageWidth(ctx.tokens, image.ratio), ctx.tokens.contentWidth);
-    parts.push(mjImage({ src: image.url, alt: image.alt, width, href: photo, align, padding: "0 0 16px 0" }));
+    parts.push(mjImage({ src: image.url, alt: image.alt, width, href: photo, align, padding: "0 0 16px 0", cssClass: photoClass(ctx) }));
   }
-  if (eyebrow) {
+  if (eyebrow || ctx.editable) {
+    const inner = fieldInner(ctx, section.id, "eyebrow", eyebrow ? escapePreservingTokens(eyebrow) : "", {
+      placeholder: "Add eyebrow",
+      empty: !eyebrow,
+    });
     parts.push(
-      `<mj-text align="${align}" font-family="${escapeHtml(ctx.tokens.fonts.ui)}" font-size="${type.eyebrow.size}px" font-weight="${type.eyebrow.weight}" line-height="${type.eyebrow.lineHeight}" letter-spacing="${type.eyebrow.tracking ?? 1.4}px" text-transform="uppercase" color="${escapeHtml(ctx.tokens.colors.brand)}" padding="0 0 8px 0">${escapePreservingTokens(eyebrow)}</mj-text>`
+      textTag(
+        `<mj-text align="${align}" font-family="${escapeHtml(ctx.tokens.fonts.ui)}" font-size="${type.eyebrow.size}px" font-weight="${type.eyebrow.weight}" line-height="${type.eyebrow.lineHeight}" letter-spacing="${type.eyebrow.tracking ?? 1.4}px" text-transform="uppercase" color="${escapeHtml(ctx.tokens.colors.brand)}" padding="0 0 8px 0">`,
+        inner
+      )
     );
   }
-  if (title) {
+  if (title || ctx.editable) {
+    const inner = fieldInner(ctx, section.id, "title", title ? escapePreservingTokens(title) : "", {
+      placeholder: "Add title",
+      empty: !title,
+    });
     parts.push(
-      `<mj-text align="${align}" font-family="${escapeHtml(ctx.tokens.fonts.heading)}" font-size="${type.title.size}px" font-weight="${type.title.weight}" line-height="${type.title.lineHeight}"${trackingAttr(type.title)} color="${escapeHtml(colors.color)}" padding="0">${escapePreservingTokens(title)}</mj-text>`
+      textTag(
+        `<mj-text align="${align}" font-family="${escapeHtml(ctx.tokens.fonts.heading)}" font-size="${type.title.size}px" font-weight="${type.title.weight}" line-height="${type.title.lineHeight}"${trackingAttr(type.title)} color="${escapeHtml(colors.color)}" padding="0">`,
+        inner
+      )
     );
   }
-  if (subtitle) {
+  if (subtitle || ctx.editable) {
+    const inner = fieldInner(ctx, section.id, "subtitle", subtitle ? escapePreservingTokens(subtitle) : "", {
+      placeholder: "Add subtitle",
+      empty: !subtitle,
+    });
     parts.push(
-      `<mj-text align="${align}" font-family="${escapeHtml(ctx.tokens.fonts.body)}" font-size="${type.body.size}px" line-height="${type.body.lineHeight}" color="${escapeHtml(ctx.tokens.colors.muted)}" padding="10px 0 0 0">${escapePreservingTokens(subtitle)}</mj-text>`
+      textTag(
+        `<mj-text align="${align}" font-family="${escapeHtml(ctx.tokens.fonts.body)}" font-size="${type.body.size}px" line-height="${type.body.lineHeight}" color="${escapeHtml(ctx.tokens.colors.muted)}" padding="10px 0 0 0">`,
+        inner
+      )
     );
   }
-  if (label && href) {
-    parts.push(mjButton({ align, href, label, tokens: ctx.tokens, padding: "16px 0 0 0" }));
-  } else if (label) {
-    warnings.push("hero button href must be http(s) or mailto");
-  }
+  const button = editorButton({
+    ctx,
+    sectionId: section.id,
+    field: "ctaLabel",
+    label,
+    href,
+    align,
+    tokens: ctx.tokens,
+    padding: "16px 0 0 0",
+  });
+  if (button?.mjml) parts.push(button.mjml);
+  if (button?.missingHref) warnings.push("hero button href must be http(s) or mailto");
   const mjml = wrapSection(
     section,
     ctx.tokens,

@@ -17,6 +17,8 @@ export type SectionContext = {
   companyName: string;
   physicalAddress: string;
   event?: EventBlockData | null;
+  /** Editor preview only. Sends leave this unset so empty fields stay out of the email. */
+  editable?: boolean;
 };
 
 export function propString(props: Record<string, unknown>, key: string): string {
@@ -62,10 +64,17 @@ export function mjImage(input: {
   href?: string | null;
   align?: "left" | "center";
   padding?: string;
+  cssClass?: string;
 }): string {
   const href = input.href ? ` href="${escapeHtml(input.href)}"` : "";
   const align = input.align ? ` align="${input.align}"` : "";
-  return `<mj-image src="${escapeHtml(input.src)}" alt="${escapeHtml(input.alt)}" width="${input.width}px" fluid-on-mobile="true"${href} padding="${input.padding ?? "0"}"${align} />`;
+  const css = input.cssClass ? ` css-class="${escapeHtml(input.cssClass)}"` : "";
+  return `<mj-image src="${escapeHtml(input.src)}" alt="${escapeHtml(input.alt)}" width="${input.width}px" fluid-on-mobile="true"${href} padding="${input.padding ?? "0"}"${align}${css} />`;
+}
+
+export function photoClass(ctx: SectionContext, index?: number): string | undefined {
+  if (!ctx.editable) return undefined;
+  return index == null ? "csc-photo" : `csc-photo csc-photo-${index}`;
 }
 
 function luminance(hex: string): number {
@@ -111,13 +120,97 @@ export function mjButton(input: {
   tokens: EmailDesignTokens;
   outline?: boolean;
   padding?: string;
+  /** Already escaped editor markup. Sends omit this and escape `label`. */
+  labelHtml?: string;
+  extraClass?: string;
 }): string {
   const outline = input.outline === true;
   const background = outline ? "transparent" : input.tokens.colors.brand;
   const color = outline ? input.tokens.colors.link : input.tokens.colors.brandInk;
   const border = outline ? ` border="1px solid ${input.tokens.colors.link}"` : "";
   const button = input.tokens.button;
-  return `<mj-button css-class="csc-btn" align="${input.align}" href="${escapeHtml(input.href)}" background-color="${escapeHtml(background)}" color="${escapeHtml(color)}"${border} font-family="${escapeHtml(input.tokens.fonts.ui)}" font-size="${button.fontSize}px" font-weight="700" border-radius="${input.tokens.radii.button}px" inner-padding="${button.paddingY}px ${button.paddingX}px" padding="${input.padding ?? "0"}">${escapePreservingTokens(input.label)}</mj-button>`;
+  const css = ["csc-btn", input.extraClass].filter(Boolean).join(" ");
+  const inner = input.labelHtml ?? escapePreservingTokens(input.label);
+  return `<mj-button css-class="${css}" align="${input.align}" href="${escapeHtml(input.href)}" background-color="${escapeHtml(background)}" color="${escapeHtml(color)}"${border} font-family="${escapeHtml(input.tokens.fonts.ui)}" font-size="${button.fontSize}px" font-weight="700" border-radius="${input.tokens.radii.button}px" inner-padding="${button.paddingY}px ${button.paddingX}px" padding="${input.padding ?? "0"}">${inner}</mj-button>`;
+}
+
+/** Wrap a text run so the editor can type in the compiled email. Sends skip this. */
+export function fieldInner(
+  ctx: SectionContext,
+  sectionId: string,
+  field: string,
+  html: string,
+  options?: { rich?: boolean; href?: string; placeholder?: string; empty?: boolean; block?: boolean }
+): { html: string; cssClass: string } {
+  if (!ctx.editable) return { html, cssClass: "" };
+  const placeholder = options?.placeholder ?? "";
+  const empty = options?.empty ?? false;
+  const rich = options?.rich ? ' data-csc-rich="1"' : "";
+  const href = options && "href" in options ? ` data-csc-href="${escapeHtml(options.href ?? "")}"` : "";
+  const body = empty ? escapeHtml(placeholder) : html;
+  const tag = options?.block ? "div" : "span";
+  return {
+    html: `<${tag} class="csc-edit${empty ? " csc-placeholder" : ""}" data-csc-section="${escapeHtml(sectionId)}" data-csc-field="${escapeHtml(field)}"${rich}${href} data-csc-placeholder="${escapeHtml(placeholder)}">${body}</${tag}>`,
+    cssClass: empty ? "csc-optional" : "",
+  };
+}
+
+export function textTag(open: string, inner: { html: string; cssClass: string }): string {
+  const withClass = inner.cssClass ? open.replace("<mj-text", `<mj-text css-class="${inner.cssClass}"`) : open;
+  return `${withClass}${inner.html}</mj-text>`;
+}
+
+const EDITOR_BUTTON_HREF = "https://app.crowdsourcechoir.com";
+
+/** A button the editor can relabel. Omitted from sends until both label and href exist. */
+export function editorButton(input: {
+  ctx: SectionContext;
+  sectionId: string;
+  field: string;
+  label: string;
+  href: string | null;
+  align: "left" | "center";
+  tokens: EmailDesignTokens;
+  padding?: string;
+  outline?: boolean;
+}): { mjml: string; missingHref: boolean } | null {
+  const label = input.label.trim();
+  const href = input.href;
+  if (!input.ctx.editable) {
+    if (label && href) {
+      return {
+        mjml: mjButton({
+          align: input.align,
+          href,
+          label,
+          tokens: input.tokens,
+          outline: input.outline,
+          padding: input.padding,
+        }),
+        missingHref: false,
+      };
+    }
+    if (label && !href) return { mjml: "", missingHref: true };
+    return null;
+  }
+  const marked = fieldInner(input.ctx, input.sectionId, input.field, label ? escapePreservingTokens(label) : "", {
+    placeholder: "Add button",
+    href: href ?? "",
+    empty: !label,
+  });
+  return {
+    mjml: mjButton({
+      align: input.align,
+      href: href || EDITOR_BUTTON_HREF,
+      label: label || "Add button",
+      labelHtml: marked.html,
+      extraClass: marked.cssClass,
+      tokens: input.tokens,
+      outline: input.outline,
+      padding: input.padding,
+    }),
+    missingHref: Boolean(label) && !href,
+  };
 }
 
 export function wrapSection(section: EmailSection, tokens: EmailDesignTokens, inner: string, colors: { background: string }): string {

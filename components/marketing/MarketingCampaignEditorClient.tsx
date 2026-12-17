@@ -1,14 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FieldLabel, SettingsButton, SettingsPanel, StatusPill, TextField, ToggleRow } from "@/components/settings/ui";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import EmailEditor from "@/components/marketing/editor/EmailEditor";
+import { emailStructureKey } from "@/lib/marketing/editor/structure-key";
 import type { EmailSection } from "@/lib/marketing/document/types";
 import { DEFAULT_EMAIL_TOKENS, type EmailDesignTokens } from "@/lib/marketing/render/tokens";
 import type { MarketingCampaign, MarketingEmail, MarketingSegment, MarketingSettings } from "@/lib/marketing/types";
 
 type EventOption = { id: string; title: string; slug: string; date: string; venue: string };
 type TemplateOption = { id: string; name: string };
+type SegmentOption = MarketingSegment & { counts?: { matched: number; sendable: number } };
+type SaveState = "saved" | "saving" | "error" | "idle";
 
 function withEditableBody(sections: EmailSection[]): EmailSection[] {
   return sections.map((section) => {
@@ -32,40 +34,82 @@ function withEditableBody(sections: EmailSection[]): EmailSection[] {
   });
 }
 
+function draftKey(input: {
+  name: string;
+  subject: string;
+  previewText: string;
+  fromName: string;
+  fromEmail: string;
+  replyTo: string;
+  segmentId: string;
+  sections: EmailSection[];
+}): string {
+  return JSON.stringify(input);
+}
+
 export default function MarketingCampaignEditorClient({ campaignId }: { campaignId: string }) {
   const [campaign, setCampaign] = useState<MarketingCampaign | null>(null);
   const [documentId, setDocumentId] = useState<string | null>(null);
-  const [designSystemId, setDesignSystemId] = useState<string>("");
+  const [designSystemId, setDesignSystemId] = useState("");
   const [email, setEmail] = useState<MarketingEmail | null>(null);
   const [sections, setSections] = useState<EmailSection[]>([]);
   const [tokens, setTokens] = useState<EmailDesignTokens>(DEFAULT_EMAIL_TOKENS);
-  const [segments, setSegments] = useState<MarketingSegment[]>([]);
+  const [segments, setSegments] = useState<SegmentOption[]>([]);
   const [settings, setSettings] = useState<MarketingSettings | null>(null);
   const [events, setEvents] = useState<EventOption[]>([]);
   const [templates, setTemplates] = useState<TemplateOption[]>([]);
-  const [templateId, setTemplateId] = useState("");
-  const [templateName, setTemplateName] = useState("");
   const [previewHtml, setPreviewHtml] = useState("");
   const [previewNote, setPreviewNote] = useState<string | null>(null);
-  const previewRequest = useRef(0);
+  const [previewEpoch, setPreviewEpoch] = useState(0);
+  const [mobile, setMobile] = useState(false);
+  const [previewMode, setPreviewMode] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [testOpen, setTestOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
   const [testTo, setTestTo] = useState("");
   const [confirmPhrase, setConfirmPhrase] = useState("");
-  const [mobilePreview, setMobilePreview] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const previewRequest = useRef(0);
+  const past = useRef<EmailSection[][]>([]);
+  const future = useRef<EmailSection[][]>([]);
+  const sectionsRef = useRef(sections);
+  const gesture = useRef<string | null>(null);
+  const savedKey = useRef("");
+  const ready = useRef(false);
+  sectionsRef.current = sections;
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/marketing/campaigns/${campaignId}`, { cache: "no-store" });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error ?? "Failed to load campaign");
+    const nextSections = withEditableBody(Array.isArray(data.document?.sections) ? data.document.sections : []);
+    const nextEmail = data.emails?.[0] ?? null;
     setCampaign(data.campaign);
     setDocumentId(typeof data.documentId === "string" ? data.documentId : null);
     setDesignSystemId(typeof data.document?.designSystemId === "string" ? data.document.designSystemId : "");
-    setEmail(data.emails?.[0] ?? null);
-    setSections(withEditableBody(Array.isArray(data.document?.sections) ? data.document.sections : []));
+    setEmail(nextEmail);
+    setSections(nextSections);
     setSegments(data.segments ?? []);
     setSettings(data.settings ?? null);
+    setTestTo((current) => current || nextEmail?.fromEmail || "");
+    savedKey.current = draftKey({
+      name: data.campaign?.name ?? "",
+      subject: nextEmail?.subject ?? "",
+      previewText: nextEmail?.previewText ?? "",
+      fromName: nextEmail?.fromName ?? "",
+      fromEmail: nextEmail?.fromEmail ?? "",
+      replyTo: nextEmail?.replyTo ?? "",
+      segmentId: nextEmail?.segmentId ?? "",
+      sections: nextSections,
+    });
+    ready.current = true;
+    setSaveState("saved");
   }, [campaignId]);
 
   useEffect(() => {
@@ -84,7 +128,15 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
       .then((res) => res.json())
       .then((data) => setTemplates(data.templates ?? []))
       .catch(() => setTemplates([]));
+    fetch("/api/marketing/segments", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data.segments)) setSegments(data.segments);
+      })
+      .catch(() => undefined);
   }, [load]);
+
+  const structureKey = useMemo(() => emailStructureKey(sections), [sections]);
 
   useEffect(() => {
     if (!documentId) return;
@@ -93,7 +145,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
       fetch(`/api/marketing/documents/${documentId}/preview`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sections, previewText: email?.previewText ?? "", editor: true }),
+        body: JSON.stringify({ sections: sectionsRef.current, previewText: email?.previewText ?? "", editor: !previewMode }),
       })
         .then((res) => res.json())
         .then((data) => {
@@ -109,43 +161,105 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
         .catch(() => undefined);
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [documentId, sections, email?.previewText]);
+  }, [documentId, structureKey, previewEpoch, previewMode, email?.previewText]);
 
-  async function save(): Promise<string | null> {
-    if (!email || !campaign) return null;
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      const res = await fetch(`/api/marketing/campaigns/${campaignId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: campaign.name,
-          emailId: email.id,
-          subject: email.subject,
-          previewText: email.previewText,
-          fromName: email.fromName,
-          fromEmail: email.fromEmail,
-          segmentId: email.segmentId,
-          sections,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Save failed");
-      const nextDocumentId = typeof data.documentId === "string" ? data.documentId : documentId;
-      setCampaign(data.campaign);
-      setDocumentId(nextDocumentId);
-      setEmail(data.emails?.[0] ?? email);
-      if (Array.isArray(data.document?.sections)) setSections(withEditableBody(data.document.sections));
-      setMessage("Saved");
-      return nextDocumentId;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Save failed");
-      return null;
-    } finally {
-      setBusy(false);
+  const currentKey = campaign && email
+    ? draftKey({
+        name: campaign.name,
+        subject: email.subject,
+        previewText: email.previewText,
+        fromName: email.fromName,
+        fromEmail: email.fromEmail,
+        replyTo: email.replyTo ?? "",
+        segmentId: email.segmentId ?? "",
+        sections,
+      })
+    : "";
+
+  const save = useCallback(
+    async (key: string): Promise<string | null> => {
+      if (!email || !campaign) return null;
+      setSaveState("saving");
+      setSaveError(null);
+      try {
+        const res = await fetch(`/api/marketing/campaigns/${campaignId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: campaign.name,
+            emailId: email.id,
+            subject: email.subject,
+            previewText: email.previewText,
+            fromName: email.fromName,
+            fromEmail: email.fromEmail,
+            replyTo: email.replyTo,
+            segmentId: email.segmentId,
+            sections,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? "Save failed");
+        if (key === currentKey) {
+          savedKey.current = key;
+          setSaveState("saved");
+          if (typeof data.documentId === "string") setDocumentId(data.documentId);
+        }
+        return typeof data.documentId === "string" ? data.documentId : documentId;
+      } catch (err) {
+        setSaveState("error");
+        setSaveError(err instanceof Error ? err.message : "Save failed");
+        return null;
+      }
+    },
+    [campaign, campaignId, currentKey, documentId, email, sections]
+  );
+
+  useEffect(() => {
+    if (!ready.current || !currentKey || currentKey === savedKey.current || busy) return;
+    const handle = window.setTimeout(() => {
+      void save(currentKey);
+    }, 800);
+    return () => window.clearTimeout(handle);
+  }, [busy, currentKey, save]);
+
+  function remember() {
+    past.current.push(sectionsRef.current);
+    if (past.current.length > 50) past.current.shift();
+    future.current = [];
+  }
+
+  function editSections(key: string, next: EmailSection[]) {
+    if (gesture.current !== key) {
+      remember();
+      gesture.current = key;
     }
+    setSections(next);
+  }
+
+  function commitSections(next: EmailSection[]) {
+    if (next === sectionsRef.current) return;
+    remember();
+    gesture.current = null;
+    setSections(next);
+    setPreviewEpoch((epoch) => epoch + 1);
+  }
+
+  function undo() {
+    const prev = past.current.pop();
+    if (!prev) return;
+    future.current.push(sectionsRef.current);
+    gesture.current = null;
+    setSections(prev);
+    setPreviewEpoch((epoch) => epoch + 1);
+  }
+
+  function redo() {
+    const next = future.current.pop();
+    if (!next) return;
+    past.current.push(sectionsRef.current);
+    gesture.current = null;
+    setSections(next);
+    setPreviewEpoch((epoch) => epoch + 1);
   }
 
   async function runAction(action: "test" | "send") {
@@ -154,7 +268,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
     setError(null);
     setMessage(null);
     try {
-      const savedDocumentId = await save();
+      const savedDocumentId = await save(currentKey);
       if (!savedDocumentId) return;
       const res = await fetch(`/api/marketing/emails/${email.id}/actions`, {
         method: "POST",
@@ -164,17 +278,15 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Action failed");
       if (action === "test") {
-        setMessage(
-          data.via === "gmail"
-            ? `Test sent from Google (${data.providerMessageId})`
-            : `Test sent (${data.providerMessageId})`
-        );
-      }
-      else if (typeof data.remaining === "number" && data.remaining > 0) {
+        setMessage(data.via === "gmail" ? `Test sent from Google (${data.providerMessageId})` : `Test sent (${data.providerMessageId})`);
+        setTestOpen(false);
+      } else if (typeof data.remaining === "number" && data.remaining > 0) {
         setMessage(`Mailing ${data.sent} of ${data.queued}. ${data.remaining} still in the queue.`);
+        setReviewOpen(false);
         await load();
       } else {
         setMessage(`Sent ${data.sent}/${data.queued} (skipped ${data.skipped})`);
+        setReviewOpen(false);
         await load();
       }
     } catch (err) {
@@ -185,11 +297,10 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
   }
 
   async function duplicateThis() {
-    const saved = await save();
+    const saved = await save(currentKey);
     if (!saved) return;
     setBusy(true);
     setError(null);
-    setMessage(null);
     try {
       const res = await fetch(`/api/marketing/campaigns/${campaignId}/duplicate`, { method: "POST" });
       const data = await res.json();
@@ -201,21 +312,20 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
     }
   }
 
-  async function saveTemplate() {
-    if (!templateName.trim()) return;
+  async function saveTemplate(name: string) {
     setBusy(true);
     setError(null);
     try {
       const res = await fetch("/api/marketing/templates", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: templateName.trim(), sections, designSystemId }),
+        body: JSON.stringify({ name, sections, designSystemId }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not save template");
       setTemplates((current) => [data.template, ...current]);
-      setTemplateName("");
       setMessage("Template saved");
+      setTemplateOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save template");
     } finally {
@@ -223,8 +333,8 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
     }
   }
 
-  async function applyTemplate() {
-    if (!templateId) return;
+  async function applyTemplate(templateId: string) {
+    if (sections.length > 0 && !window.confirm("Replace the current email with this template? The sections on the canvas will be replaced.")) return;
     setBusy(true);
     setError(null);
     try {
@@ -235,8 +345,9 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Could not apply template");
-      setSections(withEditableBody(data.document.sections ?? []));
+      commitSections(withEditableBody(data.document.sections ?? []));
       setMessage("Template applied");
+      setTemplateOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not apply template");
     } finally {
@@ -244,134 +355,265 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
     }
   }
 
-  const segmentLabel = useMemo(() => {
-    if (!email?.segmentId) return "No segment";
-    return segments.find((segment) => segment.id === email.segmentId)?.name ?? "Segment";
-  }, [email?.segmentId, segments]);
+  const segment = segments.find((item) => item.id === email?.segmentId);
+  const segmentLabel = segment?.name ?? "No audience";
+  const sendable = segment?.counts?.sendable;
 
   if (!campaign || !email) {
-    return <p className="text-sm text-gray-400">{error || "Loading campaign…"}</p>;
+    return <p className="text-sm text-white/60">{error || "Loading campaign…"}</p>;
   }
 
+  const issues = [
+    !email.subject.trim() ? "Subject is empty." : "",
+    !email.segmentId ? "No audience is selected." : "",
+    settings && !settings.sendsEnabled ? "List sending is paused. A test can still be sent." : "",
+    previewNote ?? "",
+  ].filter(Boolean);
+
   return (
-    <div className="space-y-6">
-      <SettingsPanel
-        eyebrow="Campaign"
-        title={campaign.name}
-        description="Subject, preview text, and who receives this."
-        actions={
-          <>
-            <StatusPill tone={email.status === "sent" ? "ok" : "neutral"}>{email.status}</StatusPill>
-            <StatusPill tone={settings?.sendsEnabled ? "ok" : "off"}>{settings?.sendsEnabled ? "List on" : "List paused"}</StatusPill>
-            <SettingsButton disabled={busy} title="New draft with this email" onClick={() => duplicateThis()}>
-              Duplicate
-            </SettingsButton>
-            <SettingsButton href="/admin/marketing/campaigns">Back</SettingsButton>
-          </>
-        }
-      >
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <FieldLabel>Campaign name</FieldLabel>
-            <TextField value={campaign.name} onChange={(value) => setCampaign({ ...campaign, name: value })} />
-          </div>
-          <div>
-            <FieldLabel>Subject</FieldLabel>
-            <TextField value={email.subject} onChange={(value) => setEmail({ ...email, subject: value })} />
-          </div>
-          <div>
-            <FieldLabel>Preview text</FieldLabel>
-            <TextField value={email.previewText} onChange={(value) => setEmail({ ...email, previewText: value })} />
-          </div>
-          <div>
-            <FieldLabel>Segment</FieldLabel>
+    <div className="pb-16">
+      <header className="sticky top-0 z-30 -mx-3 mb-4 flex flex-wrap items-center gap-2 border-b border-white/10 bg-black/95 px-3 py-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+        <a href="/admin/marketing/campaigns" className="text-sm text-white/70 hover:text-white">
+          Back
+        </a>
+        <input
+          aria-label="Campaign name"
+          value={campaign.name}
+          onChange={(event) => setCampaign({ ...campaign, name: event.target.value })}
+          className="min-w-[8rem] flex-1 bg-transparent text-sm text-white outline-none"
+        />
+        <span className="text-xs text-white/50">
+          {saveState === "saving" ? "Saving" : saveState === "error" ? "Not saved" : saveState === "saved" ? "All changes saved" : "Draft"}
+        </span>
+        {saveState === "error" ? (
+          <button type="button" className="text-xs text-[var(--csc-accent)]" onClick={() => void save(currentKey)}>
+            Retry
+          </button>
+        ) : null}
+        <div className="flex rounded-md border border-white/15 p-0.5 text-sm">
+          <button type="button" aria-pressed={!mobile} className={`rounded px-2 py-1 ${mobile ? "text-white/60" : "bg-white/10 text-white"}`} onClick={() => setMobile(false)}>
+            Desktop
+          </button>
+          <button type="button" aria-pressed={mobile} className={`rounded px-2 py-1 ${mobile ? "bg-white/10 text-white" : "text-white/60"}`} onClick={() => setMobile(true)}>
+            Mobile
+          </button>
+        </div>
+        <button type="button" className="rounded-md px-2 py-1 text-sm text-white/80 hover:text-white" onClick={() => setPreviewMode((value) => !value)}>
+          {previewMode ? "Edit" : "Preview"}
+        </button>
+        <button type="button" aria-label="Undo" className="rounded-md px-2 py-1 text-sm text-white/80" onClick={undo}>
+          Undo
+        </button>
+        <button type="button" aria-label="Redo" className="rounded-md px-2 py-1 text-sm text-white/80" onClick={redo}>
+          Redo
+        </button>
+        <button type="button" className="rounded-md px-2 py-1 text-sm text-white" onClick={() => setTestOpen(true)}>
+          Send test
+        </button>
+        <button type="button" className="rounded-md bg-[var(--csc-accent)] px-2 py-1 text-sm text-black" onClick={() => setReviewOpen(true)}>
+          Review & send
+        </button>
+        <button type="button" className="rounded-md px-2 py-1 text-sm text-white/70" onClick={() => setMoreOpen((open) => !open)}>
+          More
+        </button>
+      </header>
+      {moreOpen ? (
+        <div className="mb-3 flex flex-wrap gap-3 text-sm">
+          <button type="button" className="text-white/80" onClick={() => void duplicateThis()}>
+            Duplicate campaign
+          </button>
+          <button type="button" className="text-white/80" onClick={() => setTemplateOpen(true)}>
+            Templates
+          </button>
+        </div>
+      ) : null}
+      <button type="button" className="mb-4 text-left text-sm text-white/70" onClick={() => setDetailsOpen((open) => !open)}>
+        <span className="text-white">{email.subject || "No subject"}</span>
+        <span className="mx-2 text-white/30">·</span>
+        <span>{segmentLabel}</span>
+        <span className="ml-2 text-white/40">{detailsOpen ? "Hide details" : "Message details"}</span>
+      </button>
+      {detailsOpen ? (
+        <div className="mb-4 grid gap-3 sm:grid-cols-2">
+          <Field label="Subject" value={email.subject} onChange={(value) => setEmail({ ...email, subject: value })} />
+          <Field label="Preview text" value={email.previewText} onChange={(value) => setEmail({ ...email, previewText: value })} />
+          <Field label="From name" value={email.fromName} onChange={(value) => setEmail({ ...email, fromName: value })} />
+          <Field label="From email" value={email.fromEmail} onChange={(value) => setEmail({ ...email, fromEmail: value })} />
+          <Field label="Reply-to" value={email.replyTo ?? ""} onChange={(value) => setEmail({ ...email, replyTo: value || null })} />
+          <label className="text-sm text-white/70">
+            Audience
             <select
               value={email.segmentId ?? ""}
               onChange={(event) => setEmail({ ...email, segmentId: event.target.value || null })}
-              className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-sm text-white"
+              className="mt-1 w-full rounded-md border border-white/15 bg-black px-2 py-1.5 text-white"
             >
-              <option value="">Select segment…</option>
-              {segments.map((segment) => (
-                <option key={segment.id} value={segment.id}>
-                  {segment.name}
+              <option value="">Select audience…</option>
+              {segments.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                  {item.counts ? ` (${item.counts.sendable})` : ""}
                 </option>
               ))}
             </select>
-            <p className="mt-1 text-xs text-gray-500">Sending to: {segmentLabel}</p>
-          </div>
+          </label>
         </div>
-      </SettingsPanel>
+      ) : null}
+      <div className="mb-3 flex items-center gap-3 text-xs text-white/50">
+        <span>{email.status === "sent" ? "Sent" : "Draft"}</span>
+        <span>{settings?.sendsEnabled ? "List sending on" : "List sending paused"}</span>
+      </div>
+      <EmailEditor
+        sections={sections}
+        tokens={tokens}
+        events={events}
+        previewHtml={previewHtml}
+        mobile={mobile}
+        previewMode={previewMode}
+        onChange={commitSections}
+        onEdit={editSections}
+        onUndo={undo}
+        onRedo={redo}
+      />
+      {previewNote && !previewMode ? <p className="mt-3 text-sm text-red-300">{previewNote}</p> : null}
+      {message ? <p className="mt-3 text-sm text-[var(--csc-accent)]">{message}</p> : null}
+      {error ? <p className="mt-3 text-sm text-red-300">{error}</p> : null}
+      {saveError ? <p className="mt-3 text-sm text-red-300">{saveError}</p> : null}
 
-      <SettingsPanel title="Email" description="This preview is the email. Click a section to edit it. Drag its name to move it.">
-        <div className="mb-4 flex flex-wrap items-end gap-2">
-          <div className="min-w-[12rem] flex-1">
-            <FieldLabel>Template</FieldLabel>
-            <select
-              value={templateId}
-              onChange={(event) => setTemplateId(event.target.value)}
-              className="w-full rounded-lg border border-white/15 bg-black px-3 py-2 text-sm text-white"
+      {testOpen ? (
+        <Dialog title="Send test" onClose={() => setTestOpen(false)}>
+          <p className="mb-3 text-sm text-white/60">This sends a copy of the current email. It does not mail the audience.</p>
+          <Field label="Send test to" value={testTo} onChange={setTestTo} />
+          {error ? <p className="mt-2 text-sm text-red-300">{error}</p> : null}
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" className="px-3 py-1.5 text-sm text-white/70" onClick={() => setTestOpen(false)}>
+              Cancel
+            </button>
+            <button type="button" disabled={busy || !testTo.trim()} className="rounded-md bg-[var(--csc-accent)] px-3 py-1.5 text-sm text-black disabled:opacity-40" onClick={() => void runAction("test")}>
+              {busy ? "Sending" : "Send test"}
+            </button>
+          </div>
+        </Dialog>
+      ) : null}
+
+      {reviewOpen ? (
+        <Dialog title="Review and send" onClose={() => setReviewOpen(false)}>
+          <dl className="space-y-2 text-sm">
+            <Row label="Subject" value={email.subject || "No subject"} />
+            <Row label="From" value={`${email.fromName} <${email.fromEmail}>`} />
+            <Row label="Reply-to" value={email.replyTo || email.fromEmail || "Same as from"} />
+            <Row label="Audience" value={segmentLabel} />
+            <Row label="Recipients" value={typeof sendable === "number" ? String(sendable) : "Counted when sending"} />
+          </dl>
+          {issues.length ? (
+            <ul className="mt-3 list-disc pl-5 text-sm text-white/70">
+              {issues.map((issue) => (
+                <li key={issue}>{issue}</li>
+              ))}
+            </ul>
+          ) : null}
+          <p className="mt-3 text-sm text-white/50">Inbox apps may substitute fonts. Links, images, and section order match this preview.</p>
+          {!settings?.sendsEnabled ? (
+            <p className="mt-3 text-sm text-white">List sending is paused in Settings. Test sending stays available. Bulk delivery stays off until sending is resumed.</p>
+          ) : null}
+          <label className="mt-4 block text-sm text-white/70">
+            Type SEND to confirm
+            <input value={confirmPhrase} onChange={(event) => setConfirmPhrase(event.target.value)} className="mt-1 w-full rounded-md border border-white/15 bg-transparent px-2 py-1.5 text-white" />
+          </label>
+          {error ? <p className="mt-2 text-sm text-red-300">{error}</p> : null}
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" className="px-3 py-1.5 text-sm text-white/70" onClick={() => setReviewOpen(false)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={busy || confirmPhrase.trim().toUpperCase() !== "SEND" || !settings?.sendsEnabled}
+              className="rounded-md bg-[var(--csc-accent)] px-3 py-1.5 text-sm text-black disabled:opacity-40"
+              onClick={() => void runAction("send")}
             >
-              <option value="">Choose a template…</option>
-              {templates.map((template) => (
-                <option key={template.id} value={template.id}>
+              {busy ? "Sending" : "Send now"}
+            </button>
+          </div>
+        </Dialog>
+      ) : null}
+
+      {templateOpen ? (
+        <Dialog title="Templates" onClose={() => setTemplateOpen(false)}>
+          <p className="mb-2 text-sm text-white/60">Applying a template replaces the sections on the canvas.</p>
+          <ul className="max-h-48 space-y-1 overflow-auto">
+            {templates.map((template) => (
+              <li key={template.id}>
+                <button type="button" className="text-sm text-white hover:text-[var(--csc-accent)]" onClick={() => void applyTemplate(template.id)}>
                   {template.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <SettingsButton disabled={busy || !templateId} onClick={() => applyTemplate()}>
-            Apply
-          </SettingsButton>
-          <div className="min-w-[12rem] flex-1">
-            <FieldLabel>Save this email as a template</FieldLabel>
-            <TextField value={templateName} onChange={setTemplateName} placeholder="Template name" />
-          </div>
-          <SettingsButton disabled={busy || !templateName.trim()} onClick={() => saveTemplate()}>
-            Save template
-          </SettingsButton>
-        </div>
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <SettingsButton variant="primary" disabled={busy} onClick={() => save()}>
-            Save draft
-          </SettingsButton>
-          <ToggleRow label={mobilePreview ? "Mobile" : "Desktop"} checked={mobilePreview} onChange={setMobilePreview} />
-        </div>
-        <EmailEditor
-          sections={sections}
-          tokens={tokens}
-          events={events}
-          busy={busy}
-          previewHtml={previewHtml}
-          mobile={mobilePreview}
-          onChange={setSections}
-        />
-        {previewNote ? <p className="mt-3 text-sm text-red-300">{previewNote}</p> : null}
-        <div className="mt-6 grid gap-3 sm:grid-cols-2">
-          <div>
-            <FieldLabel hint="This uses Google when sending is on in Settings → Google connections. The list switch does not block it.">
-              Test send to
-            </FieldLabel>
-            <TextField value={testTo} onChange={setTestTo} placeholder="you@crowdsourcechoir.com" />
-            <div className="mt-2">
-              <SettingsButton disabled={busy || !testTo.trim()} onClick={() => runAction("test")}>
-                Send test
-              </SettingsButton>
-            </div>
-          </div>
-          <div>
-            <FieldLabel hint="Type SEND to confirm bulk delivery">Send to segment</FieldLabel>
-            <TextField value={confirmPhrase} onChange={setConfirmPhrase} placeholder="SEND" />
-            <div className="mt-2">
-              <SettingsButton variant="danger" disabled={busy || confirmPhrase.trim().toUpperCase() !== "SEND"} onClick={() => runAction("send")}>
-                Send now
-              </SettingsButton>
-            </div>
-          </div>
-        </div>
-      </SettingsPanel>
-
-      {message ? <p className="text-sm text-[var(--csc-accent)]">{message}</p> : null}
-      {error ? <p className="text-sm text-red-300">{error}</p> : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <TemplateSave disabled={busy} onSave={saveTemplate} />
+        </Dialog>
+      ) : null}
     </div>
+  );
+}
+
+function Field({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="block text-sm text-white/70">
+      {label}
+      <input value={value} onChange={(event) => onChange(event.target.value)} className="mt-1 w-full rounded-md border border-white/15 bg-transparent px-2 py-1.5 text-white" />
+    </label>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex gap-3">
+      <dt className="w-24 text-white/45">{label}</dt>
+      <dd className="text-white">{value}</dd>
+    </div>
+  );
+}
+
+function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60 p-4 sm:items-center">
+      <div role="dialog" aria-label={title} className="w-full max-w-md rounded-md border border-white/15 bg-black p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-base text-white">{title}</h2>
+          <button type="button" className="text-sm text-white/60" onClick={onClose}>
+            Close
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function TemplateSave({ disabled, onSave }: { disabled: boolean; onSave: (name: string) => void }) {
+  const [name, setName] = useState("");
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return (
+      <button type="button" className="mt-4 text-sm text-[var(--csc-accent)]" onClick={() => setAsking(true)}>
+        Save as template
+      </button>
+    );
+  }
+  return (
+    <form
+      className="mt-4 flex gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!name.trim()) return;
+        onSave(name.trim());
+        setName("");
+        setAsking(false);
+      }}
+    >
+      <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Template name" className="min-w-0 flex-1 rounded-md border border-white/15 bg-transparent px-2 py-1 text-sm text-white" />
+      <button type="submit" disabled={disabled || !name.trim()} className="rounded-md bg-[var(--csc-accent)] px-2 py-1 text-sm text-black disabled:opacity-40">
+        Save
+      </button>
+    </form>
   );
 }

@@ -1,6 +1,6 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens, safeHref } from "../html";
-import { imageHref, imageRef, mjButton, mjImage, propString, sectionColors, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
+import { editorButton, fieldInner, imageHref, imageRef, mjImage, photoClass, propString, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 function pick(override: string, fallback: string | null | undefined): string {
@@ -22,32 +22,59 @@ export function renderEvent(section: EmailSection, ctx: SectionContext): Rendere
   const parts: string[] = [];
   if (image) {
     const width = Math.min(imageWidth(ctx.tokens, image.ratio), ctx.tokens.contentWidth);
-    parts.push(mjImage({ src: image.url, alt: image.alt, width, href: photo, padding: "0 0 12px 0" }));
+    parts.push(mjImage({ src: image.url, alt: image.alt, width, href: photo, padding: "0 0 12px 0", cssClass: photoClass(ctx) }));
   }
   parts.push(
     `<mj-text font-family="${ctx.tokens.fonts.ui}" font-size="${ctx.tokens.type.eyebrow.size}px" font-weight="${ctx.tokens.type.eyebrow.weight}" letter-spacing="${ctx.tokens.type.eyebrow.tracking ?? 3.4}px" text-transform="uppercase" color="${ctx.tokens.colors.brand}" padding="0 0 8px 0">Bloom</mj-text>`
   );
+  const titleInner = fieldInner(ctx, section.id, "title", escapePreservingTokens(title), { placeholder: "Add title", empty: !title.trim() });
   parts.push(
-    `<mj-text font-family="${ctx.tokens.fonts.heading}" font-size="${ctx.tokens.type.heading.size}px" font-weight="${ctx.tokens.type.heading.weight}" line-height="${ctx.tokens.type.heading.lineHeight}"${trackingAttr(ctx.tokens.type.heading)} color="${colors.color}" padding="0">${escapePreservingTokens(title)}</mj-text>`
+    textTag(
+      `<mj-text font-family="${ctx.tokens.fonts.heading}" font-size="${ctx.tokens.type.heading.size}px" font-weight="${ctx.tokens.type.heading.weight}" line-height="${ctx.tokens.type.heading.lineHeight}"${trackingAttr(ctx.tokens.type.heading)} color="${colors.color}" padding="0">`,
+      titleInner
+    )
   );
   const meta = [date, venue].filter(Boolean).join(" · ");
-  if (meta) {
-    parts.push(
-      `<mj-text font-size="${ctx.tokens.type.small.size}px" color="${ctx.tokens.colors.muted}" padding="6px 0 0 0">${escapePreservingTokens(meta)}</mj-text>`
-    );
-  }
-  if (description) {
-    parts.push(
-      `<mj-text font-size="${ctx.tokens.type.body.size}px" line-height="${ctx.tokens.type.body.lineHeight}" color="${colors.color}" padding="10px 0 0 0">${escapePreservingTokens(description)}</mj-text>`
-    );
-  }
-  if (href) {
-    parts.push(
-      mjButton({ align: "left", href, label, tokens: ctx.tokens, padding: "16px 0 0 0" })
-    );
+  if (!ctx.editable) {
+    if (meta) {
+      parts.push(
+        `<mj-text font-size="${ctx.tokens.type.small.size}px" color="${ctx.tokens.colors.muted}" padding="6px 0 0 0">${escapePreservingTokens(meta)}</mj-text>`
+      );
+    }
   } else {
-    warnings.push("event href must be http(s) or mailto");
+    if (date || ctx.editable) {
+      const inner = fieldInner(ctx, section.id, "date", date ? escapePreservingTokens(date) : "", { placeholder: "Add date", empty: !date });
+      parts.push(textTag(`<mj-text font-size="${ctx.tokens.type.small.size}px" color="${ctx.tokens.colors.muted}" padding="6px 0 0 0">`, inner));
+    }
+    if (venue || ctx.editable) {
+      const inner = fieldInner(ctx, section.id, "venue", venue ? escapePreservingTokens(venue) : "", { placeholder: "Add venue", empty: !venue });
+      parts.push(textTag(`<mj-text font-size="${ctx.tokens.type.small.size}px" color="${ctx.tokens.colors.muted}" padding="2px 0 0 0">`, inner));
+    }
   }
+  if (description || ctx.editable) {
+    const inner = fieldInner(ctx, section.id, "description", description ? escapePreservingTokens(description) : "", {
+      placeholder: "Add description",
+      empty: !description,
+    });
+    parts.push(
+      textTag(
+        `<mj-text font-size="${ctx.tokens.type.body.size}px" line-height="${ctx.tokens.type.body.lineHeight}" color="${colors.color}" padding="10px 0 0 0">`,
+        inner
+      )
+    );
+  }
+  const button = editorButton({
+    ctx,
+    sectionId: section.id,
+    field: "ctaLabel",
+    label,
+    href,
+    align: "left",
+    tokens: ctx.tokens,
+    padding: "16px 0 0 0",
+  });
+  if (button?.mjml) parts.push(button.mjml);
+  if (!href || button?.missingHref) warnings.push("event href must be http(s) or mailto");
   return {
     mjml: wrapSection(section, ctx.tokens, `<mj-column width="${ctx.tokens.contentWidth}px">${parts.join("")}</mj-column>`, colors),
     text: [title, meta, description, photo, href ? `${label}: ${href}` : ""].filter(Boolean).join("\n"),

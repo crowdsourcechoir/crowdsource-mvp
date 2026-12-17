@@ -1,7 +1,7 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens } from "../html";
 import { inlineDocumentToHtml, inlineToPlainText, plainTextToHtml } from "../inline";
-import { propString, sectionColors, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
+import { fieldInner, propString, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 
 export function renderEditorialText(section: EmailSection, ctx: SectionContext): RenderedSection {
   const colors = sectionColors(ctx.tokens, section);
@@ -14,14 +14,30 @@ export function renderEditorialText(section: EmailSection, ctx: SectionContext):
   const bodyText = text || inlineToPlainText(section.props.body);
   const type = ctx.tokens.type;
   const parts: string[] = [];
-  if (heading) {
+  if (heading || ctx.editable) {
+    const inner = fieldInner(ctx, section.id, "heading", heading ? escapePreservingTokens(heading) : "", {
+      placeholder: "Add heading",
+      empty: !heading,
+    });
     parts.push(
-      `<mj-text align="${align}" font-family="${ctx.tokens.fonts.heading}" font-size="${type.heading.size}px" font-weight="${type.heading.weight}" line-height="${type.heading.lineHeight}"${trackingAttr(type.heading)} color="${colors.color}" padding="0 0 8px 0">${escapePreservingTokens(heading)}</mj-text>`
+      textTag(
+        `<mj-text align="${align}" font-family="${ctx.tokens.fonts.heading}" font-size="${type.heading.size}px" font-weight="${type.heading.weight}" line-height="${type.heading.lineHeight}"${trackingAttr(type.heading)} color="${colors.color}" padding="0 0 8px 0">`,
+        inner
+      )
     );
   }
-  if (bodyHtml) {
+  if (bodyHtml || ctx.editable) {
+    const inner = fieldInner(ctx, section.id, "body", bodyHtml, {
+      rich: true,
+      block: true,
+      placeholder: "Write your story here.",
+      empty: !bodyHtml,
+    });
     parts.push(
-      `<mj-text align="${align}" font-family="${ctx.tokens.fonts.body}" font-size="${type.body.size}px" font-weight="${type.body.weight}" line-height="${type.body.lineHeight}" color="${colors.color}" padding="0">${bodyHtml}</mj-text>`
+      textTag(
+        `<mj-text align="${align}" font-family="${ctx.tokens.fonts.body}" font-size="${type.body.size}px" font-weight="${type.body.weight}" line-height="${type.body.lineHeight}" color="${colors.color}" padding="0">`,
+        inner
+      )
     );
   }
   return {

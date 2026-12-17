@@ -1,7 +1,7 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens, safeHref } from "../html";
 import { inlineDocumentToHtml, inlineToPlainText, plainTextToHtml } from "../inline";
-import { imageHref, imageRef, mjButton, mjImage, propString, sectionColors, trackingAttr, type RenderedSection, type SectionContext } from "../section";
+import { editorButton, fieldInner, imageHref, imageRef, mjImage, photoClass, propString, sectionColors, textTag, trackingAttr, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 export function renderImageStory(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -21,26 +21,46 @@ export function renderImageStory(section: EmailSection, ctx: SectionContext): Re
   const textColumn = ctx.tokens.contentWidth - imageColumn;
   const position = section.props.imagePosition === "right" ? "right" : "left";
   const imageMjml = image
-    ? `<mj-column width="${imageColumn}px">${mjImage({ src: image.url, alt: image.alt, width: imageColumn, href: photo })}</mj-column>`
+    ? `<mj-column width="${imageColumn}px">${mjImage({ src: image.url, alt: image.alt, width: imageColumn, href: photo, cssClass: photoClass(ctx) })}</mj-column>`
     : "";
   const textParts: string[] = [];
-  if (heading) {
+  if (heading || ctx.editable) {
+    const inner = fieldInner(ctx, section.id, "heading", heading ? escapePreservingTokens(heading) : "", {
+      placeholder: "Add heading",
+      empty: !heading,
+    });
     textParts.push(
-      `<mj-text font-family="${ctx.tokens.fonts.heading}" font-size="${ctx.tokens.type.heading.size}px" font-weight="${ctx.tokens.type.heading.weight}" line-height="${ctx.tokens.type.heading.lineHeight}"${trackingAttr(ctx.tokens.type.heading)} color="${colors.color}" padding="0 0 8px 0">${escapePreservingTokens(heading)}</mj-text>`
+      textTag(
+        `<mj-text font-family="${ctx.tokens.fonts.heading}" font-size="${ctx.tokens.type.heading.size}px" font-weight="${ctx.tokens.type.heading.weight}" line-height="${ctx.tokens.type.heading.lineHeight}"${trackingAttr(ctx.tokens.type.heading)} color="${colors.color}" padding="0 0 8px 0">`,
+        inner
+      )
     );
   }
-  if (bodyHtml) {
+  if (bodyHtml || ctx.editable) {
+    const inner = fieldInner(ctx, section.id, "text", bodyHtml, {
+      block: true,
+      placeholder: "Add story",
+      empty: !bodyHtml,
+    });
     textParts.push(
-      `<mj-text font-family="${ctx.tokens.fonts.body}" font-size="${ctx.tokens.type.body.size}px" line-height="${ctx.tokens.type.body.lineHeight}" color="${colors.color}" padding="0">${bodyHtml}</mj-text>`
+      textTag(
+        `<mj-text font-family="${ctx.tokens.fonts.body}" font-size="${ctx.tokens.type.body.size}px" line-height="${ctx.tokens.type.body.lineHeight}" color="${colors.color}" padding="0">`,
+        inner
+      )
     );
   }
-  if (label && href) {
-    textParts.push(
-      mjButton({ align: "left", href, label, tokens: ctx.tokens, padding: "12px 0 0 0" })
-    );
-  } else if (label) {
-    warnings.push("image story button href must be http(s) or mailto");
-  }
+  const button = editorButton({
+    ctx,
+    sectionId: section.id,
+    field: "ctaLabel",
+    label,
+    href,
+    align: "left",
+    tokens: ctx.tokens,
+    padding: "12px 0 0 0",
+  });
+  if (button?.mjml) textParts.push(button.mjml);
+  if (button?.missingHref) warnings.push("image story button href must be http(s) or mailto");
   const textMjml = `<mj-column width="${textColumn || ctx.tokens.contentWidth}px">${textParts.join("")}</mj-column>`;
   const direction = position === "right" ? "rtl" : "ltr";
   const hidden = section.hideOnMobile ? ' css-class="hide-on-mobile"' : "";
