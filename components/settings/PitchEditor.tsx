@@ -104,6 +104,14 @@ function cloneSlides(slides: PitchSlide[]): PitchSlide[] {
   return JSON.parse(JSON.stringify(slides)) as PitchSlide[];
 }
 
+async function uploadFailure(response: Response): Promise<string> {
+  const detail = await response.text().catch(() => "");
+  if (response.status === 413 || /maximum allowed size|payload too large|entity too large/i.test(detail)) {
+    return "Storage rejected that file. It is larger than the storage limit.";
+  }
+  return "Upload failed";
+}
+
 function slideLabel(slide: PitchSlide): string {
   const named = slide.name?.trim();
   if (named) return named;
@@ -860,7 +868,7 @@ export default function PitchEditor({
         headers: { "Content-Type": prep.upload.contentType },
         body: file,
       });
-      if (!put.ok) throw new Error("Upload failed");
+      if (!put.ok) throw new Error(await uploadFailure(put));
       const url = prep.upload.publicUrl as string;
       const next = (slidesRef.current ?? []).map((item) => {
         if (item.id !== slide.id) return item;
@@ -904,7 +912,7 @@ export default function PitchEditor({
         headers: { "Content-Type": prep.upload.contentType },
         body: file,
       });
-      if (!put.ok) throw new Error("Upload failed");
+      if (!put.ok) throw new Error(await uploadFailure(put));
       const url = prep.upload.publicUrl as string;
       const alt = videoTitleFromFilename(file.name) || (kind === "video" ? "Video" : "Supporting image");
       apply(url, alt);

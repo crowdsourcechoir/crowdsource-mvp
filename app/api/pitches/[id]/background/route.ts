@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
 import { signedInOwner } from "@/lib/operators/current";
+import { pitchUploadLimitError } from "@/lib/pitches/upload-limits";
 import { supabaseAdmin } from "@/lib/supabase-server";
 
 export const dynamic = "force-dynamic";
 
 const BUCKET = process.env.SONG_GARDEN_MEDIA_BUCKET || "song-garden-world-media";
-const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
-const MAX_VIDEO_BYTES = 40 * 1024 * 1024;
 
 type RouteContext = { params: { id: string } };
 
@@ -71,12 +70,9 @@ export async function POST(request: Request, { params }: RouteContext) {
         : "image/jpeg";
 
   const size = Number(body.size) || 0;
-  const maxBytes = kind === "video" ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
-  if (size <= 0 || size > maxBytes) {
-    return NextResponse.json(
-      { error: kind === "video" ? "Video must be under 40MB." : "Photo must be under 20MB." },
-      { status: 400 }
-    );
+  const tooBig = pitchUploadLimitError(kind, size);
+  if (tooBig) {
+    return NextResponse.json({ error: tooBig }, { status: 400 });
   }
 
   const slideId = (body.slideId || "section").replace(/[^a-z0-9-]/gi, "").slice(0, 40) || "section";

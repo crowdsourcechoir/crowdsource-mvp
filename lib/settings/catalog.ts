@@ -414,7 +414,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
           "Open one searchable media library from Change media or a block’s Photo control, filtered by All, Stage & Events, Book, Site, and Videos",
           "Place a supporting photo in line (left or right) beside any bullet item, Heading 2 point, Heading 3 bullet, line, or paragraph, and resize it from 12% to 56% of the row",
           "Resize a standalone photo from 16% to 100% of the page by dragging its edge or the size slider",
-          "Upload a looping background video for a slide",
+          "Upload a looping background video for a slide, up to 200MB",
           "Use an uploaded video from the library, titled with its filename",
           "Add a salmon color overlay to a slide photo",
           "Set how transparent that overlay is",
