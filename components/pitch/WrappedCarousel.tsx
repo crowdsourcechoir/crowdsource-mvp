@@ -67,7 +67,7 @@ export default function WrappedCarousel({
       <div className="absolute inset-0 z-10 flex items-center justify-center px-4 py-16 sm:px-10">
         <div
           key={slide.id}
-          className="aspect-square w-[min(78vmin,860px)] overflow-hidden bg-black shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
+          className="aspect-[1380/1350] w-[min(78vmin,860px)] overflow-hidden bg-black shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
           onClick={file || embed ? (event) => event.stopPropagation() : undefined}
           onPointerDown={file || embed ? (event) => event.stopPropagation() : undefined}
         >
@@ -77,7 +77,7 @@ export default function WrappedCarousel({
               alt={frame.alt}
               draggable={false}
               decoding="sync"
-              className="h-full w-full object-contain"
+              className="block h-[calc(100%+2px)] w-[calc(100%+2px)] max-w-none -translate-x-px -translate-y-px object-cover"
             />
           ) : embed ? (
             <iframe
