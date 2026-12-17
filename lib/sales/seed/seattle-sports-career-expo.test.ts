@@ -124,7 +124,7 @@ function main() {
       },
       "2026-12-08"
     );
-    assert.equal(skipReason, null, `Expected ${contact.fullName} to clear AutoSend gate, got ${skipReason}`);
+    assert.equal(skipReason, "athletics", `Expected ${contact.fullName} to stay off the daily list, got ${skipReason}`);
   }
 
   assert.deepEqual(
@@ -161,8 +161,8 @@ function main() {
   // Friday Dec 11, 2026 2:00 PM PST -> Monday Dec 14, 2026
   assert.equal(nextSendBusinessDayYmd(new Date("2026-12-11T22:00:00.000Z")), "2026-12-14");
 
-  // 4. mergeAutoSendSlots schedules all 16 Career Expo contacts onto tomorrow (2026-12-09)
-  // even when multiple contacts share an organization or that org had an earlier drafted contact
+  // 4. Athletics stay off the daily list, including pinned Career Expo contacts.
+  // A conference still takes a seat. An earlier drafted Kraken note stays in history.
   const tuesdayEvening = new Date("2026-12-08T21:30:00.000Z"); // 1:30 PM PST Tue Dec 8
   const existingPriorDraft: AutoSendSlot = {
     queueItemId: "prior-kraken-draft",
@@ -240,45 +240,74 @@ function main() {
     pnwSportsPriorityTier: 0,
   };
 
+  const dailyListExpo = expoCandidates.filter((candidate) => {
+    const contact = SEATTLE_SPORTS_CAREER_EXPO_CONTACTS.find((row) => `q-expo-${row.queueOrder}` === candidate.queueItemId);
+    const org = contact ? orgByKey.get(contact.orgKey) : undefined;
+    return (
+      autoSendSkipReason(
+        {
+          organizationName: candidate.organizationName,
+          eventTitle: candidate.eventTitle,
+          organizationTypeKey: org?.organizationTypeKey ?? null,
+          opportunityTypeKey: "fan_engagement_initiative",
+          salesInitiative: org?.salesInitiative ?? null,
+          suggestedFee: candidate.suggestedFee,
+          potentialAmount: org?.potentialAmount ?? null,
+          dealType: org?.dealType ?? null,
+          doNotProspect: false,
+          existingClient: false,
+          alreadyContacted: false,
+          duplicateWarning: false,
+          eventDate: null,
+          totalScore: candidate.score,
+          audienceScore: 9,
+          budgetScore: 9,
+          email: candidate.contactEmail,
+          emailVerificationStatus: "verified_deliverable",
+          personName: true,
+          draftOpen: true,
+          blockedEmail: false,
+          queueKind: "initial",
+          queueStatus: "pending",
+        },
+        "2026-12-08"
+      ) === null
+    );
+  });
+  assert.equal(dailyListExpo.length, 0);
+
   const mergedSlots = mergeAutoSendSlots(
     [existingPriorDraft],
-    [backgroundCandidate, ...expoCandidates],
+    [backgroundCandidate, ...dailyListExpo],
     tuesdayEvening
   );
 
-  const dec9Queued = mergedSlots.filter((s) => s.day === "2026-12-09" && s.status === "queued");
-  const dec9Expo = dec9Queued.filter((s) => s.operatorPriority);
-  assert.equal(dec9Expo.length, 16, "All 16 Expo people must be queued on 2026-12-09");
-  assert.deepEqual(
-    dec9Expo.map((s) => s.operatorQueueOrder),
-    Array.from({ length: 16 }, (_, idx) => idx + 1)
-  );
-  // Multi-contact orgs all preserved: 3 Seawolves, 2 Kraken, 2 Climate Pledge Arena
+  const queued = mergedSlots.filter((s) => s.status === "queued");
+  assert.equal(queued.filter((s) => s.operatorPriority).length, 0);
+  assert.equal(queued.some((s) => s.queueItemId === "q-bg-1"), true);
   assert.equal(
-    dec9Expo.filter((s) => s.organizationName === "Seattle Seawolves").length,
-    3
+    mergedSlots.some((s) => s.organizationName === "Seattle Kraken" && s.status === "queued"),
+    false
   );
   assert.equal(
-    dec9Expo.filter((s) => s.organizationName === "Seattle Kraken").length,
-    2
-  );
-  assert.equal(
-    dec9Expo.filter((s) => s.organizationName === "Climate Pledge Arena").length,
-    2
+    mergedSlots.some((s) => s.queueItemId === "prior-kraken-draft" && s.status === "drafted"),
+    true
   );
 
   // Storage round-trip preserves pinnedDay, operatorPriority, operatorQueueOrder
+  const summit = queued.find((s) => s.queueItemId === "q-bg-1");
+  assert.ok(summit);
   const normalized = normalizeAutoSendState({
     enabled: true,
     updatedAt: tuesdayEvening.toISOString(),
-    slots: mergedSlots,
+    slots: [{ ...summit, pinnedDay: "2026-12-09", operatorPriority: true, operatorQueueOrder: 1 }],
     reports: [],
     ready: null,
   });
-  const roundTripExpo = normalized.slots.filter((s) => s.day === "2026-12-09" && s.operatorPriority);
-  assert.equal(roundTripExpo.length, 16);
-  assert.equal(roundTripExpo[0].pinnedDay, "2026-12-09");
-  assert.equal(roundTripExpo[0].operatorQueueOrder, 1);
+  const roundTrip = normalized.slots.filter((s) => s.operatorPriority);
+  assert.equal(roundTrip.length, 1);
+  assert.equal(roundTrip[0].pinnedDay, "2026-12-09");
+  assert.equal(roundTrip[0].operatorQueueOrder, 1);
 
   // 5. Approval Queue sidebar puts the 16 Career Expo people ahead of other uncontacted rows
   const sidebarItems = sortQueueSidebarItems([

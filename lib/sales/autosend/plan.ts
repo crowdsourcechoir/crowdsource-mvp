@@ -11,13 +11,19 @@ import {
   upcomingBusinessDays,
   type AutoSendLane,
 } from "./policy";
-import { pnwSportsPriorityTier } from "@/lib/sales/queue/pnw-sports-priority";
+import { isSportsTeamOrAthleticsOpportunity, pnwSportsPriorityTier } from "@/lib/sales/queue/pnw-sports-priority";
 import type { AutoSendCandidate, AutoSendSlot } from "./types";
 
 const STUCK_SENDING_MS = 10 * 60 * 1000;
 const HISTORY_DAYS = 14;
-/** Daily extra headroom above LANE_DAILY_QUOTA.partnership when Seattle/PNW sports teams are waiting. */
-const PNW_SPORTS_DAILY_CAP = 12;
+
+function onDailyList(candidate: AutoSendCandidate): boolean {
+  if (candidate.lane !== "large" && candidate.lane !== "partnership") return false;
+  return !isSportsTeamOrAthleticsOpportunity({
+    organizationName: candidate.organizationName,
+    opportunityTitle: candidate.eventTitle,
+  });
+}
 
 function candidatePnwTier(candidate: AutoSendCandidate): 0 | 1 | 2 | 3 {
   if (candidate.pnwSportsPriorityTier != null) return candidate.pnwSportsPriorityTier;
@@ -90,12 +96,7 @@ function refreshQueued(slot: AutoSendSlot, candidate: AutoSendCandidate): AutoSe
 }
 
 function nextLane(used: Record<AutoSendLane, number>, pools: Record<AutoSendLane, AutoSendCandidate[]>): AutoSendLane | null {
-  const nextPartner = pools.partnership[0];
-  if (nextPartner && candidatePnwTier(nextPartner) > 0 && used.partnership < PNW_SPORTS_DAILY_CAP) {
-    return "partnership";
-  }
-
-  const order: AutoSendLane[] = ["partnership", "large", "sponsorship", "other"];
+  const order: AutoSendLane[] = ["large", "partnership", "sponsorship", "other"];
   let best: AutoSendLane | null = null;
   let bestRatio = Infinity;
   let bestOrder = Infinity;
@@ -114,8 +115,8 @@ function nextLane(used: Record<AutoSendLane, number>, pools: Record<AutoSendLane
 
 /**
  * Keep finished sends. Rebuild the unsent line so each day follows the lane quotas:
- * 18 large ($15k+), 2 sponsorship, 3 partnership, 2 other. A short lane is left short.
- * Inside a lane, Q1–Q2 2027 is used before Q3, then the rolling window.
+ * 16 conference, 9 partnership. Sponsorship, athletics, and other stay off.
+ * A short lane is left short. Inside a lane, Q1–Q2 2027 is used before Q3, then the rolling window.
  */
 export function mergeAutoSendSlots(
   existing: AutoSendSlot[],
@@ -158,7 +159,7 @@ export function mergeAutoSendSlots(
   );
 
   const operatorPinned = candidates
-    .filter((candidate) => candidate.operatorPriority && !usedItems.has(candidate.queueItemId))
+    .filter((candidate) => onDailyList(candidate) && candidate.operatorPriority && !usedItems.has(candidate.queueItemId))
     .sort((a, b) => {
       const aDay = a.pinnedDay ?? "";
       const bDay = b.pinnedDay ?? "";
@@ -211,6 +212,7 @@ export function mergeAutoSendSlots(
   const pool = candidates
     .filter(
       (candidate) =>
+        onDailyList(candidate) &&
         !candidate.operatorPriority &&
         !usedItems.has(candidate.queueItemId) &&
         !usedOrgs.has(candidate.organizationId)

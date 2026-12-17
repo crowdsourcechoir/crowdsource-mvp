@@ -1,5 +1,6 @@
 import { classifyDealType } from "@/lib/sales/business-model";
 import { isGenericMailboxEmail } from "@/lib/sales/dedupe";
+import { isSportsTeamOrAthleticsOpportunity } from "@/lib/sales/queue/pnw-sports-priority";
 
 /**
  * Weekday send window and who is allowed into the automated 25/day queue.
@@ -17,16 +18,17 @@ export const AUTO_SEND_MIN_BUDGET = 6;
 export const AUTO_SEND_MIN_FEE = 15_000;
 
 /**
- * $15k+ lineup only, with Seattle & PNW local sports partner teams prioritized first:
- * 16 large ($15k+ Anthem), 2 sponsorship, 7 partnership (led by Seattle/PNW sports teams), 0 other.
- * School auctions and sub-$15k local fundraisers stay off the automated lineup.
+ * Daily list is conferences and partnerships.
+ * 16 conference ($15k+ Anthem), 9 partnership, 0 sponsorship, 0 other.
+ * Athletics, sports teams, and sponsorships stay off the automated lineup.
+ * School auctions and sub-$15k local fundraisers stay off too.
  */
 export const AUTO_SEND_LANES = ["large", "sponsorship", "partnership", "other"] as const;
 export type AutoSendLane = (typeof AUTO_SEND_LANES)[number];
 export const LANE_DAILY_QUOTA: Record<AutoSendLane, number> = {
   large: 16,
-  sponsorship: 2,
-  partnership: 7,
+  sponsorship: 0,
+  partnership: 9,
   other: 0,
 };
 export const LANE_LABEL: Record<AutoSendLane, string> = {
@@ -351,6 +353,22 @@ export function autoSendSkipReason(input: AutoSendGateInput, todayYmd: string): 
   if (input.alreadyContacted) return "already contacted";
   if (input.duplicateWarning) return "possible duplicate";
   const lane = classifyAutoSendLane(input);
+  if (
+    isSportsTeamOrAthleticsOpportunity({
+      organizationName: input.organizationName,
+      opportunityTitle: input.eventTitle,
+      organizationTypeKey: input.organizationTypeKey,
+      opportunityTypeKey: input.opportunityTypeKey,
+      salesInitiative: input.salesInitiative,
+      category: input.category,
+    })
+  ) {
+    return "athletics";
+  }
+  if (lane === "sponsorship") return "sponsorship";
+  if (lane === "large" && (input.opportunityTypeKey === "fundraising_gala" || GALA_NAME.test(`${input.organizationName} ${input.eventTitle ?? ""}`))) {
+    return "gala";
+  }
   if (lane === "other") return "below $15k tier";
   if (associationBlocksAutoSend(input.organizationName, input.organizationTypeKey, lane)) return "association";
   if (!input.draftOpen) return "draft is not ready";

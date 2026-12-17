@@ -179,6 +179,58 @@ function main() {
       }),
       "2026-11-16"
     ),
+    "sponsorship"
+  );
+  assert.equal(
+    autoSendSkipReason(
+      baseGate({
+        organizationName: "Ballard FC",
+        organizationTypeKey: "sports_team",
+        opportunityTypeKey: "fan_engagement_initiative",
+        salesInitiative: "sports_fan_culture",
+        eventTitle: "Fan Chant",
+        eventDate: null,
+      }),
+      "2026-11-16"
+    ),
+    "athletics"
+  );
+  assert.equal(
+    autoSendSkipReason(
+      baseGate({
+        organizationName: "University of Washington Athletics",
+        organizationTypeKey: "university",
+        eventTitle: "Fan Chant",
+        eventDate: null,
+      }),
+      "2026-11-16"
+    ),
+    "athletics"
+  );
+  assert.equal(
+    autoSendSkipReason(
+      baseGate({
+        organizationName: "The Goodtimes Project",
+        eventTitle: "Goodtimes Gala",
+        opportunityTypeKey: "fundraising_gala",
+        suggestedFee: 15_000,
+      }),
+      "2026-11-16"
+    ),
+    "gala"
+  );
+  assert.equal(
+    autoSendSkipReason(
+      baseGate({
+        organizationName: "Harry Walker Agency",
+        organizationTypeKey: "event_agency",
+        opportunityTypeKey: "other",
+        salesInitiative: "booking_agents",
+        eventDate: null,
+        suggestedFee: null,
+      }),
+      "2026-11-16"
+    ),
     null
   );
   assert.equal(associationBlocksAutoSend("Oregon Library Association", "association", "large"), true);
@@ -224,11 +276,11 @@ function main() {
   );
   const mixed = mergeAutoSendSlots([], [...schools, ...larges, ...sponsors, ...partners], mondayNight);
   assert.equal(mixed.filter((slot) => slot.lane === "other").length, 0);
+  assert.equal(mixed.filter((slot) => slot.lane === "sponsorship").length, 0);
   const tuesday = mixed.filter((slot) => slot.day === "2026-11-17");
   assert.equal(tuesday.filter((slot) => slot.lane === "large").length, 4);
-  assert.equal(tuesday.filter((slot) => slot.lane === "sponsorship").length, 1);
-  assert.equal(tuesday.filter((slot) => slot.lane === "partnership").length, 7);
-  assert.equal(tuesday.length, 12);
+  assert.equal(tuesday.filter((slot) => slot.lane === "partnership").length, 9);
+  assert.equal(tuesday.length, 13);
 
   // Dismissing / deleting a slot immediately promotes the next waiting lead into its freed seat
   const dismissedPartner = tuesday.find((slot) => slot.lane === "partnership")!;
@@ -239,11 +291,11 @@ function main() {
   const refilled = mergeAutoSendSlots(remainingExisting, remainingCandidates, mondayNight);
   assert.equal(
     refilled.filter((slot) => slot.day === "2026-11-17" && slot.lane === "partnership").length,
-    7
+    8
   );
   assert.equal(refilled.some((slot) => slot.queueItemId === dismissedPartner.queueItemId), false);
 
-  // Seattle & PNW sports partner teams front-load ahead of out-of-region partnership & large leads
+  // Athletics stay off the daily list. The conference still takes a seat.
   const pnwCandidates: AutoSendCandidate[] = [
     candidate("boston-bc", {
       lane: "partnership",
@@ -292,10 +344,9 @@ function main() {
     }),
   ];
   const pnwLined = mergeAutoSendSlots([], pnwCandidates, mondayNight);
-  const pnwDayOne = pnwLined.filter((slot) => slot.day === "2026-11-17");
   assert.deepEqual(
-    pnwDayOne.slice(0, 3).map((slot) => slot.queueItemId),
-    ["seattle-sounders", "spokane-velocity", "portland-thorns"]
+    pnwLined.map((slot) => slot.queueItemId),
+    ["national-conf"]
   );
 
   const sent: AutoSendSlot = { ...lined[0]!, status: "sent", sentAt: tuesdayOpen.toISOString() };
