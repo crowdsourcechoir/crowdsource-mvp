@@ -1734,6 +1734,19 @@ export default function PitchEditor({
     };
   }
 
+  const activeSlideIndex = deck.findIndex((item) => item.id === resolvedActiveId);
+  const activeSlide = activeSlideIndex >= 0 ? deck[activeSlideIndex] : null;
+
+  function duplicateActiveSlide() {
+    if (!activeSlide) return;
+    handleDuplicateSlide(activeSlide.id);
+  }
+
+  function askDeleteActiveSlide() {
+    if (!activeSlide || deck.length < 2) return;
+    setConfirmDialog({ kind: "delete-slide", slide: activeSlide, index: activeSlideIndex });
+  }
+
   const headerMeta =
     organizationName || coBrandName ? (
       <div className="flex flex-wrap items-center gap-2 text-xs text-white/55">
@@ -2022,6 +2035,31 @@ export default function PitchEditor({
                     <button
                       type="button"
                       role="menuitem"
+                      disabled={!activeSlide}
+                      onClick={() => {
+                        setPitchMenuOpen(false);
+                        duplicateActiveSlide();
+                      }}
+                      className="block w-full px-3.5 py-2 text-left text-xs text-white/85 hover:bg-white/5 hover:text-white disabled:opacity-50"
+                    >
+                      Duplicate this slide
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={!activeSlide || deck.length < 2}
+                      title={deck.length < 2 ? "A pitch needs at least one slide." : undefined}
+                      onClick={() => {
+                        setPitchMenuOpen(false);
+                        askDeleteActiveSlide();
+                      }}
+                      className="block w-full px-3.5 py-2 text-left text-xs text-red-300 hover:bg-white/5 hover:text-red-200 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Delete this slide…
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
                       onClick={() => {
                         setPitchMenuOpen(false);
                         setSettingsOpen(true);
@@ -2080,7 +2118,20 @@ export default function PitchEditor({
               {sobeca ? "Sections" : "Slides"} ({deck.length})
             </span>
             {structureOpen ? (
-              <EditorButton onClick={() => addSlide(resolvedActiveId)}>+ Add slide</EditorButton>
+              <span className="flex flex-wrap items-center justify-end gap-1.5">
+                <EditorButton onClick={() => addSlide(resolvedActiveId)}>+ Add slide</EditorButton>
+                <EditorButton onClick={duplicateActiveSlide} disabled={!activeSlide}>
+                  Duplicate
+                </EditorButton>
+                <EditorButton
+                  variant="danger"
+                  onClick={askDeleteActiveSlide}
+                  disabled={!activeSlide || deck.length < 2}
+                  title={deck.length < 2 ? "A pitch needs at least one slide." : "Delete this slide"}
+                >
+                  Delete
+                </EditorButton>
+              </span>
             ) : null}
           </div>
           <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -2107,12 +2158,26 @@ export default function PitchEditor({
         {/* Slide outline and the live stage. Edits happen on the stage. */}
         <div className="mt-5 lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-6">
           <aside className="sticky top-16 hidden max-h-[calc(100dvh-5rem)] lg:flex lg:flex-col">
-            <div className="mb-2.5 flex items-center justify-between gap-2">
+            <div className="mb-2.5 space-y-2">
               <span className="text-xs font-medium text-white/60">
                 {sobeca ? "Sections" : "Slides"} ({deck.length})
               </span>
               {structureOpen ? (
-                <EditorButton onClick={() => addSlide(resolvedActiveId)}>+ Add slide</EditorButton>
+                <div className="flex flex-wrap gap-1.5">
+                  <EditorButton onClick={() => addSlide(resolvedActiveId)}>+ Add slide</EditorButton>
+                  <EditorButton onClick={duplicateActiveSlide} disabled={!activeSlide} ariaLabel="Duplicate this slide">
+                    Duplicate
+                  </EditorButton>
+                  <EditorButton
+                    variant="danger"
+                    onClick={askDeleteActiveSlide}
+                    disabled={!activeSlide || deck.length < 2}
+                    ariaLabel="Delete this slide"
+                    title={deck.length < 2 ? "A pitch needs at least one slide." : "Delete this slide"}
+                  >
+                    Delete
+                  </EditorButton>
+                </div>
               ) : null}
             </div>
             <nav
@@ -2243,6 +2308,19 @@ export default function PitchEditor({
                       >
                         Change media
                       </button>
+                      {structureOpen ? (
+                        <>
+                          <EditorButton onClick={() => handleDuplicateSlide(slide.id)}>Duplicate slide</EditorButton>
+                          <EditorButton
+                            variant="danger"
+                            disabled={deck.length < 2}
+                            title={deck.length < 2 ? "A pitch needs at least one slide." : "Delete this slide"}
+                            onClick={() => setConfirmDialog({ kind: "delete-slide", slide, index })}
+                          >
+                            Delete slide
+                          </EditorButton>
+                        </>
+                      ) : null}
                       <label
                         className="inline-flex items-center gap-1.5 rounded-md border border-white/15 px-2.5 py-1 text-xs text-white/75"
                         title="Slide copy color"
