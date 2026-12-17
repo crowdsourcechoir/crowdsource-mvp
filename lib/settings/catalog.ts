@@ -403,7 +403,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
           "Share & access popover grouping Live status, editable public address, Copy link, and password protection",
           "Pitch settings slide-over drawer housing internal name, work, category, sales organization, co-brand logos, and creative brief",
           "Contextual menus for Duplicate, Reset to starting deck, and Delete slide with consequence prompts and one-click Undo recovery",
-          "Add, duplicate, reorder, and delete slides. Duplicate slide and Delete slide sit on the slide header, beside Add in the outline, and in the pitch menu",
+          "Add, duplicate, reorder, and delete slides. Duplicate slide and Delete slide sit on the slide header, beside Add in the outline, and in the pitch menu. Double-click a slide name to rename it",
           "Add a block from one menu (Title, Kicker, Heading, Heading 2, Heading 3, Line, Paragraph, List, Table, Photo), including a + between blocks and / in an empty block",
           "Edit copy on the live slide. A block fills its column until you narrow it. Drag slides in the outline and blocks on the stage, with an insertion line and undo (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z), including after Reset",
           "Set a block to full width, half, or two thirds without moving the next block. Drag either side of a block to resize it. Put two blocks on one row with Share with next, or by dragging a block onto the left or right edge of another. Own row separates them and keeps a custom width",

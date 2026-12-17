@@ -55,6 +55,8 @@ export type CopyBlock = (
 
 export type PitchSlide = {
   id: string;
+  /** Outline name. Omitted slides use their title, heading, or id. */
+  name?: string;
   image: string;
   imageAlt: string;
   blocks: CopyBlock[];

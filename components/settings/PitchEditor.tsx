@@ -37,6 +37,7 @@ import {
   reorderSlides,
   removeListItem,
   removeSlide,
+  renameSlide,
   removeTableRow,
   reorderBlocks,
   type SlideEdit,
@@ -104,6 +105,8 @@ function cloneSlides(slides: PitchSlide[]): PitchSlide[] {
 }
 
 function slideLabel(slide: PitchSlide): string {
+  const named = slide.name?.trim();
+  if (named) return named;
   const titled = slide.blocks.find((block) => block.type === "title" || block.type === "heading");
   const raw = titled && "text" in titled ? plainPitchText(titled.text).trim() : "";
   return raw || slide.id;
@@ -236,6 +239,48 @@ function SegmentedSwitch<K extends string>({
   );
 }
 
+function SlideRenameField({
+  value,
+  label,
+  onChange,
+  onCommit,
+  onCancel,
+}: {
+  value: string;
+  label: string;
+  onChange: (value: string) => void;
+  onCommit: (value: string) => void;
+  onCancel: () => void;
+}) {
+  return (
+    <input
+      autoFocus
+      type="text"
+      value={value}
+      aria-label={label}
+      maxLength={80}
+      className="min-w-0 flex-1 rounded-md border border-[var(--csc-accent)] bg-black px-1.5 py-0.5 text-sm text-white focus:outline-none"
+      onChange={(event) => onChange(event.target.value)}
+      onClick={(event) => event.stopPropagation()}
+      onMouseDown={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+      onBlur={(event) => onCommit(event.currentTarget.value)}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Enter") {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+        if (event.key === "Escape") {
+          event.preventDefault();
+          onCancel();
+          event.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
+
 function RoundButton({
   label,
   disabled,
@@ -339,6 +384,8 @@ export default function PitchEditor({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pitchMenuOpen, setPitchMenuOpen] = useState(false);
   const [openSlideMenuId, setOpenSlideMenuId] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; place: "chip" | "outline" | "title" } | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
   const [recoverySnapshot, setRecoverySnapshot] = useState<RecoverySnapshot | null>(null);
 
@@ -350,6 +397,8 @@ export default function PitchEditor({
   const savedLogo = useRef(DEFAULT_PITCH_LOGO_ID);
   const savedHref = useRef("");
   const slidesRef = useRef<PitchSlide[] | null>(null);
+  const renameCancel = useRef(false);
+  const renamingRef = useRef<{ id: string; place: "chip" | "outline" | "title" } | null>(null);
   const nameRef = useRef(initialName);
   const promptRef = useRef("");
   const savedKey = useRef<string | null>(null);
@@ -1245,6 +1294,59 @@ export default function PitchEditor({
     });
   }
 
+  function beginRename(slide: PitchSlide, place: "chip" | "outline" | "title") {
+    renameCancel.current = false;
+    const next = { id: slide.id, place };
+    renamingRef.current = next;
+    setActiveId(slide.id);
+    setOpenSlideMenuId(null);
+    setRenameDraft(slideLabel(slide));
+    setRenaming(next);
+  }
+
+  function cancelRename() {
+    renameCancel.current = true;
+    renamingRef.current = null;
+    setRenaming(null);
+  }
+
+  function finishRename(raw: string) {
+    if (renameCancel.current) {
+      renameCancel.current = false;
+      renamingRef.current = null;
+      return;
+    }
+    const current = renamingRef.current;
+    if (!current) return;
+    renamingRef.current = null;
+    setRenaming(null);
+    const slide = (slidesRef.current ?? []).find((item) => item.id === current.id);
+    const next = raw.trim();
+    if (!slide || next === slideLabel(slide)) return;
+    const titledIndex = slide.name
+      ? -1
+      : slide.blocks.findIndex(
+          (block) =>
+            (block.type === "title" || block.type === "heading") &&
+            "text" in block &&
+            plainPitchText(block.text).trim()
+        );
+    rememberHistory();
+    if (titledIndex >= 0 && next) {
+      const blocks = slide.blocks.slice();
+      const block = blocks[titledIndex];
+      if (block && "text" in block) {
+        blocks[titledIndex] = { ...block, text: next };
+        commit({
+          slides: (slidesRef.current ?? []).map((item) => (item.id === slide.id ? { ...item, blocks } : item)),
+          id: slide.id,
+        });
+        return;
+      }
+    }
+    commit(renameSlide(slidesRef.current ?? [], current.id, next));
+  }
+
   function addSlide(afterId: string | null) {
     const current = slidesRef.current ?? deck;
     rememberHistory();
@@ -2137,11 +2239,28 @@ export default function PitchEditor({
           <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-1">
             {deck.map((item, index) => {
               const selected = item.id === resolvedActiveId;
+              const naming = renaming?.id === item.id && renaming.place === "chip";
+              if (naming) {
+                return (
+                  <span key={item.id} className="flex shrink-0 items-center gap-1">
+                    <span className="text-xs text-[var(--csc-accent)]">{index + 1}.</span>
+                    <SlideRenameField
+                      value={renameDraft}
+                      label={`Rename slide ${index + 1}`}
+                      onChange={setRenameDraft}
+                      onCommit={finishRename}
+                      onCancel={cancelRename}
+                    />
+                  </span>
+                );
+              }
               return (
                 <button
                   key={item.id}
                   type="button"
+                  title="Double-click to rename"
                   onClick={() => selectSlide(item.id)}
+                  onDoubleClick={() => beginRename(item, "chip")}
                   className={`shrink-0 rounded-md border px-2.5 py-1 text-xs transition-colors ${
                     selected
                       ? "border-[var(--csc-accent)] font-medium text-[var(--csc-accent)]"
@@ -2232,26 +2351,43 @@ export default function PitchEditor({
                         ⋮⋮
                       </button>
                     ) : null}
-                    <button
-                      type="button"
-                      onClick={() => selectSlide(item.id)}
-                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                    >
-                      <span
-                        className={`w-5 shrink-0 text-xs tabular-nums ${
-                          selected ? "font-semibold text-[var(--csc-accent)]" : "text-white/45"
-                        }`}
-                      >
-                        {index + 1}
+                    {renaming?.id === item.id && renaming.place === "outline" ? (
+                      <span className="flex min-w-0 flex-1 items-center gap-2">
+                        <span className="w-5 shrink-0 text-xs tabular-nums font-semibold text-[var(--csc-accent)]">
+                          {index + 1}
+                        </span>
+                        <SlideRenameField
+                          value={renameDraft}
+                          label={`Rename slide ${index + 1}`}
+                          onChange={setRenameDraft}
+                          onCommit={finishRename}
+                          onCancel={cancelRename}
+                        />
                       </span>
-                      <span
-                        className={`min-w-0 flex-1 truncate text-sm ${
-                          selected ? "font-medium text-white" : "text-white/80"
-                        }`}
+                    ) : (
+                      <button
+                        type="button"
+                        title="Double-click to rename"
+                        onClick={() => selectSlide(item.id)}
+                        onDoubleClick={() => beginRename(item, "outline")}
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
                       >
-                        {slideLabel(item)}
-                      </span>
-                    </button>
+                        <span
+                          className={`w-5 shrink-0 text-xs tabular-nums ${
+                            selected ? "font-semibold text-[var(--csc-accent)]" : "text-white/45"
+                          }`}
+                        >
+                          {index + 1}
+                        </span>
+                        <span
+                          className={`min-w-0 flex-1 truncate text-sm ${
+                            selected ? "font-medium text-white" : "text-white/80"
+                          }`}
+                        >
+                          {slideLabel(item)}
+                        </span>
+                      </button>
+                    )}
                     {item.reveal === "steps" ? (
                       <span className="shrink-0 text-[11px] text-white/40" title="Reveals step by step">
                         Steps
@@ -2289,9 +2425,25 @@ export default function PitchEditor({
                       <p className="text-xs font-medium text-white/45">
                         {unitNoun} {index + 1} of {deck.length}
                       </p>
-                      <h2 className="mt-0.5 truncate text-lg font-semibold text-white">
-                        {slideLabel(slide)}
-                      </h2>
+                      {renaming?.id === slide.id && renaming.place === "title" ? (
+                        <h2 className="mt-0.5 text-lg font-semibold text-white">
+                          <SlideRenameField
+                            value={renameDraft}
+                            label={`Rename slide ${index + 1}`}
+                            onChange={setRenameDraft}
+                            onCommit={finishRename}
+                            onCancel={cancelRename}
+                          />
+                        </h2>
+                      ) : (
+                        <h2
+                          className="mt-0.5 truncate text-lg font-semibold text-white"
+                          title="Double-click to rename"
+                          onDoubleClick={() => beginRename(slide, "title")}
+                        >
+                          {slideLabel(slide)}
+                        </h2>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2.5">

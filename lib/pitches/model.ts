@@ -21,6 +21,7 @@ import { YEAR_IN_REVIEW_NAME, YEAR_IN_REVIEW_PROMPT, yearInReviewSlides } from "
 import { WRAPPED_2026_NAME, WRAPPED_2026_PROMPT, wrapped2026Slides } from "@/lib/pitches/wrapped-2026";
 import { VISIT_BELLEVUE_NAME, VISIT_BELLEVUE_PROMPT, visitBellevueSlides } from "@/lib/pitches/visit-bellevue";
 import { pitchCategoryFrom, pitchWorkFrom } from "@/lib/pitches/library";
+import { slideNameFrom } from "@/lib/pitches/structure";
 import {
   allPitchLogos,
   defaultPitchLogoId,
@@ -545,6 +546,7 @@ function sanitizeSlides(value: unknown): PitchSlide[] | null {
       ...slide,
       image: safeImage(slide.image, SEED_PHOTO),
       ...(video ? { video, ...(videoLabel ? { videoLabel } : { videoLabel: undefined }) } : { video: undefined, videoLabel: undefined }),
+      name: slideNameFrom(slide.name),
       wash: washFrom(slide.wash),
       copyColor: typeof slide.copyColor === "string" ? safeCopyColor(slide.copyColor) : undefined,
       reveal: revealMode(slide.reveal),

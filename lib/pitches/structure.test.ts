@@ -28,6 +28,7 @@ import {
   removeBlock,
   removeListItem,
   removeSlide,
+  renameSlide,
   removeTableRow,
 } from "./structure";
 
@@ -94,6 +95,15 @@ assert.equal(
   "/pitch/library/chant-garden-phone-selfie.jpg"
 );
 assert.equal(acceptSlides(duplicated.slides)?.length, 3);
+
+const renamed = renameSlide(start, "title", "  Opening night  ");
+if ("error" in renamed) throw new Error(renamed.error);
+assert.equal(renamed.slides[0]?.name, "Opening night");
+assert.equal(acceptSlides(renamed.slides)?.[0]?.name, "Opening night");
+const cleared = renameSlide(renamed.slides, "title", "   ");
+if ("error" in cleared) throw new Error(cleared.error);
+assert.equal(cleared.slides[0]?.name, undefined);
+assert.equal("error" in renameSlide(start, "missing", "Nope"), true);
 
 const removed = removeSlide(inserted.slides, inserted.id ?? "");
 if ("error" in removed) throw new Error(removed.error);

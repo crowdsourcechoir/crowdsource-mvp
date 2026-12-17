@@ -190,6 +190,28 @@ function cloneBlock(block: CopyBlock): CopyBlock {
   return { ...block };
 }
 
+export const SLIDE_NAME_MAX = 80;
+
+/** A slide's outline name. Blank clears it so the title or id shows again. */
+export function slideNameFrom(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const text = value.trim().replace(/\s+/g, " ");
+  if (!text) return undefined;
+  return text.slice(0, SLIDE_NAME_MAX);
+}
+
+export function renameSlide(slides: PitchSlide[], id: string, name: string): SlideEdit {
+  const index = slides.findIndex((slide) => slide.id === id);
+  if (index < 0) return { error: "That slide is gone." };
+  const next = slides.slice();
+  const slide = { ...next[index]! };
+  const named = slideNameFrom(name);
+  if (named) slide.name = named;
+  else delete slide.name;
+  next[index] = slide;
+  return { slides: next, id };
+}
+
 export function duplicateSlide(slides: PitchSlide[], id: string): SlideEdit {
   const index = slides.findIndex((slide) => slide.id === id);
   if (index < 0) return { slides };
