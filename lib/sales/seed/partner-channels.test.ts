@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { PARTNER_CHANNEL_SEEDS, partnerChannelDraft } from "./partner-channels";
 
-assert.equal(PARTNER_CHANNEL_SEEDS.length, 4);
+assert.equal(PARTNER_CHANNEL_SEEDS.length, 5);
 assert.deepEqual(
   PARTNER_CHANNEL_SEEDS.map((seed) => [seed.channel, seed.name]),
   [
@@ -9,6 +9,7 @@ assert.deepEqual(
     ["dmc", "PRA"],
     ["amc", "Smithbucklin"],
     ["amc", "Kellen"],
+    ["amc", "Association Management Center"],
   ]
 );
 

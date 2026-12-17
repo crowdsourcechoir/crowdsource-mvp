@@ -111,7 +111,7 @@
     },
     {
       "path": "/api/sales/cron/seed-partner-channels",
-      "schedule": "15 18 * * *"
+      "schedule": "45 20 * * *"
     },
     {
       "path": "/api/sales/cron/seed-partner-channels",

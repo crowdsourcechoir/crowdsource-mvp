@@ -221,6 +221,54 @@ export const PARTNER_CHANNEL_SEEDS: readonly PartnerChannelSeed[] = [
       },
     ],
   },
+  {
+    channel: "amc",
+    name: "Association Management Center",
+    websiteUrl: "https://connect2amc.com",
+    locationCity: "Schaumburg",
+    locationRegion: "IL",
+    locationCountry: "US",
+    organizationTypeKey: "event_agency",
+    salesInitiative: "booking_agents",
+    opportunityTypeKey: "other",
+    forceManualQueue: true,
+    runPipeline: false,
+    primaryEmail: "cbagnasco@connect2amc.com",
+    manualEventName: "Association conferences — Anthem Experience",
+    manualQueueTitle: "Association Management Center — association management partnership",
+    manualQueueDescription:
+      "Association management company in Schaumburg, with a Chicago office. Serves national and international associations and runs their conferences through a strategic events team. They can introduce an Anthem Experience across those client meetings. Events lead is Colleen Bagnasco. CEO is Steve Smith. Business development is Mike Norbut.",
+    contacts: [
+      {
+        fullName: "Colleen Bagnasco",
+        email: "cbagnasco@connect2amc.com",
+        roleTitle: "Vice President of Strategic Event Management",
+        roleCategory: "partnerships",
+        emailVerificationStatus: "verified_deliverable",
+        primary: true,
+        roleDescription:
+          "Leads strategy and delivery of events for AMC's association clients, with P&L for the meetings team. Hunter Email Finder, then Verifier valid, score 100.",
+      },
+      {
+        fullName: "Steve Smith",
+        email: "ssmith@connect2amc.com",
+        roleTitle: "Chief Executive Officer and Managing Partner",
+        roleCategory: "executive",
+        emailVerificationStatus: "verified_deliverable",
+        roleDescription:
+          "CEO and managing partner. Hunter Email Finder, then Verifier valid, score 100.",
+      },
+      {
+        fullName: "Mike Norbut",
+        email: "mnorbut@connect2amc.com",
+        roleTitle: "Vice President of Business Development",
+        roleCategory: "partnerships",
+        emailVerificationStatus: "verified_deliverable",
+        roleDescription:
+          "Vice President of Business Development. The doorway for a new program across client associations. Hunter Email Finder, then Verifier valid, score 100.",
+      },
+    ],
+  },
 ];
 
 export function partnerChannelDraft(
