@@ -23,6 +23,7 @@ import {
   NAFSA_LA_ID,
   FAN_CHANT_ID,
   YEAR_IN_REVIEW_ID,
+  WRAPPED_2026_ID,
   listLoadedPitches,
   listMasterPitchLogos,
   mergeSlides,
@@ -93,6 +94,7 @@ assert.equal(reserved.pitch.passwordHash, "salt:hash");
 
 const listed = listLoadedPitches(empty, sobeca);
 assert.deepEqual(listed.map((pitch) => pitch.id), [
+  WRAPPED_2026_ID,
   HUMAN_TECH_WEEK_ID,
   YEAR_IN_REVIEW_ID,
   FAN_CHANT_ID,
@@ -105,6 +107,14 @@ assert.deepEqual(listed.map((pitch) => pitch.id), [
   INITIAL_MEETING_ID,
   SOBECA_PITCH_ID,
 ]);
+const wrappedPitch = listed.find((pitch) => pitch.id === WRAPPED_2026_ID);
+assert.equal(wrappedPitch?.href, "/pitch/2026-wrapped");
+assert.equal(wrappedPitch?.name, "2026 Wrapped");
+assert.equal(wrappedPitch?.live, true);
+assert.equal(wrappedPitch?.slides.length, 15);
+assert.equal(wrappedPitch?.slides[1]?.blocks.some((block) => block.type === "video" && block.src === ""), true);
+assert.equal(wrappedPitch?.slides[2]?.blocks.some((block) => block.type === "video" && block.src === ""), true);
+assert.equal(wrappedPitch?.slides[10]?.blocks.some((block) => block.type === "video" && block.src === ""), true);
 const yearPitch = listed.find((pitch) => pitch.id === YEAR_IN_REVIEW_ID);
 assert.equal(yearPitch?.href, "/pitch/year-in-review");
 assert.equal(yearPitch?.live, false);
@@ -241,7 +251,7 @@ assert.equal("passwordHash" in toAdmin(meetingRow!), false);
 assert.equal(findLoadedPitch(assigned.state, INITIAL_MEETING_ID, sobeca)?.updatedAt, "2026-11-05T03:00:00.000Z");
 const afterAssign = listLoadedPitches(assigned.state, sobeca).map((pitch) => pitch.id);
 assert.ok(afterAssign.indexOf(INITIAL_MEETING_ID) < afterAssign.indexOf("strategy"));
-assert.equal(afterAssign[0], HUMAN_TECH_WEEK_ID);
+assert.equal(afterAssign[0], WRAPPED_2026_ID);
 
 const filed = applyPitchPatch(
   empty,

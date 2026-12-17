@@ -18,6 +18,7 @@ import {
 } from "@/lib/pitches/fan-chant";
 import { STRATEGY_NAME, STRATEGY_PROMPT, strategySlides } from "@/lib/pitches/strategy";
 import { YEAR_IN_REVIEW_NAME, YEAR_IN_REVIEW_PROMPT, yearInReviewSlides } from "@/lib/pitches/year-in-review";
+import { WRAPPED_2026_NAME, WRAPPED_2026_PROMPT, wrapped2026Slides } from "@/lib/pitches/wrapped-2026";
 import { VISIT_BELLEVUE_NAME, VISIT_BELLEVUE_PROMPT, visitBellevueSlides } from "@/lib/pitches/visit-bellevue";
 import { pitchCategoryFrom, pitchWorkFrom } from "@/lib/pitches/library";
 import {
@@ -57,6 +58,7 @@ export const HUMAN_TECH_WEEK_ID = "human-tech-week";
 export const GATHER_PITCH_ID = "gather";
 export const FAN_CHANT_ID = "fan-chant";
 export const YEAR_IN_REVIEW_ID = "year-in-review";
+export const WRAPPED_2026_ID = "2026-wrapped";
 
 export const SOBECA_PITCH_PROMPT =
   "Public pitch for the SoBECA Song Garden: a living participatory arts initiative for the arts district, and an invitation to create it together.";
@@ -69,6 +71,7 @@ const MAX_NAME = 80;
 
 /** Untouched built-in decks stay in the order they were added. A save moves that deck to the top. */
 const BUILTIN_UPDATED_AT: Record<string, string> = {
+  [WRAPPED_2026_ID]: "2026-12-17T18:00:00.000Z",
   [HUMAN_TECH_WEEK_ID]: "2026-12-15T20:30:00.000Z",
   [YEAR_IN_REVIEW_ID]: "2026-12-13T18:00:00.000Z",
   [FAN_CHANT_ID]: "2026-12-08T21:00:00.000Z",
@@ -1038,7 +1041,8 @@ export function normalizeWebPitches(raw: unknown): WebPitchesState {
         id !== HUMAN_TECH_WEEK_ID &&
         id !== GATHER_PITCH_ID &&
         id !== FAN_CHANT_ID &&
-        id !== YEAR_IN_REVIEW_ID
+        id !== YEAR_IN_REVIEW_ID &&
+        id !== WRAPPED_2026_ID
       ) {
         continue;
       }
@@ -1115,6 +1119,10 @@ function takenSlugs(state: WebPitchesState, exceptId?: string): Set<string> {
     taken.add(YEAR_IN_REVIEW_ID);
     taken.add(storedSlug(state, YEAR_IN_REVIEW_ID, YEAR_IN_REVIEW_ID));
   }
+  if (exceptId !== WRAPPED_2026_ID) {
+    taken.add(WRAPPED_2026_ID);
+    taken.add(storedSlug(state, WRAPPED_2026_ID, WRAPPED_2026_ID));
+  }
   for (const pitch of state.custom) {
     if (pitch.id !== exceptId) taken.add(pitch.slug);
   }
@@ -1161,6 +1169,7 @@ export function listLoadedPitches(
   const gatherOverride = state.overrides[GATHER_PITCH_ID];
   const fanChantOverride = state.overrides[FAN_CHANT_ID];
   const yearOverride = state.overrides[YEAR_IN_REVIEW_ID];
+  const wrappedOverride = state.overrides[WRAPPED_2026_ID];
   const meetingSlides =
     meetingOverride?.slides && meetingOverride.slides.length > 0
       ? cloneSlides(meetingOverride.slides)
@@ -1180,10 +1189,15 @@ export function listLoadedPitches(
   const gatherSlug = storedSlug(state, GATHER_PITCH_ID, GATHER_PITCH_ID);
   const fanChantSlug = storedSlug(state, FAN_CHANT_ID, FAN_CHANT_ID);
   const yearSlug = storedSlug(state, YEAR_IN_REVIEW_ID, YEAR_IN_REVIEW_ID);
+  const wrappedSlug = storedSlug(state, WRAPPED_2026_ID, WRAPPED_2026_ID);
   const yearDeck =
     yearOverride?.slides && yearOverride.slides.length > 0
       ? cloneSlides(yearOverride.slides)
       : cloneSlides(yearInReviewSlides);
+  const wrappedDeck =
+    wrappedOverride?.slides && wrappedOverride.slides.length > 0
+      ? cloneSlides(wrappedOverride.slides)
+      : cloneSlides(wrapped2026Slides);
   const bellevueDeck =
     bellevueOverride?.slides && bellevueOverride.slides.length > 0
       ? cloneSlides(bellevueOverride.slides)
@@ -1410,11 +1424,26 @@ export function listLoadedPitches(
     ...libraryFields(YEAR_IN_REVIEW_ID, yearSlug, yearName, yearOverride, logos),
     slides: yearDeck,
   };
+  const wrappedName = wrappedOverride?.name || WRAPPED_2026_NAME;
+  const wrapped: LoadedPitch = {
+    id: WRAPPED_2026_ID,
+    slug: wrappedSlug,
+    name: wrappedName,
+    title: pitchTitle(wrappedDeck, WRAPPED_2026_NAME),
+    prompt: wrappedOverride?.prompt || WRAPPED_2026_PROMPT,
+    live: wrappedOverride?.live !== false,
+    passwordHash: hashOrNull(wrappedOverride?.passwordHash),
+    href: hrefForPitch(WRAPPED_2026_ID, wrappedSlug),
+    builtin: true,
+    organizationId: organizationIdFrom(wrappedOverride?.organizationId) ?? null,
+    ...libraryFields(WRAPPED_2026_ID, wrappedSlug, wrappedName, wrappedOverride, logos),
+    slides: wrappedDeck,
+  };
   const retiredNafsa = new Set([NAFSA_ID, nafsaSlug]);
   const custom = state.custom
     .filter((pitch) => !retiredNafsa.has(pitch.slug))
     .map((pitch) => presentCustom(pitch, logos));
-  return [sobecaPitch, meeting, strategy, bellevue, conference, nafsa, nafsaLa, humanTech, gather, fanChant, year, ...custom].sort((a, b) => {
+  return [sobecaPitch, meeting, strategy, bellevue, conference, nafsa, nafsaLa, humanTech, gather, fanChant, year, wrapped, ...custom].sort((a, b) => {
     if (a.updatedAt !== b.updatedAt) return a.updatedAt < b.updatedAt ? 1 : -1;
     return a.name.localeCompare(b.name);
   });
@@ -1596,6 +1625,8 @@ export function applyPitchPatch(
                       ? cloneSlides(fanChantSlides)
                       : current.id === YEAR_IN_REVIEW_ID
                         ? cloneSlides(yearInReviewSlides)
+                        : current.id === WRAPPED_2026_ID
+                          ? cloneSlides(wrapped2026Slides)
                         : current.builtin
                         ? current.slides
                         : seedSlides(name, prompt);
@@ -1678,7 +1709,8 @@ export function applyPitchPatch(
     current.id === HUMAN_TECH_WEEK_ID ||
     current.id === GATHER_PITCH_ID ||
     current.id === FAN_CHANT_ID ||
-    current.id === YEAR_IN_REVIEW_ID
+    current.id === YEAR_IN_REVIEW_ID ||
+    current.id === WRAPPED_2026_ID
   ) {
     if (patch.reset) override.slides = null;
     else if (patch.slides !== undefined) override.slides = slides;

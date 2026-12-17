@@ -436,13 +436,19 @@ function Block({
   if (block.type === "video") {
     const width = resolvePagePhotoWidth(block.width);
     const height = clampPageVideoHeight(block.height);
-    const picture = <PitchInsetVideo src={block.src} label={block.alt} fill={Boolean(height)} />;
+    const picture = block.src ? (
+      <PitchInsetVideo src={block.src} label={block.alt} fill={Boolean(height)} />
+    ) : (
+      <div className="flex h-full min-h-40 w-full items-center justify-center border border-[#CFFF81]/70 bg-black/70 px-4 text-center">
+        <p className="text-sm uppercase tracking-[0.18em] text-[#CFFF81]">{block.alt || "Square video"}</p>
+      </div>
+    );
     const top = bareTop ? "" : "mt-8";
     const frame = {
       width: `${width}%`,
       ...(height ? { aspectRatio: `100 / ${height}` } : {}),
     };
-    if (!session || !block.src) {
+    if (!session) {
       return (
         <div className={`relative ${top}`} style={frame}>
           {height ? <div className="absolute inset-0">{picture}</div> : picture}

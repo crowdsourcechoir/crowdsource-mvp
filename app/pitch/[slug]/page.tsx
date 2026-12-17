@@ -3,11 +3,12 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { Bebas_Neue, Space_Mono } from "next/font/google";
 import PitchSlideshow from "@/components/pitch/PitchSlideshow";
+import WrappedCarousel from "@/components/pitch/WrappedCarousel";
 import PitchPasswordGate from "@/components/pitch/PitchPasswordGate";
 import PitchUnavailable from "@/components/pitch/PitchUnavailable";
 import PitchDeck from "@/app/sobeca-song-garden/PitchDeck";
 import { pitchGateCookie } from "@/lib/pitches/gate";
-import { pitchDescription, SOBECA_PITCH_ID } from "@/lib/pitches/model";
+import { pitchDescription, SOBECA_PITCH_ID, WRAPPED_2026_ID } from "@/lib/pitches/model";
 import { loadPitch } from "@/lib/pitches/service";
 import { placedPitchHrefFor } from "@/lib/spaces/service";
 import { signedInOwner } from "@/lib/operators/current";
@@ -52,6 +53,16 @@ export default async function PitchPage({ params }: PageProps) {
 
   if (pitch.id === SOBECA_PITCH_ID) {
     return <PitchDeck slides={pitch.slides} displayClass={display.className} monoClass={mono.className} />;
+  }
+  if (pitch.id === WRAPPED_2026_ID) {
+    return (
+      <WrappedCarousel
+        slides={pitch.slides}
+        displayClass={display.className}
+        monoClass={mono.className}
+        logo={pitch.logoAsset}
+      />
+    );
   }
   return <PitchSlideshow slides={pitch.slides} displayClass={display.className} monoClass={mono.className} logo={pitch.logoAsset} />;
 }
