@@ -22,6 +22,7 @@ export function PitchMediaLibrary({
   videosOnly = false,
   overlay,
   uploading,
+  statusMessage = null,
   onClose,
   onPickPhoto,
   onPickVideo,
@@ -41,6 +42,8 @@ export function PitchMediaLibrary({
   videosOnly?: boolean;
   overlay?: { enabled: boolean; amount: number; color?: string };
   uploading: boolean;
+  /** Shown in the dialog so upload errors aren’t hidden behind the modal. */
+  statusMessage?: string | null;
   onClose: () => void;
   onPickPhoto: (photo: LibraryPhoto) => void;
   onPickVideo?: (video: LibraryVideo) => void;
@@ -104,9 +107,9 @@ export function PitchMediaLibrary({
               type="file"
               accept={
                 videosOnly
-                  ? "video/mp4,video/webm,video/quicktime"
+                  ? "video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
                   : allowVideo
-                    ? "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+                    ? "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
                     : "image/jpeg,image/png,image/webp,image/gif"
               }
               className="sr-only"
@@ -115,12 +118,29 @@ export function PitchMediaLibrary({
                 const file = event.target.files?.[0];
                 event.target.value = "";
                 if (!file) return;
-                if ((videosOnly || file.type.startsWith("video/")) && onUploadVideo) onUploadVideo(file);
-                else onUploadPhoto(file);
+                if ((videosOnly || file.type.startsWith("video/") || /\.(mp4|webm|mov)$/i.test(file.name)) && onUploadVideo) {
+                  onUploadVideo(file);
+                } else {
+                  onUploadPhoto(file);
+                }
               }}
             />
           </label>
         </div>
+
+        {statusMessage ? (
+          <p
+            role="status"
+            aria-live="polite"
+            className={`mt-3 rounded border px-3 py-2 text-sm ${
+              uploading
+                ? "border-[var(--csc-accent)]/40 text-[var(--csc-accent)]"
+                : "border-amber-500/50 bg-amber-950/40 text-amber-100"
+            }`}
+          >
+            {statusMessage}
+          </p>
+        ) : null}
 
         {videosOnly ? null : (
         <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Media filters">

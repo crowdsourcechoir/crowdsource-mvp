@@ -8,6 +8,7 @@ import { DEFAULT_COPY_COLOR } from "@/lib/sobeca-pitch/copy";
 import { PHOTO_LIBRARY } from "@/lib/pitches/photo-library";
 import { directVideoUrl } from "@/lib/pitches/video-source";
 import { uploadedLibraryVideos, videoTitleFromFilename, type LibraryVideo } from "@/lib/pitches/video-library";
+import { pitchUploadLimitError } from "@/lib/pitches/upload-limits";
 import { plainPitchText } from "@/lib/pitches/rich-text";
 import { paragraphIndentChoice, sectionIndentDefault } from "@/lib/pitches/section-indent";
 import { SOBECA_PITCH_ID } from "@/lib/pitches/model";
@@ -106,8 +107,30 @@ function cloneSlides(slides: PitchSlide[]): PitchSlide[] {
 
 async function uploadFailure(response: Response): Promise<string> {
   const detail = await response.text().catch(() => "");
-  if (response.status === 413 || /maximum allowed size|payload too large|entity too large/i.test(detail)) {
-    return "Storage rejected that file. It is larger than the storage limit.";
+  if (
+    response.status === 413 ||
+    /maximum allowed size|payload too large|entity too large|object exceeded|file size/i.test(detail)
+  ) {
+    return "Storage rejected that file. Raise the Supabase Storage global file size limit above the video size, then try again.";
+  }
+  if (detail.trim()) {
+    try {
+      const parsed = JSON.parse(detail) as { error?: string; message?: string };
+      if (typeof parsed.error === "string" && parsed.error.trim()) return parsed.error.trim();
+      if (typeof parsed.message === "string" && parsed.message.trim()) return parsed.message.trim();
+    } catch {
+      /* plain text */
+    }
+  }
+  return `Upload failed (${response.status || "network"}).`;
+}
+
+function uploadCaughtError(err: unknown): string {
+  if (err instanceof Error && err.message.trim()) {
+    if (/failed to fetch|networkerror|load failed/i.test(err.message)) {
+      return "Upload could not finish. Check the connection, or raise the Supabase Storage file size limit if the clip is large.";
+    }
+    return err.message;
   }
   return "Upload failed";
 }
@@ -343,6 +366,7 @@ export default function PitchEditor({
   const [saving, setSaving] = useState(false);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [uploadingInlineKey, setUploadingInlineKey] = useState<string | null>(null);
+  const [mediaUploadStatus, setMediaUploadStatus] = useState<string | null>(null);
   const [blockKeys, setBlockKeys] = useState<Record<string, string[]>>({});
   const blockKeysRef = useRef(blockKeys);
   blockKeysRef.current = blockKeys;
@@ -424,10 +448,11 @@ export default function PitchEditor({
   function showToast(message: string) {
     setToast(message);
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    const holdMs = message.length > 48 ? 8000 : 3500;
     toastTimerRef.current = window.setTimeout(() => {
       toastTimerRef.current = null;
       setToast(null);
-    }, 3000);
+    }, holdMs);
   }
 
   useEffect(() => {
@@ -435,6 +460,14 @@ export default function PitchEditor({
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     };
   }, []);
+
+  const mediaOpenKey =
+    mediaTarget == null
+      ? null
+      : `${mediaTarget.kind}:${"slideId" in mediaTarget ? mediaTarget.slideId : ""}`;
+  useEffect(() => {
+    if (mediaOpenKey) setMediaUploadStatus(null);
+  }, [mediaOpenKey]);
 
   function currentDraftKey() {
     const currentSlides = slidesRef.current;
@@ -848,7 +881,14 @@ export default function PitchEditor({
   }
 
   async function replaceMedia(slide: PitchSlide, file: File, kind: "image" | "video") {
+    const limitError = pitchUploadLimitError(kind, file.size);
+    if (limitError) {
+      setMediaUploadStatus(limitError);
+      showToast(limitError);
+      return;
+    }
     setUploadingId(slide.id);
+    setMediaUploadStatus(kind === "video" ? "Uploading video…" : "Uploading photo…");
     try {
       const prepared = await fetch(`/api/pitches/${id}/background`, {
         method: "POST",
@@ -861,7 +901,7 @@ export default function PitchEditor({
           kind,
         }),
       });
-      const prep = await prepared.json();
+      const prep = await prepared.json().catch(() => ({}));
       if (!prepared.ok) throw new Error(prep.error ?? "Could not prepare upload");
       const put = await fetch(prep.upload.signedUrl, {
         method: "PUT",
@@ -877,9 +917,13 @@ export default function PitchEditor({
       });
       slidesRef.current = next;
       setSlides(next);
+      setMediaUploadStatus(null);
+      setMediaTarget(null);
       showToast(kind === "video" ? "Video uploaded" : "Photo uploaded");
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Upload failed");
+      const message = uploadCaughtError(err);
+      setMediaUploadStatus(message);
+      showToast(message);
     } finally {
       setUploadingId(null);
     }
@@ -892,7 +936,14 @@ export default function PitchEditor({
     apply: (url: string, alt: string) => void,
     kind: "image" | "video" = "image"
   ) {
+    const limitError = pitchUploadLimitError(kind, file.size);
+    if (limitError) {
+      setMediaUploadStatus(limitError);
+      showToast(limitError);
+      return;
+    }
     setUploadingInlineKey(targetKey);
+    setMediaUploadStatus(kind === "video" ? "Uploading video…" : "Uploading photo…");
     try {
       const prepared = await fetch(`/api/pitches/${id}/background`, {
         method: "POST",
@@ -905,7 +956,7 @@ export default function PitchEditor({
           kind,
         }),
       });
-      const prep = await prepared.json();
+      const prep = await prepared.json().catch(() => ({}));
       if (!prepared.ok) throw new Error(prep.error ?? "Could not prepare upload");
       const put = await fetch(prep.upload.signedUrl, {
         method: "PUT",
@@ -916,9 +967,13 @@ export default function PitchEditor({
       const url = prep.upload.publicUrl as string;
       const alt = videoTitleFromFilename(file.name) || (kind === "video" ? "Video" : "Supporting image");
       apply(url, alt);
+      setMediaUploadStatus(null);
+      setMediaTarget(null);
       showToast(kind === "video" ? "Video uploaded" : "Supporting photo uploaded");
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Upload failed");
+      const message = uploadCaughtError(err);
+      setMediaUploadStatus(message);
+      showToast(message);
     } finally {
       setUploadingInlineKey(null);
     }
@@ -1879,6 +1934,15 @@ export default function PitchEditor({
       backLabel="← Pitches"
     >
       <div>
+        {toast ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-none fixed bottom-6 left-1/2 z-[80] max-w-[min(32rem,92vw)] -translate-x-1/2 rounded-lg border border-[var(--csc-accent)]/50 bg-black/95 px-4 py-2.5 text-center text-sm text-[var(--csc-accent)] shadow-xl"
+          >
+            {toast}
+          </div>
+        ) : null}
         <div
           ref={lineEl}
           aria-hidden
@@ -1932,7 +1996,6 @@ export default function PitchEditor({
                     Retry
                   </button>
                 ) : null}
-                {toast ? <span className="text-[var(--csc-accent)]">· {toast}</span> : null}
               </div>
             </div>
 
@@ -2887,6 +2950,7 @@ export default function PitchEditor({
             allowVideo={mediaTarget.kind === "slide" || mediaTarget.kind === "video" || mediaTarget.kind === "new-video"}
             videosOnly={mediaTarget.kind === "video" || mediaTarget.kind === "new-video"}
             uploading={Boolean(uploadingId) || Boolean(uploadingInlineKey)}
+            statusMessage={mediaUploadStatus}
             overlay={
               mediaTarget.kind === "slide"
                 ? {
@@ -2898,7 +2962,10 @@ export default function PitchEditor({
                   }
                 : undefined
             }
-            onClose={() => setMediaTarget(null)}
+            onClose={() => {
+              setMediaUploadStatus(null);
+              setMediaTarget(null);
+            }}
             onPickPhoto={(photo) => {
               const target = mediaTarget;
               rememberHistory();
