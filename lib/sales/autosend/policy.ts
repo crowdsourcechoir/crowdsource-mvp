@@ -389,7 +389,7 @@ export function autoSendSkipReason(input: AutoSendGateInput, todayYmd: string): 
     return "event date is outside the window";
   }
   if (band === "annual_tbd") {
-    const seasonal = lane === "sponsorship" || lane === "partnership";
+    const seasonal = lane === "partnership";
     const pricedLarge =
       lane === "large" && pricedAtLeastFee(input.suggestedFee, input.potentialAmount);
     if (!seasonal && !pricedLarge) return "event date is outside the window";
