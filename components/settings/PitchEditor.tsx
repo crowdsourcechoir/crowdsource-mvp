@@ -2005,6 +2005,9 @@ export default function PitchEditor({
                           }}
                           className="mt-1 w-full rounded-md border border-white/15 bg-black px-2.5 py-1.5 font-mono text-xs text-white focus:border-[var(--csc-accent)] focus:outline-none"
                         />
+                        <span className="mt-1 block text-[11px] text-white/45">
+                          Visitors open this link. /2026-wrapped works, and so does /pitch/anthem.
+                        </span>
                       </label>
                       <div className="flex items-center gap-2">
                         <EditorButton
@@ -2738,6 +2741,9 @@ export default function PitchEditor({
                       onBlur={() => void saveAddress(href)}
                       className="mt-1 w-full rounded-md border border-white/15 bg-black px-3 py-2 font-mono text-sm text-white focus:border-[var(--csc-accent)] focus:outline-none"
                     />
+                    <span className="mt-1 block text-[11px] text-white/45">
+                      Visitors open this link. /2026-wrapped works, and so does /pitch/anthem.
+                    </span>
                   </label>
 
                   <div className="grid gap-3 sm:grid-cols-2">

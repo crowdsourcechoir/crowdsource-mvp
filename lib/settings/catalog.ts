@@ -400,7 +400,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
           "Live scrolling page in the editor and on the public deck, with real typography, co-branded logos, and photo grades. Extra copy extends the page so it scrolls instead of cropping",
           "Playback settings with Show all vs Step by step timing and a Prev / Next click scrubber (Opening state through Step X of Y and Closing reveal)",
           "Live autosave status (Saving… / All changes saved / Retry) with Cmd/Ctrl+S manual flush",
-          "Share & access popover grouping Live status, editable public address, Copy link, and password protection",
+          "Share & access popover grouping Live status, an editable public address such as /2026-wrapped, Copy link, and password protection",
           "Pitch settings slide-over drawer housing internal name, work, category, sales organization, co-brand logos, and creative brief",
           "Contextual menus for Duplicate, Reset to starting deck, and Delete slide with consequence prompts and one-click Undo recovery",
           "Add, duplicate, reorder, and delete slides. Duplicate slide and Delete slide sit on the slide header, beside Add in the outline, and in the pitch menu. Double-click a slide name to rename it",

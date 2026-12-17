@@ -746,13 +746,21 @@ assert.equal(junk.overrides["not-a-pitch"], undefined);
 assert.equal(junk.custom.length, 1);
 assert.equal(junk.custom[0]?.id, "pitch_abcd");
 
-assert.deepEqual(parsePitchUrl("anthem", INITIAL_MEETING_ID), { slug: "anthem" });
-assert.deepEqual(parsePitchUrl("/pitch/anthem-experience/", "pitch_abcd"), { slug: "anthem-experience" });
-assert.deepEqual(parsePitchUrl("/sobeca-song-garden", SOBECA_PITCH_ID), { slug: SOBECA_PITCH_ID });
+assert.deepEqual(parsePitchUrl("anthem", INITIAL_MEETING_ID), { slug: "anthem", href: "/pitch/anthem" });
+assert.deepEqual(parsePitchUrl("/pitch/anthem-experience/", "pitch_abcd"), { slug: "anthem-experience", href: "/pitch/anthem-experience" });
+assert.deepEqual(parsePitchUrl("/sobeca-song-garden", SOBECA_PITCH_ID), { slug: SOBECA_PITCH_ID, href: "/sobeca-song-garden" });
 assert.equal("error" in parsePitchUrl("/sobeca-song-garden", INITIAL_MEETING_ID), true);
-assert.deepEqual(parsePitchUrl("/gather", GATHER_PITCH_ID), { slug: GATHER_PITCH_ID });
+assert.deepEqual(parsePitchUrl("/gather", GATHER_PITCH_ID), { slug: GATHER_PITCH_ID, href: "/gather" });
 assert.equal("error" in parsePitchUrl("/gather", INITIAL_MEETING_ID), true);
 assert.equal("error" in parsePitchUrl("/pitch/../admin", INITIAL_MEETING_ID), true);
+assert.deepEqual(parsePitchUrl("https://app.crowdsourcechoir.com/2026-wrapped", WRAPPED_2026_ID), {
+  slug: "2026-wrapped",
+  href: "/2026-wrapped",
+});
+assert.deepEqual(parsePitchUrl("/2026-wrapped/", WRAPPED_2026_ID), { slug: "2026-wrapped", href: "/2026-wrapped" });
+assert.equal("error" in parsePitchUrl("/admin", WRAPPED_2026_ID), true);
+assert.equal("error" in parsePitchUrl("/fan-chant", WRAPPED_2026_ID), true);
+assert.deepEqual(parsePitchUrl("/fan-chant", FAN_CHANT_ID), { slug: FAN_CHANT_ID, href: "/fan-chant" });
 assert.equal(hrefForPitch(SOBECA_PITCH_ID, SOBECA_PITCH_ID), "/sobeca-song-garden");
 assert.equal(hrefForPitch(GATHER_PITCH_ID, GATHER_PITCH_ID), "/gather");
 assert.equal(hrefForPitch(GATHER_PITCH_ID, "gather-boston"), "/pitch/gather-boston");
@@ -795,6 +803,36 @@ if ("error" in meetingUrl) throw new Error("meeting rename failed");
 assert.equal(meetingUrl.pitch.href, "/pitch/first-meeting");
 assert.equal(findLoadedPitch(meetingUrl.state, INITIAL_MEETING_ID, sobeca)?.href, "/pitch/first-meeting");
 assert.equal(findLoadedPitch(meetingUrl.state, "first-meeting", sobeca)?.id, INITIAL_MEETING_ID);
+
+const wrapped = findLoadedPitch(empty, WRAPPED_2026_ID, sobeca);
+assert.ok(wrapped);
+assert.equal(wrapped?.href, "/pitch/2026-wrapped");
+const rooted = applyPitchPatch(empty, wrapped!, { slug: "https://app.crowdsourcechoir.com/2026-wrapped" }, "2026-12-17T23:40:00.000Z");
+assert.ok(!("error" in rooted));
+if ("error" in rooted) throw new Error("root address failed");
+assert.equal(rooted.pitch.href, "/2026-wrapped");
+assert.equal(rooted.state.overrides[WRAPPED_2026_ID]?.publicPath, "/2026-wrapped");
+assert.equal(findLoadedPitch(normalizeWebPitches(rooted.state), WRAPPED_2026_ID, sobeca)?.href, "/2026-wrapped");
+const restored = applyPitchPatch(rooted.state, rooted.pitch, { slug: "/pitch/2026-wrapped" }, "2026-12-17T23:41:00.000Z");
+assert.ok(!("error" in restored));
+if ("error" in restored) throw new Error("restore address failed");
+assert.equal(restored.pitch.href, "/pitch/2026-wrapped");
+assert.equal(restored.state.overrides[WRAPPED_2026_ID]?.publicPath, undefined);
+const customRoot = createCustomPitch(
+  empty,
+  { name: "Hello deck", prompt: "A short deck.", live: true, passwordHash: null },
+  { id: "pitch_hello", now: "2026-12-17T23:42:00.000Z" }
+);
+assert.ok(!("error" in customRoot));
+if ("error" in customRoot) throw new Error("custom pitch failed");
+const hello = findLoadedPitch(customRoot.state, customRoot.pitch.id, sobeca);
+const helloRoot = applyPitchPatch(customRoot.state, hello!, { slug: "/hello" }, "2026-12-17T23:43:00.000Z");
+assert.ok(!("error" in helloRoot));
+if ("error" in helloRoot) throw new Error("custom root failed");
+assert.equal(helloRoot.pitch.href, "/hello");
+assert.equal(helloRoot.state.custom[0]?.publicPath, "/hello");
+const stolen = applyPitchPatch(helloRoot.state, wrapped!, { slug: "/hello" }, "2026-12-17T23:44:00.000Z");
+assert.equal("error" in stolen && stolen.error, "That address is already in use.");
 
 // Fenway Red Sox pitch defaults to Fan Chant Retro White when logo is unset in storage, and honors explicit overrides.
 const fenwayRaw = normalizeWebPitches({

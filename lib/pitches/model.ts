@@ -118,8 +118,10 @@ export type LoadedPitch = Omit<PitchAdmin, "protected" | "organizationName"> & {
 export type PitchOverride = {
   name?: string;
   prompt?: string;
-  /** Public address segment. The page is /pitch/{slug}, except SoBECA's own path. */
+  /** Public address segment. Default page is /pitch/{slug}, unless publicPath says otherwise. */
   slug?: string;
+  /** Exact visitor path, such as /2026-wrapped. Omitted when the default path is enough. */
+  publicPath?: string;
   live?: boolean;
   slides?: PitchSlide[] | null;
   passwordHash?: string | null;
@@ -137,6 +139,8 @@ export type PitchOverride = {
 export type CustomPitch = {
   id: string;
   slug: string;
+  /** Exact visitor path when it is not /pitch/{slug}. */
+  publicPath?: string;
   name: string;
   prompt: string;
   live: boolean;
@@ -174,7 +178,32 @@ export function slugify(value: string): string {
 
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-/** Public path for a pitch. SoBECA and Gather keep their own pages until their address is changed. */
+/** First segments that already belong to the site, so a pitch cannot take them over. */
+const RESERVED_ROOTS = new Set([
+  "admin",
+  "api",
+  "e",
+  "events",
+  "fan-chant",
+  "for",
+  "forgot",
+  "g",
+  "gather",
+  "invite",
+  "lab",
+  "live",
+  "p",
+  "pitch",
+  "reset-password",
+  "reset-root-password",
+  "resonance",
+  "show",
+  "sites",
+  "sobeca-song-garden",
+  "subscribe",
+]);
+
+/** Default public path. SoBECA, Gather, and Fan Chant keep their own pages until the address changes. */
 export function hrefForPitch(id: string, slug: string): string {
   if (id === SOBECA_PITCH_ID && slug === SOBECA_PITCH_ID) return "/sobeca-song-garden";
   if (id === GATHER_PITCH_ID && slug === GATHER_PITCH_ID) return "/gather";
@@ -182,31 +211,53 @@ export function hrefForPitch(id: string, slug: string): string {
   return `/pitch/${slug}`;
 }
 
+/** Visitor path. A stored publicPath such as /2026-wrapped wins over the default. */
+export function resolvePublicHref(id: string, slug: string, publicPath?: string | null): string {
+  const fallback = hrefForPitch(id, slug);
+  if (!publicPath) return fallback;
+  const parsed = parsePitchUrl(publicPath, id);
+  if ("error" in parsed || parsed.slug !== slug) return fallback;
+  return parsed.href;
+}
+
 /**
- * Accept a path, a /pitch/slug, or a bare slug.
- * SoBECA may also stay at /sobeca-song-garden, and Gather may stay at /gather.
+ * Accept a full URL, a root path, a /pitch/slug, or a bare slug.
+ * A bare slug stays at /pitch/{slug}. A path like /2026-wrapped is used as written.
+ * SoBECA, Gather, and Fan Chant may also keep their own pages.
  */
-export function parsePitchUrl(input: string, pitchId: string): { slug: string } | { error: string } {
-  let path = input.trim().toLowerCase();
+export function parsePitchUrl(input: string, pitchId: string): { slug: string; href: string } | { error: string } {
+  const raw = input.trim();
+  const explicitPath = raw.startsWith("/") || /^https?:\/\//i.test(raw);
+  let path = raw.toLowerCase();
   path = path.replace(/^https?:\/\/[^/]+/i, "");
   const query = path.search(/[?#]/);
   if (query >= 0) path = path.slice(0, query);
   if (!path.startsWith("/")) path = `/${path}`;
-  path = path.replace(/\/+$/, "");
-  if (pitchId === SOBECA_PITCH_ID && path === "/sobeca-song-garden") return { slug: SOBECA_PITCH_ID };
-  if (pitchId === GATHER_PITCH_ID && path === "/gather") return { slug: GATHER_PITCH_ID };
-  const prefixed = path.match(/^\/pitch\/([a-z0-9]+(?:-[a-z0-9]+)*)$/);
-  const slug = prefixed ? prefixed[1] : path.replace(/^\//, "");
-  if (!SLUG_PATTERN.test(slug) || slug.length > 60) {
-    return { error: "Use a short path like /pitch/anthem." };
+  path = path.replace(/\/+$/, "") || "/";
+  if (pitchId === SOBECA_PITCH_ID && path === "/sobeca-song-garden") {
+    return { slug: SOBECA_PITCH_ID, href: "/sobeca-song-garden" };
   }
+  if (pitchId === GATHER_PITCH_ID && path === "/gather") return { slug: GATHER_PITCH_ID, href: "/gather" };
+  if (pitchId === FAN_CHANT_ID && path === "/fan-chant") return { slug: FAN_CHANT_ID, href: "/fan-chant" };
+  const prefixed = path.match(/^\/pitch\/([a-z0-9]+(?:-[a-z0-9]+)*)$/);
+  if (prefixed) return { slug: prefixed[1], href: `/pitch/${prefixed[1]}` };
+  const root = path.match(/^\/([a-z0-9]+(?:-[a-z0-9]+)*)$/);
+  if (!root || root[1].length > 60) {
+    return { error: "Use a path like /2026-wrapped or /pitch/anthem." };
+  }
+  const slug = root[1];
   if (slug === SOBECA_PITCH_ID && pitchId !== SOBECA_PITCH_ID) {
     return { error: "That address belongs to SoBECA Song Garden." };
   }
   if (slug === GATHER_PITCH_ID && pitchId !== GATHER_PITCH_ID) {
     return { error: "That address belongs to Gather Case Study." };
   }
-  return { slug };
+  if (slug === FAN_CHANT_ID && pitchId !== FAN_CHANT_ID) {
+    return { error: "That address belongs to Fan Chant." };
+  }
+  if (RESERVED_ROOTS.has(slug)) return { error: "That address is already part of the site." };
+  if (!explicitPath) return { slug, href: `/pitch/${slug}` };
+  return { slug, href: `/${slug}` };
 }
 
 export function uniqueSlug(base: string, taken: Set<string>): string {
@@ -792,7 +843,7 @@ function libraryFields(
   };
 }
 
-function sanitizeOverride(value: unknown, logos?: readonly CustomPitchLogo[]): PitchOverride | null {
+function sanitizeOverride(value: unknown, id: string, logos?: readonly CustomPitchLogo[]): PitchOverride | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const source = value as PitchOverride;
   const override: PitchOverride = {};
@@ -803,6 +854,13 @@ function sanitizeOverride(value: unknown, logos?: readonly CustomPitchLogo[]): P
   if (typeof source.slug === "string" && source.slug.trim()) {
     const slug = slugify(source.slug);
     if (SLUG_PATTERN.test(slug)) override.slug = slug;
+  }
+  if (typeof source.publicPath === "string" && source.publicPath.trim()) {
+    const parsed = parsePitchUrl(source.publicPath, id);
+    if (!("error" in parsed) && (!override.slug || override.slug === parsed.slug)) {
+      override.slug = parsed.slug;
+      if (parsed.href !== hrefForPitch(id, parsed.slug)) override.publicPath = parsed.href;
+    }
   }
   if (typeof source.live === "boolean") override.live = source.live;
   if (source.passwordHash === null) override.passwordHash = null;
@@ -1008,9 +1066,17 @@ function sanitizeCustom(value: unknown, logos?: readonly CustomPitchLogo[]): Cus
   if (!name || !prompt || !slides) return null;
   const explicitLogo =
     source.logo === null ? null : sanitizePitchLogoId(source.logo, logos);
+  let publicPath: string | undefined;
+  if (typeof source.publicPath === "string" && source.publicPath.trim()) {
+    const parsed = parsePitchUrl(source.publicPath, source.id);
+    if (!("error" in parsed) && parsed.slug === slug && parsed.href !== hrefForPitch(source.id, slug)) {
+      publicPath = parsed.href;
+    }
+  }
   return upgradeFenwayPitch({
     id: source.id,
     slug,
+    ...(publicPath ? { publicPath } : {}),
     name,
     prompt,
     live: source.live !== false,
@@ -1048,7 +1114,7 @@ export function normalizeWebPitches(raw: unknown): WebPitchesState {
       ) {
         continue;
       }
-      const override = sanitizeOverride(value, logos);
+      const override = sanitizeOverride(value, id, logos);
       if (override) {
         overrides[id] = id === FAN_CHANT_ID ? upgradeFanChantOverride(override) : override;
       }
@@ -1062,9 +1128,10 @@ export function normalizeWebPitches(raw: unknown): WebPitchesState {
     : [];
   const seen = new Set<string>();
   const unique = custom.filter((pitch) => {
-    if (seen.has(pitch.id) || seen.has(pitch.slug)) return false;
+    if (seen.has(pitch.id) || seen.has(pitch.slug) || (pitch.publicPath && seen.has(pitch.publicPath))) return false;
     seen.add(pitch.id);
     seen.add(pitch.slug);
+    if (pitch.publicPath) seen.add(pitch.publicPath);
     return true;
   });
   return logos.length > 0 ? { overrides, custom: unique, logos } : { overrides, custom: unique };
@@ -1143,7 +1210,7 @@ function presentCustom(pitch: CustomPitch, logos?: readonly CustomPitchLogo[]): 
     prompt: pitch.prompt,
     live: pitch.live,
     passwordHash: pitch.passwordHash,
-    href: hrefForPitch(pitch.id, pitch.slug),
+    href: resolvePublicHref(pitch.id, pitch.slug, pitch.publicPath),
     builtin: false,
     organizationId: pitch.organizationId,
     category: categoryFrom(pitch.category),
@@ -1237,7 +1304,7 @@ export function listLoadedPitches(
     prompt: sobecaOverride?.prompt || SOBECA_PITCH_PROMPT,
     live: sobecaOverride?.live !== false,
     passwordHash: sobeca.passwordHash,
-    href: hrefForPitch(SOBECA_PITCH_ID, sobecaSlug),
+    href: resolvePublicHref(SOBECA_PITCH_ID, sobecaSlug, sobecaOverride?.publicPath),
     builtin: true,
     organizationId: organizationIdFrom(sobecaOverride?.organizationId) ?? null,
     ...libraryFields(SOBECA_PITCH_ID, sobecaSlug, sobecaName, sobecaOverride, logos),
@@ -1252,7 +1319,7 @@ export function listLoadedPitches(
     prompt: meetingOverride?.prompt || INITIAL_MEETING_PROMPT,
     live: meetingOverride?.live !== false,
     passwordHash: hashOrNull(meetingOverride?.passwordHash) ,
-    href: hrefForPitch(INITIAL_MEETING_ID, meetingSlug),
+    href: resolvePublicHref(INITIAL_MEETING_ID, meetingSlug, meetingOverride?.publicPath),
     builtin: true,
     organizationId: organizationIdFrom(meetingOverride?.organizationId) ?? null,
     ...libraryFields(INITIAL_MEETING_ID, meetingSlug, meetingName, meetingOverride, logos),
@@ -1267,7 +1334,7 @@ export function listLoadedPitches(
     prompt: strategyOverride?.prompt || STRATEGY_PROMPT,
     live: strategyOverride?.live !== false,
     passwordHash: hashOrNull(strategyOverride?.passwordHash),
-    href: hrefForPitch(STRATEGY_ID, strategySlug),
+    href: resolvePublicHref(STRATEGY_ID, strategySlug, strategyOverride?.publicPath),
     builtin: true,
     organizationId: organizationIdFrom(strategyOverride?.organizationId) ?? null,
     ...libraryFields(STRATEGY_ID, strategySlug, strategyName, strategyOverride, logos),
@@ -1282,7 +1349,7 @@ export function listLoadedPitches(
     prompt: bellevueOverride?.prompt || VISIT_BELLEVUE_PROMPT,
     live: bellevueOverride?.live !== false,
     passwordHash: hashOrNull(bellevueOverride?.passwordHash),
-    href: hrefForPitch(VISIT_BELLEVUE_ID, bellevueSlug),
+    href: resolvePublicHref(VISIT_BELLEVUE_ID, bellevueSlug, bellevueOverride?.publicPath),
     builtin: true,
     organizationId: organizationIdFrom(bellevueOverride?.organizationId) ?? null,
     ...libraryFields(VISIT_BELLEVUE_ID, bellevueSlug, bellevueName, bellevueOverride, logos),
@@ -1297,7 +1364,7 @@ export function listLoadedPitches(
     prompt: conferenceOverride?.prompt || CONFERENCE_BELLEVUE_PROMPT,
     live: conferenceOverride?.live !== false,
     passwordHash: hashOrNull(conferenceOverride?.passwordHash),
-    href: hrefForPitch(CONFERENCE_BELLEVUE_ID, conferenceSlug),
+    href: resolvePublicHref(CONFERENCE_BELLEVUE_ID, conferenceSlug, conferenceOverride?.publicPath),
     builtin: true,
     organizationId: organizationIdFrom(conferenceOverride?.organizationId) ?? null,
     ...libraryFields(CONFERENCE_BELLEVUE_ID, conferenceSlug, conferenceName, conferenceOverride, logos),
@@ -1320,7 +1387,7 @@ export function listLoadedPitches(
     passwordHash: nafsaKeeps("passwordHash")
       ? hashOrNull(nafsaOverride?.passwordHash)
       : previousNafsa?.passwordHash ?? null,
-    href: hrefForPitch(NAFSA_ID, nafsaSlug),
+    href: resolvePublicHref(NAFSA_ID, nafsaSlug, nafsaOverride?.publicPath),
     builtin: true,
     organizationId: nafsaKeeps("organizationId")
       ? organizationIdFrom(nafsaOverride?.organizationId) ?? null
@@ -1341,7 +1408,7 @@ export function listLoadedPitches(
     prompt: nafsaLaOverride?.prompt || NAFSA_LA_PROMPT,
     live: nafsaLaOverride?.live !== false,
     passwordHash: hashOrNull(nafsaLaOverride?.passwordHash),
-    href: hrefForPitch(NAFSA_LA_ID, nafsaLaSlug),
+    href: resolvePublicHref(NAFSA_LA_ID, nafsaLaSlug, nafsaLaOverride?.publicPath),
     builtin: true,
     organizationId: organizationIdFrom(nafsaLaOverride?.organizationId) ?? null,
     ...libraryFields(NAFSA_LA_ID, nafsaLaSlug, nafsaLaName, nafsaLaOverride, logos),
@@ -1359,7 +1426,7 @@ export function listLoadedPitches(
     prompt: humanTechOverride?.prompt || HUMAN_TECH_WEEK_PROMPT,
     live: humanTechOverride?.live !== false,
     passwordHash: hashOrNull(humanTechOverride?.passwordHash),
-    href: hrefForPitch(HUMAN_TECH_WEEK_ID, humanTechSlug),
+    href: resolvePublicHref(HUMAN_TECH_WEEK_ID, humanTechSlug, humanTechOverride?.publicPath),
     builtin: true,
     organizationId: organizationIdFrom(humanTechOverride?.organizationId) ?? null,
     ...humanTechFiled,
@@ -1379,7 +1446,7 @@ export function listLoadedPitches(
     prompt: gatherOverride?.prompt || GATHER_PITCH_PROMPT,
     live: gatherOverride?.live !== false,
     passwordHash: hashOrNull(gatherOverride?.passwordHash),
-    href: hrefForPitch(GATHER_PITCH_ID, gatherSlug),
+    href: resolvePublicHref(GATHER_PITCH_ID, gatherSlug, gatherOverride?.publicPath),
     builtin: true,
     organizationId: organizationIdFrom(gatherOverride?.organizationId) ?? null,
     ...gatherFiled,
@@ -1397,7 +1464,7 @@ export function listLoadedPitches(
     prompt: fanChantOverride?.prompt || FAN_CHANT_PROMPT,
     live: fanChantOverride?.live !== false,
     passwordHash: hashOrNull(fanChantOverride?.passwordHash),
-    href: hrefForPitch(FAN_CHANT_ID, fanChantSlug),
+    href: resolvePublicHref(FAN_CHANT_ID, fanChantSlug, fanChantOverride?.publicPath),
     builtin: true,
     organizationId: organizationIdFrom(fanChantOverride?.organizationId) ?? null,
     ...fanChantFiled,
@@ -1420,7 +1487,7 @@ export function listLoadedPitches(
     prompt: yearOverride?.prompt || YEAR_IN_REVIEW_PROMPT,
     live: yearOverride?.live === true,
     passwordHash: hashOrNull(yearOverride?.passwordHash),
-    href: hrefForPitch(YEAR_IN_REVIEW_ID, yearSlug),
+    href: resolvePublicHref(YEAR_IN_REVIEW_ID, yearSlug, yearOverride?.publicPath),
     builtin: true,
     organizationId: organizationIdFrom(yearOverride?.organizationId) ?? null,
     ...libraryFields(YEAR_IN_REVIEW_ID, yearSlug, yearName, yearOverride, logos),
@@ -1435,7 +1502,7 @@ export function listLoadedPitches(
     prompt: wrappedOverride?.prompt || WRAPPED_2026_PROMPT,
     live: wrappedOverride?.live !== false,
     passwordHash: hashOrNull(wrappedOverride?.passwordHash),
-    href: hrefForPitch(WRAPPED_2026_ID, wrappedSlug),
+    href: resolvePublicHref(WRAPPED_2026_ID, wrappedSlug, wrappedOverride?.publicPath),
     builtin: true,
     organizationId: organizationIdFrom(wrappedOverride?.organizationId) ?? null,
     ...libraryFields(WRAPPED_2026_ID, wrappedSlug, wrappedName, wrappedOverride, logos),
@@ -1543,6 +1610,12 @@ export function duplicatePitch(
   return { state: { ...state, custom: [pitch, ...state.custom] }, pitch };
 }
 
+function hrefTaken(state: WebPitchesState, exceptId: string, href: string): boolean {
+  return listLoadedPitches(state, { slides: [], passwordHash: null }).some(
+    (pitch) => pitch.id !== exceptId && pitch.href === href
+  );
+}
+
 export function applyPitchPatch(
   state: WebPitchesState,
   current: LoadedPitch,
@@ -1563,11 +1636,16 @@ export function applyPitchPatch(
   let name = current.name;
   let prompt = current.prompt;
   let slug = current.slug;
+  let publicPath = current.href === hrefForPitch(current.id, current.slug) ? undefined : current.href;
   if (typeof patch.slug === "string") {
     const parsed = parsePitchUrl(patch.slug, current.id);
     if ("error" in parsed) return parsed;
     if (takenSlugs(state, current.id).has(parsed.slug)) return { error: "That address is already in use." };
+    const nextPublic = parsed.href === hrefForPitch(current.id, parsed.slug) ? undefined : parsed.href;
+    const href = nextPublic ?? parsed.href;
+    if (hrefTaken(state, current.id, href)) return { error: "That address is already in use." };
     slug = parsed.slug;
+    publicPath = nextPublic;
   }
   if (typeof patch.name === "string") {
     const next = requireText(patch.name, "Name", MAX_NAME);
@@ -1652,7 +1730,7 @@ export function applyPitchPatch(
     name,
     prompt,
     slug,
-    href: hrefForPitch(current.id, slug),
+    href: resolvePublicHref(current.id, slug, publicPath),
     live,
     organizationId,
     category,
@@ -1669,11 +1747,13 @@ export function applyPitchPatch(
       if (pitch.id !== current.id) return pitch;
       const nextStoredLogo =
         explicitLogoChange === undefined ? pitch.logo : explicitLogoChange;
+      const { publicPath: _previousPath, ...kept } = pitch;
       return {
-        ...pitch,
+        ...kept,
         name,
         prompt,
         slug,
+        ...(publicPath ? { publicPath } : {}),
         live,
         organizationId,
         category,
@@ -1701,6 +1781,8 @@ export function applyPitchPatch(
     ...(nextOverrideLogo !== undefined ? { logo: nextOverrideLogo } : {}),
     updatedAt: now,
   };
+  if (publicPath) override.publicPath = publicPath;
+  else delete override.publicPath;
   if (
     current.id === INITIAL_MEETING_ID ||
     current.id === STRATEGY_ID ||
