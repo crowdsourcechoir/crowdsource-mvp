@@ -1,7 +1,7 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens, safeHref } from "../html";
 import { plainTextToHtml } from "../inline";
-import { editorButton, fieldInner, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
+import { editorButton, fieldInner, fieldLook, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, roleDecor, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 export function renderSongGardenInvitation(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -23,19 +23,23 @@ export function renderSongGardenInvitation(section: EmailSection, ctx: SectionCo
     if (prompt) parts.push(prompt);
   }
   if (heading || ctx.editable) {
+    const look = fieldLook(section, "heading", ctx.tokens, { font: ctx.tokens.fonts.heading, style: ctx.tokens.type.title });
+    const decor = roleDecor(section, "heading", ctx.tokens, colors.color);
     const inner = fieldInner(ctx, section.id, "heading", heading ? escapePreservingTokens(heading) : "", {
       placeholder: "Add heading",
       empty: !heading,
     });
     parts.push(
       textTag(
-        `<mj-text align="${align}" font-family="${ctx.tokens.fonts.heading}" font-size="${ctx.tokens.type.title.size}px" font-weight="${ctx.tokens.type.title.weight}" line-height="${ctx.tokens.type.title.lineHeight}"${trackingAttr(ctx.tokens.type.title)} color="${colors.color}" padding="0">`,
+        `<mj-text align="${align}" font-family="${look.font}" font-size="${look.style.size}px" font-weight="${look.style.weight}" line-height="${look.style.lineHeight}"${trackingAttr(look.style)} color="${decor.color}"${decor.transform} padding="0">`,
         inner
       )
     );
   }
   const body = plainTextToHtml(text);
   if (body || ctx.editable) {
+    const look = fieldLook(section, "text", ctx.tokens, { font: ctx.tokens.fonts.body, style: ctx.tokens.type.body });
+    const decor = roleDecor(section, "text", ctx.tokens, colors.color);
     const inner = fieldInner(ctx, section.id, "text", body, {
       block: true,
       placeholder: "Add invitation",
@@ -43,7 +47,7 @@ export function renderSongGardenInvitation(section: EmailSection, ctx: SectionCo
     });
     parts.push(
       textTag(
-        `<mj-text align="${align}" font-family="${ctx.tokens.fonts.body}" font-size="${ctx.tokens.type.body.size}px" line-height="${ctx.tokens.type.body.lineHeight}" color="${colors.color}" padding="10px 0 0 0">`,
+        `<mj-text align="${align}" font-family="${look.font}" font-size="${look.style.size}px" line-height="${look.style.lineHeight}" color="${decor.color}"${decor.transform} padding="10px 0 0 0">`,
         inner
       )
     );

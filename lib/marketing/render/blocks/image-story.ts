@@ -1,7 +1,7 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens, safeHref } from "../html";
 import { inlineDocumentToHtml, inlineToPlainText, plainTextToHtml } from "../inline";
-import { editorButton, fieldInner, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, sectionColors, textTag, trackingAttr, type RenderedSection, type SectionContext } from "../section";
+import { editorButton, fieldInner, fieldLook, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, roleDecor, sectionColors, textTag, trackingAttr, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 export function renderImageStory(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -9,7 +9,7 @@ export function renderImageStory(section: EmailSection, ctx: SectionContext): Re
   const image = imageRef(section.props);
   const heading = propString(section.props, "heading");
   const text = propString(section.props, "text");
-  const bodyHtml = text ? plainTextToHtml(text) : inlineDocumentToHtml(section.props.body, ctx.tokens.colors.link);
+  const bodyHtml = text ? plainTextToHtml(text) : inlineDocumentToHtml(section.props.body, ctx.tokens.colors.link, ctx.tokens);
   const bodyText = text || inlineToPlainText(section.props.body);
   const photo = imageHref(image, section.props);
   const label = propString(section.props, "ctaLabel");
@@ -29,18 +29,22 @@ export function renderImageStory(section: EmailSection, ctx: SectionContext): Re
     if (prompt) textParts.push(prompt);
   }
   if (heading || ctx.editable) {
+    const look = fieldLook(section, "heading", ctx.tokens, { font: ctx.tokens.fonts.heading, style: ctx.tokens.type.heading });
+    const decor = roleDecor(section, "heading", ctx.tokens, colors.color);
     const inner = fieldInner(ctx, section.id, "heading", heading ? escapePreservingTokens(heading) : "", {
       placeholder: "Add heading",
       empty: !heading,
     });
     textParts.push(
       textTag(
-        `<mj-text font-family="${ctx.tokens.fonts.heading}" font-size="${ctx.tokens.type.heading.size}px" font-weight="${ctx.tokens.type.heading.weight}" line-height="${ctx.tokens.type.heading.lineHeight}"${trackingAttr(ctx.tokens.type.heading)} color="${colors.color}" padding="0 0 8px 0">`,
+        `<mj-text font-family="${look.font}" font-size="${look.style.size}px" font-weight="${look.style.weight}" line-height="${look.style.lineHeight}"${trackingAttr(look.style)} color="${decor.color}"${decor.transform} padding="0 0 8px 0">`,
         inner
       )
     );
   }
   if (bodyHtml || ctx.editable) {
+    const look = fieldLook(section, "text", ctx.tokens, { font: ctx.tokens.fonts.body, style: ctx.tokens.type.body });
+    const decor = roleDecor(section, "text", ctx.tokens, colors.color);
     const inner = fieldInner(ctx, section.id, "text", bodyHtml, {
       block: true,
       placeholder: "Add story",
@@ -48,7 +52,7 @@ export function renderImageStory(section: EmailSection, ctx: SectionContext): Re
     });
     textParts.push(
       textTag(
-        `<mj-text font-family="${ctx.tokens.fonts.body}" font-size="${ctx.tokens.type.body.size}px" line-height="${ctx.tokens.type.body.lineHeight}" color="${colors.color}" padding="0">`,
+        `<mj-text font-family="${look.font}" font-size="${look.style.size}px" line-height="${look.style.lineHeight}" color="${decor.color}"${decor.transform} padding="0">`,
         inner
       )
     );

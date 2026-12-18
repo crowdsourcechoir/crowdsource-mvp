@@ -48,5 +48,7 @@ export type EmailDocument = {
     missingTokenBehavior: "blank" | "fallback";
     fallbacks: { first_name?: string; display_name?: string };
   };
+  /** Omitted or true keeps Joel's signature. False removes it from this email only. */
+  showSignature?: boolean;
   sections: EmailSection[];
 };

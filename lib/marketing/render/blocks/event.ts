@@ -1,6 +1,6 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens, safeHref } from "../html";
-import { editorButton, fieldInner, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
+import { editorButton, fieldInner, fieldLook, fieldRole, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, roleDecor, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 function pick(override: string, fallback: string | null | undefined): string {
@@ -31,9 +31,11 @@ export function renderEvent(section: EmailSection, ctx: SectionContext): Rendere
     `<mj-text font-family="${ctx.tokens.fonts.ui}" font-size="${ctx.tokens.type.eyebrow.size}px" font-weight="${ctx.tokens.type.eyebrow.weight}" letter-spacing="${ctx.tokens.type.eyebrow.tracking ?? 3.4}px" text-transform="uppercase" color="${ctx.tokens.colors.brand}" padding="0 0 8px 0">Bloom</mj-text>`
   );
   const titleInner = fieldInner(ctx, section.id, "title", escapePreservingTokens(title), { placeholder: "Add title", empty: !title.trim() });
+  const titleLook = fieldLook(section, "title", ctx.tokens, { font: ctx.tokens.fonts.heading, style: ctx.tokens.type.heading });
+  const titleDecor = roleDecor(section, "title", ctx.tokens, colors.color);
   parts.push(
     textTag(
-      `<mj-text font-family="${ctx.tokens.fonts.heading}" font-size="${ctx.tokens.type.heading.size}px" font-weight="${ctx.tokens.type.heading.weight}" line-height="${ctx.tokens.type.heading.lineHeight}"${trackingAttr(ctx.tokens.type.heading)} color="${colors.color}" padding="0">`,
+      `<mj-text font-family="${titleLook.font}" font-size="${titleLook.style.size}px" font-weight="${titleLook.style.weight}" line-height="${titleLook.style.lineHeight}"${trackingAttr(titleLook.style)} color="${titleDecor.color}"${titleDecor.transform} padding="0">`,
       titleInner
     )
   );
@@ -59,9 +61,13 @@ export function renderEvent(section: EmailSection, ctx: SectionContext): Rendere
       placeholder: "Add description",
       empty: !description,
     });
+    const role = fieldRole(section, "description");
+    const look = fieldLook(section, "description", ctx.tokens, { font: ctx.tokens.fonts.body, style: ctx.tokens.type.body });
+    const decor = roleDecor(section, "description", ctx.tokens, colors.color);
+    const family = role ? `font-family="${look.font}" ` : "";
     parts.push(
       textTag(
-        `<mj-text font-size="${ctx.tokens.type.body.size}px" line-height="${ctx.tokens.type.body.lineHeight}" color="${colors.color}" padding="10px 0 0 0">`,
+        `<mj-text ${family}font-size="${look.style.size}px" line-height="${look.style.lineHeight}" color="${decor.color}"${decor.transform} padding="10px 0 0 0">`,
         inner
       )
     );

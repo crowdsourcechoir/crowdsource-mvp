@@ -8,11 +8,22 @@ import { insertBlock, moveBlock } from "@/lib/marketing/editor/block-order";
 import { applyFieldValue, applyHref, hrefFieldFor } from "@/lib/marketing/editor/fields";
 import { duplicateSection, newSection, sectionLabel } from "@/lib/marketing/editor/sections";
 import type { EmailSection, ImageRef, SectionType } from "@/lib/marketing/document/types";
+import { isTextStyleRole, textRoleCss, type TextStyleRole } from "@/lib/marketing/render/section";
 import type { EmailDesignTokens } from "@/lib/marketing/render/tokens";
 
 type EventOption = { id: string; title: string; slug: string; date: string; venue: string };
 type LayoutBox = { id: string; top: number; height: number };
 type PickerGroup = { title: string; items: { type: SectionType; label: string; hint: string }[] };
+
+const TEXT_STYLES: { id: TextStyleRole; label: string }[] = [
+  { id: "title", label: "Title" },
+  { id: "heading", label: "Heading" },
+  { id: "heading2", label: "Heading 2" },
+  { id: "heading3", label: "Heading 3" },
+  { id: "kicker", label: "Kicker" },
+  { id: "line", label: "Line" },
+  { id: "paragraph", label: "Paragraph" },
+];
 
 const GROUPS: PickerGroup[] = [
   {
@@ -72,6 +83,29 @@ function dropIndexForY(y: number, boxes: { top: number; height: number }[]): num
   return boxes.length;
 }
 
+function defaultTextRole(field: string): TextStyleRole {
+  if (field === "title") return "title";
+  if (field === "heading" || field === "name" || field === "leftHeading" || field === "rightHeading" || field === "quote") return "heading";
+  if (field === "eyebrow" || field === "role" || field === "attribution") return "kicker";
+  return "paragraph";
+}
+
+function storedTextRole(section: EmailSection | undefined, field: string): string {
+  const styles = section?.props.fieldStyles;
+  if (!styles || typeof styles !== "object" || Array.isArray(styles)) return "";
+  const role = (styles as Record<string, unknown>)[field];
+  return typeof role === "string" ? role : "";
+}
+
+function applyFieldStyle(section: EmailSection, field: string, role: string | undefined): EmailSection {
+  if (!role || !isTextStyleRole(role) || field === "body") return section;
+  const current = section.props.fieldStyles;
+  const styles = current && typeof current === "object" && !Array.isArray(current) ? { ...(current as Record<string, unknown>) } : {};
+  if (styles[field] === role) return section;
+  styles[field] = role;
+  return { ...section, props: { ...section.props, fieldStyles: styles } };
+}
+
 function imageOf(props: Record<string, unknown>): ImageRef | null {
   const image = props.image;
   if (!image || typeof image !== "object") return null;
@@ -94,8 +128,10 @@ export default function EmailEditor({
   previewHtml,
   mobile,
   previewMode,
+  showSignature,
   onChange,
   onEdit,
+  onShowSignature,
   onUndo,
   onRedo,
 }: {
@@ -105,8 +141,10 @@ export default function EmailEditor({
   previewHtml: string;
   mobile: boolean;
   previewMode: boolean;
+  showSignature: boolean;
   onChange: (sections: EmailSection[]) => void;
   onEdit: (key: string, sections: EmailSection[]) => void;
+  onShowSignature: (show: boolean) => void;
   onUndo: () => void;
   onRedo: () => void;
 }) {
@@ -119,8 +157,10 @@ export default function EmailEditor({
   const [boxes, setBoxes] = useState<LayoutBox[]>([]);
   const [frameHeight, setFrameHeight] = useState(720);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [format, setFormat] = useState<{ sectionId: string; field: string; x: number; y: number } | null>(null);
+  const [format, setFormat] = useState<{ sectionId: string; field: string } | null>(null);
+  const [styleRole, setStyleRole] = useState("");
   const [textLink, setTextLink] = useState("");
+  const [linkDraft, setLinkDraft] = useState(false);
   const [link, setLink] = useState<{ sectionId: string; field: string; href: string; label: string; x: number; y: number; width: number } | null>(null);
   const [imageEditor, setImageEditor] = useState<{ sectionId: string; index: number } | null>(null);
   const dragId = useRef<string | null>(null);
@@ -134,6 +174,13 @@ export default function EmailEditor({
     const box = boxes.find((item) => item.id === section.id);
     return box ? [{ ...box, type: section.type }] : [];
   });
+  const signatureBox = showSignature ? boxes.find((box) => box.id === "signature") ?? null : null;
+  const formatSection = format ? sections.find((section) => section.id === format.sectionId) : undefined;
+  const shownRole = isTextStyleRole(styleRole)
+    ? styleRole
+    : isTextStyleRole(storedTextRole(formatSection, format?.field ?? ""))
+      ? (storedTextRole(formatSection, format?.field ?? "") as TextStyleRole)
+      : defaultTextRole(format?.field ?? "");
 
   useEffect(() => {
     setBoxes([]);
@@ -153,6 +200,7 @@ export default function EmailEditor({
         html?: string;
         href?: string | null;
         rich?: boolean;
+        style?: string;
         index?: number;
         x?: number;
         y?: number;
@@ -170,8 +218,13 @@ export default function EmailEditor({
       }
       if (data.type === "escape") {
         setLink(null);
+        setLinkDraft(false);
         setPickerAt(null);
         setMoreOpen(false);
+        return;
+      }
+      if (data.type === "style") {
+        setStyleRole(data.style || "");
         return;
       }
       if (data.type === "undo") {
@@ -190,6 +243,14 @@ export default function EmailEditor({
       }
       if (!data.sectionId) return;
       setSelectedId(data.sectionId);
+      if (data.type === "select") {
+        setMoreOpen(false);
+        setPickerAt(null);
+        if (!data.field) {
+          setFormat(null);
+          setLink(null);
+        }
+      }
       if (data.type === "select" && data.field) {
         const hrefField = hrefFieldFor(data.field);
         if (hrefField || data.href != null) {
@@ -206,27 +267,33 @@ export default function EmailEditor({
             width: typeof data.width === "number" ? data.width : 0,
           });
         } else setLink(null);
-        const frame = iframeRef.current?.getBoundingClientRect();
-        setFormat(
-          data.rich
-            ? {
-                sectionId: data.sectionId,
-                field: data.field,
-                x: (frame?.left ?? 0) + (typeof data.x === "number" ? data.x : 0),
-                y: (frame?.top ?? 0) + (typeof data.y === "number" ? data.y : 0),
-              }
-            : null
-        );
+        const textField = data.field !== "ctaLabel" && data.field !== "label" && data.field !== "image";
+        setFormat(textField ? { sectionId: data.sectionId, field: data.field } : null);
+        setStyleRole(data.style || "");
+        setLinkDraft(false);
       }
       if ((data.type === "input" || data.type === "commit") && data.field) {
         const raw = data.rich || data.field === "body" || data.field === "text" || data.field === "bio" ? data.html || data.text || "" : data.text || "";
-        const next = sections.map((section) => (section.id === data.sectionId ? applyFieldValue(section, data.field!, raw) : section));
+        const next = sections.map((section) =>
+          section.id === data.sectionId ? applyFieldStyle(applyFieldValue(section, data.field!, raw), data.field!, data.style) : section
+        );
         onEdit(`${data.sectionId}:${data.field}`, next);
       }
     }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [onEdit, onRedo, onUndo, sections]);
+
+  useEffect(() => {
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target;
+      if (target instanceof Element && target.closest("[data-editor-menu]")) return;
+      setMoreOpen(false);
+      setPickerAt(null);
+    }
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => window.removeEventListener("pointerdown", onPointerDown);
+  }, []);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -338,8 +405,75 @@ export default function EmailEditor({
 
   const imageSection = imageEditor ? sections.find((section) => section.id === imageEditor.sectionId) ?? null : null;
 
+  function applyStyle(role: string) {
+    if (!format || !isTextStyleRole(role)) return;
+    setStyleRole(role);
+    setMoreOpen(false);
+    setPickerAt(null);
+    tellFrame({ type: "command", name: "style", value: role, css: textRoleCss(role, tokens) });
+  }
+
   return (
     <div className="relative rounded-md bg-[#1c1c1c] px-12 py-6">
+      {format && !previewMode ? (
+        <div
+          data-editor-menu
+          className="mx-auto mb-3 flex flex-wrap items-center gap-1 rounded-md border border-white/15 bg-black px-1.5 py-1"
+          style={{ width }}
+          onMouseDown={(event) => {
+            const target = event.target;
+            if (target instanceof Element && target.closest("select, input")) return;
+            event.preventDefault();
+          }}
+        >
+          <select
+            aria-label="Text style"
+            title="Recipients may see Impact or Courier New if a brand font is missing"
+            value={shownRole}
+            onChange={(event) => applyStyle(event.target.value)}
+            className="rounded border border-white/15 bg-black px-1 py-0.5 text-[11px] text-white/80"
+          >
+            {TEXT_STYLES.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+          <ToolbarButton label="Bulleted list" onClick={() => tellFrame({ type: "command", name: "list" })}>
+            List
+          </ToolbarButton>
+          <ToolbarButton label="Bold" onClick={() => tellFrame({ type: "command", name: "bold" })}>
+            Bold
+          </ToolbarButton>
+          <ToolbarButton label="Italic" onClick={() => tellFrame({ type: "command", name: "italic" })}>
+            Italic
+          </ToolbarButton>
+          <ToolbarButton label="Link" onClick={() => setLinkDraft((open) => !open)}>
+            Link
+          </ToolbarButton>
+          {linkDraft ? (
+            <input
+              aria-label="Text link"
+              value={textLink}
+              placeholder="https://"
+              onChange={(event) => setTextLink(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  setLinkDraft(false);
+                  return;
+                }
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                if (!textLink.trim()) tellFrame({ type: "command", name: "unlink" });
+                else tellFrame({ type: "command", name: "link", href: textLink.trim() });
+                setLinkDraft(false);
+              }}
+              className="w-40 rounded-md border border-white/15 bg-transparent px-2 py-1 text-sm text-white"
+            />
+          ) : null}
+        </div>
+      ) : null}
       <div
         ref={frameRef}
         data-email-preview
@@ -443,6 +577,26 @@ export default function EmailEditor({
                 </div>
               );
             })}
+            {signatureBox ? (
+              <div className="absolute inset-x-0" style={{ top: signatureBox.top, height: Math.max(signatureBox.height, 28) }}>
+                {selectedId === "signature" ? (
+                  <div className="pointer-events-none absolute -inset-px shadow-[0_0_0_1px_var(--csc-accent)]" />
+                ) : null}
+                <button
+                  type="button"
+                  data-editor-menu
+                  className="pointer-events-auto absolute right-0 z-40 -top-8 rounded-md border border-white/15 bg-[#1c1c1c] px-2 py-1 text-xs text-white"
+                  onClick={() => {
+                    onShowSignature(false);
+                    setSelectedId(sections[sections.length - 1]?.id ?? null);
+                    setMoreOpen(false);
+                    setPickerAt(null);
+                  }}
+                >
+                  Delete signature
+                </button>
+              </div>
+            ) : null}
             {dragging ? <div className="pointer-events-auto absolute inset-0 z-20" /> : null}
             {dragging && barTop != null ? (
               <div className="pointer-events-none absolute inset-x-4 z-30 h-0.5 bg-[var(--csc-accent)]" style={{ top: barTop }} />
@@ -451,7 +605,7 @@ export default function EmailEditor({
         )}
       </div>
       {previewMode ? null : (
-        <div className="mx-auto mt-3 flex justify-center" style={{ width }}>
+        <div data-editor-menu className="mx-auto mt-3 flex justify-center" style={{ width }}>
           <button type="button" className="text-sm text-[var(--csc-accent)]" onClick={() => setPickerAt(pickerAt === sections.length ? null : sections.length)}>
             + Add section
           </button>
@@ -460,56 +614,6 @@ export default function EmailEditor({
       {pickerAt === sections.length ? (
         <div className="mx-auto mt-2" style={{ width }}>
           <SectionPicker onInsert={(type) => insert(type, sections.length)} />
-        </div>
-      ) : null}
-      {format && !previewMode ? (
-        <div
-          className="fixed z-30 flex flex-wrap items-center gap-1 rounded-md border border-white/15 bg-black px-1 py-1 shadow-lg"
-          style={{ left: Math.max(8, format.x), top: Math.max(8, format.y - 44) }}
-        >
-          <span className="px-1 text-xs text-white/50">Style</span>
-          <ToolbarButton label="Paragraph" onClick={() => tellFrame({ type: "command", name: "paragraph" })}>
-            Paragraph
-          </ToolbarButton>
-          <ToolbarButton label="Bulleted list" onClick={() => tellFrame({ type: "command", name: "list" })}>
-            List
-          </ToolbarButton>
-          <ToolbarButton label="Bold" onClick={() => tellFrame({ type: "command", name: "bold" })}>
-            Bold
-          </ToolbarButton>
-          <ToolbarButton label="Italic" onClick={() => tellFrame({ type: "command", name: "italic" })}>
-            Italic
-          </ToolbarButton>
-          <label className="flex items-center gap-1 text-xs text-white/70">
-            Link
-            <input
-              aria-label="Text link"
-              value={textLink}
-              placeholder="https://"
-              onChange={(event) => setTextLink(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key !== "Enter") return;
-                event.preventDefault();
-                if (!textLink.trim()) tellFrame({ type: "command", name: "unlink" });
-                else tellFrame({ type: "command", name: "link", href: textLink.trim() });
-              }}
-              className="w-40 rounded-md border border-white/15 bg-transparent px-2 py-1 text-sm text-white"
-            />
-          </label>
-          <ToolbarButton
-            label="Apply link"
-            onClick={() => {
-              if (!textLink.trim()) tellFrame({ type: "command", name: "unlink" });
-              else tellFrame({ type: "command", name: "link", href: textLink.trim() });
-            }}
-          >
-            Apply
-          </ToolbarButton>
-          {textLink.trim() ? (
-            <a className="px-1 text-[var(--csc-accent)]" href={textLink.trim()} target="_blank" rel="noreferrer">
-              Open
-            </a>
-          ) : null}
         </div>
       ) : null}
       {link && !previewMode ? (
@@ -610,7 +714,7 @@ function SectionBar({
   onSpacing: (spacing: EmailSection["spacing"]) => void;
 }) {
   return (
-    <div className="pointer-events-auto absolute z-20 flex items-center gap-1" style={above ? { top: -36, left: 0 } : { top: "100%", left: 0, marginTop: 4 }}>
+    <div data-editor-menu className="pointer-events-auto absolute z-20 flex items-center gap-1" style={above ? { top: -36, left: 0 } : { top: "100%", left: 0, marginTop: 4 }}>
       <DragHandle label={label} onDragStart={onDragStart} onDragEnd={onDragEnd} />
       <div className="flex rounded-md border border-white/15 bg-[#1c1c1c] p-0.5" role="group" aria-label="Section padding">
         {SPACING_PRESETS.map((item) => (
@@ -630,7 +734,7 @@ function SectionBar({
         ···
       </button>
       {menuOpen ? (
-        <div className="absolute left-8 top-9 z-30 w-36 rounded-md border border-white/15 bg-[#1c1c1c] py-1 text-sm shadow-lg">
+        <div className="absolute left-8 top-9 z-40 w-36 rounded-md border border-white/15 bg-[#1c1c1c] py-1 text-sm shadow-lg">
           <MenuItem label="Move up" onClick={() => onMove(-1)} />
           <MenuItem label="Move down" onClick={() => onMove(1)} />
           <MenuItem label="Duplicate" onClick={onDuplicate} />
@@ -717,7 +821,7 @@ function AddSlot({
   onInsert: (type: SectionType) => void;
 }) {
   return (
-    <div className={`pointer-events-auto absolute inset-x-0 -top-4 z-10 flex h-8 items-center justify-center ${revealed || open ? "opacity-100" : "opacity-0 hover:opacity-100 focus-within:opacity-100"}`}>
+    <div data-editor-menu className={`pointer-events-auto absolute inset-x-0 -top-4 z-10 flex h-8 items-center justify-center ${revealed || open ? "opacity-100" : "opacity-0 hover:opacity-100 focus-within:opacity-100"}`}>
       <button type="button" aria-label={`Add section before ${index + 1}`} title="Add section" className="flex h-6 w-6 items-center justify-center rounded-full border border-white/20 bg-[#1c1c1c] text-sm text-white/80 hover:text-[var(--csc-accent)]" onClick={onOpen}>
         +
       </button>

@@ -168,6 +168,18 @@ assert.equal(
   message.headers["List-Unsubscribe"],
   "<https://app.crowdsourcechoir.com/api/marketing/unsubscribe?token=live.person.sub.sig>"
 );
+assert.match(message.html, /Joel DeJong/);
+const unsigned = messageForRecipient({
+  prepared: { ...prepared, document: { ...prepared.document, showSignature: false } },
+  to: "a@b.co",
+  firstName: "Ada",
+  unsubscribe: "https://app.crowdsourcechoir.com/api/marketing/unsubscribe?token=live.person.sub.sig",
+  subject: testSubject("Night"),
+  idempotencyKey: "delivery:2",
+});
+assert.doesNotMatch(unsigned.html, /Joel DeJong/);
+assert.doesNotMatch(unsigned.text, /American Songwriter/);
+assert.match(unsigned.html, /Ada/);
 
 if (previousSecret === undefined) delete process.env.MARKETING_UNSUBSCRIBE_SECRET;
 else process.env.MARKETING_UNSUBSCRIBE_SECRET = previousSecret;

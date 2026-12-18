@@ -5,6 +5,7 @@ import {
   ensureEmailSignature,
   ensureEmailSignatureHtml,
   hasEmailSignature,
+  markEditorSignature,
   stripEmailSignature,
 } from "./signature";
 import {
@@ -40,5 +41,9 @@ assert.ok(html.includes(`<a href="${WEBSITE_HREF}"`));
 assert.match(html, />Crowdsource Choir<\/a>/);
 assert.ok(html.includes("</body>"));
 assert.equal(ensureEmailSignatureHtml(html), html);
+const marked = markEditorSignature(html);
+assert.match(marked, /class="csc-sec-signature"/);
+assert.match(marked, /Joel DeJong/);
+assert.equal(markEditorSignature("<p>Hi</p>"), "<p>Hi</p>");
 
 console.log("signature and website link tests passed");

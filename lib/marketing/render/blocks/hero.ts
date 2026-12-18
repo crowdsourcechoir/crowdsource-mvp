@@ -1,6 +1,6 @@
 import type { EmailSection } from "../../document/types";
 import { escapeHtml, escapePreservingTokens, safeHref } from "../html";
-import { editorButton, fieldInner, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
+import { editorButton, fieldInner, fieldLook, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, roleDecor, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 export function renderHero(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -28,37 +28,43 @@ export function renderHero(section: EmailSection, ctx: SectionContext): Rendered
     if (prompt) parts.push(prompt);
   }
   if (eyebrow || ctx.editable) {
+    const look = fieldLook(section, "eyebrow", ctx.tokens, { font: ctx.tokens.fonts.ui, style: type.eyebrow });
+    const decor = roleDecor(section, "eyebrow", ctx.tokens, ctx.tokens.colors.brand, ` text-transform="uppercase"`);
     const inner = fieldInner(ctx, section.id, "eyebrow", eyebrow ? escapePreservingTokens(eyebrow) : "", {
       placeholder: "Add eyebrow",
       empty: !eyebrow,
     });
     parts.push(
       textTag(
-        `<mj-text align="${align}" font-family="${escapeHtml(ctx.tokens.fonts.ui)}" font-size="${type.eyebrow.size}px" font-weight="${type.eyebrow.weight}" line-height="${type.eyebrow.lineHeight}" letter-spacing="${type.eyebrow.tracking ?? 1.4}px" text-transform="uppercase" color="${escapeHtml(ctx.tokens.colors.brand)}" padding="0 0 8px 0">`,
+        `<mj-text align="${align}" font-family="${escapeHtml(look.font)}" font-size="${look.style.size}px" font-weight="${look.style.weight}" line-height="${look.style.lineHeight}" letter-spacing="${look.style.tracking ?? 1.4}px"${decor.transform} color="${escapeHtml(decor.color)}" padding="0 0 8px 0">`,
         inner
       )
     );
   }
   if (title || ctx.editable) {
+    const look = fieldLook(section, "title", ctx.tokens, { font: ctx.tokens.fonts.heading, style: type.title });
+    const decor = roleDecor(section, "title", ctx.tokens, colors.color);
     const inner = fieldInner(ctx, section.id, "title", title ? escapePreservingTokens(title) : "", {
       placeholder: "Add title",
       empty: !title,
     });
     parts.push(
       textTag(
-        `<mj-text align="${align}" font-family="${escapeHtml(ctx.tokens.fonts.heading)}" font-size="${type.title.size}px" font-weight="${type.title.weight}" line-height="${type.title.lineHeight}"${trackingAttr(type.title)} color="${escapeHtml(colors.color)}" padding="0">`,
+        `<mj-text align="${align}" font-family="${escapeHtml(look.font)}" font-size="${look.style.size}px" font-weight="${look.style.weight}" line-height="${look.style.lineHeight}"${trackingAttr(look.style)} color="${escapeHtml(decor.color)}"${decor.transform} padding="0">`,
         inner
       )
     );
   }
   if (subtitle || ctx.editable) {
+    const look = fieldLook(section, "subtitle", ctx.tokens, { font: ctx.tokens.fonts.body, style: type.body });
+    const decor = roleDecor(section, "subtitle", ctx.tokens, ctx.tokens.colors.muted);
     const inner = fieldInner(ctx, section.id, "subtitle", subtitle ? escapePreservingTokens(subtitle) : "", {
       placeholder: "Add subtitle",
       empty: !subtitle,
     });
     parts.push(
       textTag(
-        `<mj-text align="${align}" font-family="${escapeHtml(ctx.tokens.fonts.body)}" font-size="${type.body.size}px" line-height="${type.body.lineHeight}" color="${escapeHtml(ctx.tokens.colors.muted)}" padding="10px 0 0 0">`,
+        `<mj-text align="${align}" font-family="${escapeHtml(look.font)}" font-size="${look.style.size}px" line-height="${look.style.lineHeight}" color="${escapeHtml(decor.color)}"${decor.transform} padding="10px 0 0 0">`,
         inner
       )
     );

@@ -113,6 +113,78 @@ export function trackingAttr(style: Pick<EmailTypeStyle, "tracking">): string {
   return style.tracking ? ` letter-spacing="${style.tracking}px"` : "";
 }
 
+/** Same choices as the pitch editor, mapped onto the email type scale and brand fonts. */
+export const TEXT_STYLE_ROLES = ["title", "heading", "heading2", "heading3", "kicker", "line", "paragraph"] as const;
+export type TextStyleRole = (typeof TEXT_STYLE_ROLES)[number];
+
+export function isTextStyleRole(value: string): value is TextStyleRole {
+  return (TEXT_STYLE_ROLES as readonly string[]).includes(value);
+}
+
+type TextLook = { font: string; style: EmailTypeStyle; transform?: "uppercase"; color?: string };
+
+/** Email-safe sizes. Heading 2 and Heading 3 sit between the heading and body tokens. */
+export function textRoleLook(role: string, tokens: EmailDesignTokens): TextLook | null {
+  const type = tokens.type;
+  if (role === "title") return { font: tokens.fonts.heading, style: type.title, transform: "uppercase" };
+  if (role === "heading") return { font: tokens.fonts.heading, style: type.heading, transform: "uppercase" };
+  if (role === "heading2") return { font: tokens.fonts.heading, style: { size: 22, lineHeight: 1.05, weight: 400, tracking: 0.3 } };
+  if (role === "heading3") return { font: tokens.fonts.heading, style: { size: 18, lineHeight: 1.15, weight: 400 } };
+  if (role === "kicker") return { font: tokens.fonts.ui, style: type.eyebrow, transform: "uppercase", color: tokens.colors.brand };
+  if (role === "line") {
+    return { font: tokens.fonts.heading, style: { size: 22, lineHeight: 1, weight: 400, tracking: 0.4 }, transform: "uppercase", color: tokens.colors.brand };
+  }
+  if (role === "paragraph" || role === "body") return { font: tokens.fonts.body, style: type.body };
+  if (role === "small") return { font: tokens.fonts.ui, style: type.small };
+  return null;
+}
+
+export function textRoleCss(role: string, tokens: EmailDesignTokens): string {
+  const look = textRoleLook(role, tokens);
+  if (!look) return "";
+  const parts = [
+    `font-family:${look.font}`,
+    `font-size:${look.style.size}px`,
+    `line-height:${look.style.lineHeight}`,
+    `font-weight:${look.style.weight}`,
+  ];
+  if (look.style.tracking) parts.push(`letter-spacing:${look.style.tracking}px`);
+  if (look.transform) parts.push(`text-transform:${look.transform}`);
+  if (look.color) parts.push(`color:${look.color}`);
+  parts.push("margin:0");
+  return parts.join(";");
+}
+
+export function fieldRole(section: EmailSection, field: string): string {
+  const styles = section.props.fieldStyles;
+  if (!styles || typeof styles !== "object" || Array.isArray(styles)) return "";
+  const role = (styles as Record<string, unknown>)[field];
+  return typeof role === "string" ? role : "";
+}
+
+/** Per-field style chosen in the editor. Absent values keep the block's original type. */
+export function fieldLook(
+  section: EmailSection,
+  field: string,
+  tokens: EmailDesignTokens,
+  fallback: { font: string; style: EmailTypeStyle }
+): TextLook {
+  return textRoleLook(fieldRole(section, field), tokens) ?? fallback;
+}
+
+/** Color and text-transform for a chosen role. With no role, the fallbacks are returned unchanged. */
+export function roleDecor(
+  section: EmailSection,
+  field: string,
+  tokens: EmailDesignTokens,
+  fallbackColor: string,
+  fallbackTransform = ""
+): { color: string; transform: string } {
+  const look = textRoleLook(fieldRole(section, field), tokens);
+  if (!look) return { color: fallbackColor, transform: fallbackTransform };
+  return { color: look.color ?? fallbackColor, transform: look.transform ? ` text-transform="${look.transform}"` : "" };
+}
+
 export function mjButton(input: {
   align: "left" | "center";
   href: string;

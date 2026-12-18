@@ -63,6 +63,33 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
   function isPlaceholder(el) {
     return el.classList.contains("csc-placeholder") || el.textContent.trim() === placeholderText(el);
   }
+  function nearestBlock(node) {
+    var el = node && node.nodeType === 1 ? node : node && node.parentElement;
+    while (el && el !== document.body) {
+      if (lastField && el === lastField) return null;
+      if (el.tagName && /^(P|LI|H1|H2|H3|H4|DIV)$/.test(el.tagName)) return el;
+      el = el.parentElement;
+    }
+    return null;
+  }
+  function blockStyle(el) {
+    var sel = document.getSelection();
+    var node = sel && sel.anchorNode && el && el.contains(sel.anchorNode) ? sel.anchorNode : el;
+    var block = nearestBlock(node);
+    var styled = block || el;
+    return styled && styled.getAttribute ? (styled.getAttribute("data-csc-style") || "") : "";
+  }
+  function styleTarget(el) {
+    var sel = document.getSelection();
+    var node = sel && sel.rangeCount && sel.anchorNode && el.contains(sel.anchorNode) ? sel.anchorNode : el;
+    var block = nearestBlock(node);
+    if (block) return block;
+    var p = document.createElement("p");
+    while (el.firstChild) p.appendChild(el.firstChild);
+    if (!p.childNodes.length) p.appendChild(document.createTextNode(""));
+    el.appendChild(p);
+    return p;
+  }
   function payload(el) {
     var rich = el.getAttribute("data-csc-rich") === "1";
     return {
@@ -71,7 +98,8 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
       text: isPlaceholder(el) ? "" : (el.innerText || ""),
       html: isPlaceholder(el) ? "" : el.innerHTML,
       href: el.getAttribute("data-csc-href"),
-      rich: rich
+      rich: rich,
+      style: blockStyle(el)
     };
   }
   function selectSection(id) {
@@ -192,6 +220,11 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
       else if (data.name === "underline") document.execCommand("underline");
       else if (data.name === "list") document.execCommand("insertUnorderedList");
       else if (data.name === "paragraph") document.execCommand("insertParagraph");
+      else if (data.name === "style" && data.value) {
+        var block = styleTarget(el);
+        block.setAttribute("data-csc-style", data.value);
+        if (data.css) block.setAttribute("style", data.css);
+      }
       else if (data.name === "link" && data.href) document.execCommand("createLink", false, data.href);
       else if (data.name === "unlink") document.execCommand("unlink");
       post(Object.assign({ type: "input" }, payload(el)));

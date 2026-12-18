@@ -1,6 +1,6 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens } from "../html";
-import { fieldInner, propString, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
+import { fieldInner, fieldLook, propString, roleDecor, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 
 export function renderPullQuote(section: EmailSection, ctx: SectionContext): RenderedSection {
   const colors = sectionColors(ctx.tokens, section);
@@ -11,25 +11,29 @@ export function renderPullQuote(section: EmailSection, ctx: SectionContext): Ren
   const quoteColor = section.background === "brand" ? colors.color : ctx.tokens.colors.brand;
   const parts: string[] = [];
   if (quote || ctx.editable) {
+    const look = fieldLook(section, "quote", ctx.tokens, { font: ctx.tokens.fonts.heading, style: type.statement });
+    const decor = roleDecor(section, "quote", ctx.tokens, quoteColor);
     const inner = fieldInner(ctx, section.id, "quote", quote ? escapePreservingTokens(quote) : "", {
       placeholder: "Add quote",
       empty: !quote,
     });
     parts.push(
       textTag(
-        `<mj-text align="${align}" font-family="${ctx.tokens.fonts.heading}" font-size="${type.statement.size}px" font-weight="${type.statement.weight}" line-height="${type.statement.lineHeight}"${trackingAttr(type.statement)} color="${quoteColor}" padding="0">`,
+        `<mj-text align="${align}" font-family="${look.font}" font-size="${look.style.size}px" font-weight="${look.style.weight}" line-height="${look.style.lineHeight}"${trackingAttr(look.style)} color="${decor.color}"${decor.transform} padding="0">`,
         inner
       )
     );
   }
   if (attribution || ctx.editable) {
+    const look = fieldLook(section, "attribution", ctx.tokens, { font: ctx.tokens.fonts.ui, style: type.eyebrow });
+    const decor = roleDecor(section, "attribution", ctx.tokens, ctx.tokens.colors.muted, ` text-transform="uppercase"`);
     const inner = fieldInner(ctx, section.id, "attribution", attribution ? escapePreservingTokens(attribution) : "", {
       placeholder: "Add attribution",
       empty: !attribution,
     });
     parts.push(
       textTag(
-        `<mj-text align="${align}" font-family="${ctx.tokens.fonts.ui}" font-size="${type.eyebrow.size}px" font-weight="${type.eyebrow.weight}" letter-spacing="${type.eyebrow.tracking ?? 3.4}px" text-transform="uppercase" line-height="${type.small.lineHeight}" color="${ctx.tokens.colors.muted}" padding="12px 0 0 0">`,
+        `<mj-text align="${align}" font-family="${look.font}" font-size="${look.style.size}px" font-weight="${look.style.weight}" letter-spacing="${look.style.tracking ?? 3.4}px"${decor.transform} line-height="${type.small.lineHeight}" color="${decor.color}" padding="12px 0 0 0">`,
         inner
       )
     );

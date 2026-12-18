@@ -93,6 +93,14 @@ export function emailSignatureHtml(tone?: SignatureTone): string {
   return `<p style="margin:${margin} 0 0;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45;color:${color};">${lines}</p>`;
 }
 
+/** Marks the appended signature so the email editor can select and delete it. Sends stay unmarked. */
+export function markEditorSignature(html: string): string {
+  return html.replace(
+    /<p style="(margin:(?:16|24)px 0 0;font-family:Arial,Helvetica,sans-serif;)/,
+    '<p class="csc-sec-signature" style="$1'
+  );
+}
+
 export function ensureEmailSignatureHtml(html: string, tone?: SignatureTone): string {
   const chosen = tone ?? (html ? signatureToneForHtml(html) : undefined);
   if (!html) return emailSignatureHtml(chosen);

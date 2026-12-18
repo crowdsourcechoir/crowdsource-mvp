@@ -316,6 +316,7 @@ export async function updateCampaign(input: {
   segmentId?: string | null;
   blocks?: EmailBlock[];
   sections?: EmailSection[];
+  showSignature?: boolean;
 }): Promise<{ campaign: MarketingCampaign; emails: MarketingEmail[]; document: EmailDocument | null; documentId: string } | null> {
   const db = marketingDb();
   const { data, error } = await db.from("campaigns").select("*").eq("id", input.id).maybeSingle();
@@ -346,6 +347,7 @@ export async function updateCampaign(input: {
           ...migrateEmailDocument(row.working_document),
           meta: { internalTitle: title },
           sections: input.sections,
+          ...(input.showSignature !== undefined ? { showSignature: input.showSignature } : {}),
         })
       : legacyBlocksToDocument(input.blocks ?? [], String(row.design_system_id), title);
     const { error: writeError } = await db

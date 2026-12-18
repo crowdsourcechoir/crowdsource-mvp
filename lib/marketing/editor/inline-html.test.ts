@@ -4,6 +4,7 @@ import { htmlToInlineDoc, htmlToPlain } from "./inline-html";
 import { emailStructureKey } from "./structure-key";
 import { moveBlock } from "./block-order";
 import { compileEmailDocument } from "@/lib/marketing/render/compile";
+import { inlineDocumentToHtml } from "@/lib/marketing/render/inline";
 import { DEFAULT_EMAIL_TOKENS } from "@/lib/marketing/render/tokens";
 import type { EmailSection } from "@/lib/marketing/document/types";
 
@@ -103,5 +104,28 @@ const renamedFooter = applyFieldValue(footer, "companyName", "Choir");
 assert.equal(renamedFooter.props.showUnsubscribe, true);
 const undone = moveBlock(ordered, "story", 2);
 assert.equal(undone.map((item) => item.id).join(","), "hero,story,footer");
+
+const styledDoc = htmlToInlineDoc('<p data-csc-style="title">Hello</p><p>Next</p>');
+const styledParagraph = styledDoc.content[0];
+assert.equal(styledParagraph && "attrs" in styledParagraph ? styledParagraph.attrs?.style : "", "title");
+assert.equal("attrs" in (styledDoc.content[1] ?? {}) ? "unexpected" : "plain", "plain");
+const styledHtml = inlineDocumentToHtml(styledDoc, DEFAULT_EMAIL_TOKENS.colors.link, DEFAULT_EMAIL_TOKENS);
+assert.match(styledHtml, /data-csc-style="title"/);
+assert.match(styledHtml, /font-size:40px/);
+assert.match(styledHtml, /<p>Next<\/p>/);
+const kept = applyFieldValue(story, "body", styledHtml);
+const keptBody = kept.props.body as { content?: { attrs?: { style?: string } }[] };
+assert.equal(keptBody.content?.[0]?.attrs?.style, "title");
+
+const kickerHeading = {
+  ...story,
+  props: { ...story.props, heading: "Room", fieldStyles: { heading: "kicker" } },
+};
+const titledView = compile([kickerHeading, footer], false);
+assert.equal(titledView.ok, true);
+if (titledView.ok) {
+  assert.match(titledView.html, /font-size:12px/);
+  assert.match(titledView.html, /text-transform:uppercase|text-transform="uppercase"/);
+}
 
 console.log("email editor field tests passed");

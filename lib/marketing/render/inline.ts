@@ -1,5 +1,7 @@
 import { escapePreservingTokens, safeHref } from "./html";
 import { escapeHtml } from "./html";
+import { textRoleCss } from "./section";
+import type { EmailDesignTokens } from "./tokens";
 
 type InlineMark =
   | { type: "bold" | "italic" | "underline" }
@@ -9,12 +11,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function renderNodes(nodes: unknown, linkColor: string): string {
+function renderNodes(nodes: unknown, linkColor: string, tokens?: EmailDesignTokens): string {
   if (!Array.isArray(nodes)) return "";
-  return nodes.map((node) => renderNode(node, linkColor)).join("");
+  return nodes.map((node) => renderNode(node, linkColor, tokens)).join("");
 }
 
-function renderNode(node: unknown, linkColor: string): string {
+function renderNode(node: unknown, linkColor: string, tokens?: EmailDesignTokens): string {
   if (!isRecord(node) || typeof node.type !== "string") return "";
   if (node.type === "text") {
     let html = escapePreservingTokens(typeof node.text === "string" ? node.text : "");
@@ -42,12 +44,15 @@ function renderNode(node: unknown, linkColor: string): string {
     return "";
   }
   if (node.type === "paragraph") {
-    const inner = renderNodes(node.content, linkColor);
-    return `<p>${inner || "&nbsp;"}</p>`;
+    const inner = renderNodes(node.content, linkColor, tokens);
+    const role = isRecord(node.attrs) && typeof node.attrs.style === "string" ? node.attrs.style : "";
+    const css = role && tokens ? textRoleCss(role, tokens) : "";
+    if (!css) return `<p>${inner || "&nbsp;"}</p>`;
+    return `<p data-csc-style="${escapeHtml(role)}" style="${escapeHtml(css)}">${inner || "&nbsp;"}</p>`;
   }
-  if (node.type === "bulletList") return `<ul>${renderNodes(node.content, linkColor)}</ul>`;
-  if (node.type === "orderedList") return `<ol>${renderNodes(node.content, linkColor)}</ol>`;
-  if (node.type === "listItem") return `<li>${renderNodes(node.content, linkColor)}</li>`;
+  if (node.type === "bulletList") return `<ul>${renderNodes(node.content, linkColor, tokens)}</ul>`;
+  if (node.type === "orderedList") return `<ol>${renderNodes(node.content, linkColor, tokens)}</ol>`;
+  if (node.type === "listItem") return `<li>${renderNodes(node.content, linkColor, tokens)}</li>`;
   return "";
 }
 
@@ -59,9 +64,9 @@ export function plainTextToHtml(text: string): string {
     .join("");
 }
 
-export function inlineDocumentToHtml(raw: unknown, linkColor: string): string {
+export function inlineDocumentToHtml(raw: unknown, linkColor: string, tokens?: EmailDesignTokens): string {
   if (!isRecord(raw) || raw.type !== "doc") return "";
-  return renderNodes(raw.content, linkColor);
+  return renderNodes(raw.content, linkColor, tokens);
 }
 
 export function inlineToPlainText(raw: unknown): string {

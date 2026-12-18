@@ -1,9 +1,10 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens } from "../html";
 import { plainTextToHtml } from "../inline";
-import { fieldInner, propString, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
+import { fieldInner, fieldLook, propString, roleDecor, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 
 function column(
+  section: EmailSection,
   heading: string,
   text: string,
   width: number,
@@ -15,19 +16,23 @@ function column(
 ): string {
   const parts: string[] = [];
   if (heading || ctx.editable) {
+    const look = fieldLook(section, headingField, ctx.tokens, { font: ctx.tokens.fonts.heading, style: ctx.tokens.type.heading });
+    const decor = roleDecor(section, headingField, ctx.tokens, color);
     const inner = fieldInner(ctx, sectionId, headingField, heading ? escapePreservingTokens(heading) : "", {
       placeholder: "Add heading",
       empty: !heading,
     });
     parts.push(
       textTag(
-        `<mj-text font-family="${ctx.tokens.fonts.heading}" font-size="${ctx.tokens.type.heading.size}px" font-weight="${ctx.tokens.type.heading.weight}" line-height="${ctx.tokens.type.heading.lineHeight}"${trackingAttr(ctx.tokens.type.heading)} color="${color}" padding="0 0 8px 0">`,
+        `<mj-text font-family="${look.font}" font-size="${look.style.size}px" font-weight="${look.style.weight}" line-height="${look.style.lineHeight}"${trackingAttr(look.style)} color="${decor.color}"${decor.transform} padding="0 0 8px 0">`,
         inner
       )
     );
   }
   const html = plainTextToHtml(text);
   if (html || ctx.editable) {
+    const look = fieldLook(section, textField, ctx.tokens, { font: ctx.tokens.fonts.body, style: ctx.tokens.type.body });
+    const decor = roleDecor(section, textField, ctx.tokens, color);
     const inner = fieldInner(ctx, sectionId, textField, html, {
       block: true,
       placeholder: "Add text",
@@ -35,7 +40,7 @@ function column(
     });
     parts.push(
       textTag(
-        `<mj-text font-family="${ctx.tokens.fonts.body}" font-size="${ctx.tokens.type.body.size}px" line-height="${ctx.tokens.type.body.lineHeight}" color="${color}" padding="0">`,
+        `<mj-text font-family="${look.font}" font-size="${look.style.size}px" line-height="${look.style.lineHeight}" color="${decor.color}"${decor.transform} padding="0">`,
         inner
       )
     );
@@ -54,7 +59,7 @@ export function renderTwoColumn(section: EmailSection, ctx: SectionContext): Ren
     mjml: wrapSection(
       section,
       ctx.tokens,
-      `${column(leftHeading, leftText, width, ctx, colors.color, section.id, "leftHeading", "leftText")}${column(rightHeading, rightText, width, ctx, colors.color, section.id, "rightHeading", "rightText")}`,
+      `${column(section, leftHeading, leftText, width, ctx, colors.color, section.id, "leftHeading", "leftText")}${column(section, rightHeading, rightText, width, ctx, colors.color, section.id, "rightHeading", "rightText")}`,
       colors
     ),
     text: [leftHeading, leftText, rightHeading, rightText].filter(Boolean).join("\n"),

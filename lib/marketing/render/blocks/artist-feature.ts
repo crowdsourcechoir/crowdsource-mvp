@@ -1,7 +1,7 @@
 import type { EmailSection } from "../../document/types";
 import { escapeHtml, escapePreservingTokens, safeHref } from "../html";
 import { plainTextToHtml } from "../inline";
-import { fieldInner, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
+import { fieldInner, fieldLook, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, roleDecor, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 export function renderArtistFeature(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -32,9 +32,11 @@ export function renderArtistFeature(section: EmailSection, ctx: SectionContext):
       href: href ?? "",
       empty: !name,
     });
+    const look = fieldLook(section, "name", ctx.tokens, { font: ctx.tokens.fonts.heading, style: ctx.tokens.type.heading });
+    const decor = roleDecor(section, "name", ctx.tokens, colors.color);
     parts.push(
       textTag(
-        `<mj-text font-family="${ctx.tokens.fonts.heading}" font-size="${ctx.tokens.type.heading.size}px" font-weight="${ctx.tokens.type.heading.weight}" line-height="${ctx.tokens.type.heading.lineHeight}"${trackingAttr(ctx.tokens.type.heading)} color="${colors.color}" padding="0">`,
+        `<mj-text font-family="${look.font}" font-size="${look.style.size}px" font-weight="${look.style.weight}" line-height="${look.style.lineHeight}"${trackingAttr(look.style)} color="${decor.color}"${decor.transform} padding="0">`,
         inner
       )
     );
@@ -44,9 +46,11 @@ export function renderArtistFeature(section: EmailSection, ctx: SectionContext):
       placeholder: "Add role",
       empty: !role,
     });
+    const look = fieldLook(section, "role", ctx.tokens, { font: ctx.tokens.fonts.ui, style: ctx.tokens.type.eyebrow });
+    const decor = roleDecor(section, "role", ctx.tokens, ctx.tokens.colors.muted, ` text-transform="uppercase"`);
     parts.push(
       textTag(
-        `<mj-text font-family="${ctx.tokens.fonts.ui}" font-size="${ctx.tokens.type.eyebrow.size}px" font-weight="${ctx.tokens.type.eyebrow.weight}" letter-spacing="${ctx.tokens.type.eyebrow.tracking ?? 3.4}px" text-transform="uppercase" color="${ctx.tokens.colors.muted}" padding="4px 0 8px 0">`,
+        `<mj-text font-family="${look.font}" font-size="${look.style.size}px" font-weight="${look.style.weight}" letter-spacing="${look.style.tracking ?? 3.4}px"${decor.transform} color="${decor.color}" padding="4px 0 8px 0">`,
         inner
       )
     );
@@ -57,9 +61,11 @@ export function renderArtistFeature(section: EmailSection, ctx: SectionContext):
       placeholder: "Add bio",
       empty: !bio,
     });
+    const look = fieldLook(section, "bio", ctx.tokens, { font: ctx.tokens.fonts.body, style: ctx.tokens.type.body });
+    const decor = roleDecor(section, "bio", ctx.tokens, colors.color);
     parts.push(
       textTag(
-        `<mj-text font-family="${ctx.tokens.fonts.body}" font-size="${ctx.tokens.type.body.size}px" line-height="${ctx.tokens.type.body.lineHeight}" color="${colors.color}" padding="0">`,
+        `<mj-text font-family="${look.font}" font-size="${look.style.size}px" line-height="${look.style.lineHeight}" color="${decor.color}"${decor.transform} padding="0">`,
         inner
       )
     );

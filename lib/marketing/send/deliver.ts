@@ -43,14 +43,15 @@ export function messageForRecipient(input: {
     },
     input.prepared.document.personalization
   );
+  const showSignature = input.prepared.document.showSignature !== false;
   return {
     idempotencyKey: input.idempotencyKey,
     to: input.to,
     from: formatFrom(input.prepared.fromName, input.prepared.fromEmail),
     replyTo: input.prepared.replyTo,
     subject: input.subject,
-    html: ensureEmailSignatureHtml(personalized.html),
-    text: ensureEmailSignature(personalized.text),
+    html: showSignature ? ensureEmailSignatureHtml(personalized.html) : personalized.html,
+    text: showSignature ? ensureEmailSignature(personalized.text) : personalized.text,
     headers: listHeaders(input.unsubscribe),
   };
 }

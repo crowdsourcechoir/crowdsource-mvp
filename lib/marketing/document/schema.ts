@@ -23,6 +23,7 @@ export const emailDocumentSchema = z.object({
       display_name: z.string().optional(),
     }),
   }),
+  showSignature: z.boolean().optional(),
   sections: z.array(sectionSchema),
 });
 

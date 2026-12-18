@@ -1,7 +1,7 @@
 type Mark = { type: "bold" | "italic" | "underline" } | { type: "link"; attrs: { href: string } };
 
 type TextNode = { type: "text"; text: string; marks?: Mark[] };
-type Paragraph = { type: "paragraph"; content?: TextNode[] };
+type Paragraph = { type: "paragraph"; attrs?: { style: string }; content?: TextNode[] };
 type ListItem = { type: "listItem"; content: Paragraph[] };
 type Block =
   | Paragraph
@@ -54,16 +54,22 @@ function textNodes(html: string, inherited: string[] = []): TextNode[] {
   return nodes;
 }
 
-function paragraph(html: string): Paragraph {
+function paragraph(html: string, role?: string): Paragraph {
   const content = textNodes(html.replace(/<br\s*\/?>/gi, " "));
-  return content.length ? { type: "paragraph", content } : { type: "paragraph" };
+  const style = role && /^(title|heading2?|heading3|kicker|line|paragraph|body|small)$/.test(role) ? role : "";
+  if (!style) return content.length ? { type: "paragraph", content } : { type: "paragraph" };
+  return content.length ? { type: "paragraph", attrs: { style }, content } : { type: "paragraph", attrs: { style } };
+}
+
+function styleRole(attrs: string): string {
+  return /data-csc-style="([a-z0-9]+)"/i.exec(attrs)?.[1] ?? "";
 }
 
 function blocksFrom(html: string): Block[] {
   const source = html.replace(/\r/g, "").trim();
   if (!source) return [];
   const blocks: Block[] = [];
-  const pattern = /<(p|ul|ol|div|h[1-6])[^>]*>([\s\S]*?)<\/\1>/gi;
+  const pattern = /<(p|ul|ol|div|h[1-6])([^>]*)>([\s\S]*?)<\/\1>/gi;
   let match: RegExpExecArray | null;
   let cursor = 0;
   let found = false;
@@ -72,7 +78,7 @@ function blocksFrom(html: string): Block[] {
     const before = source.slice(cursor, match.index).replace(/<[^>]+>/g, "").trim();
     if (before) blocks.push(paragraph(before));
     const tag = match[1]!.toLowerCase();
-    const inner = match[2] ?? "";
+    const inner = match[3] ?? "";
     if (tag === "ul" || tag === "ol") {
       const items: { type: "listItem"; content: ReturnType<typeof paragraph>[] }[] = [];
       const itemPattern = /<li[^>]*>([\s\S]*?)<\/li>/gi;
@@ -82,7 +88,7 @@ function blocksFrom(html: string): Block[] {
       }
       if (items.length) blocks.push({ type: tag === "ol" ? "orderedList" : "bulletList", content: items });
     } else {
-      blocks.push(paragraph(inner));
+      blocks.push(paragraph(inner, styleRole(match[2] ?? "")));
     }
     cursor = match.index + match[0].length;
   }

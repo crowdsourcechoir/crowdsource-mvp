@@ -9,7 +9,7 @@ import { compileEmailDocument } from "@/lib/marketing/render/compile";
 import type { EventBlockData } from "@/lib/marketing/render/event-data";
 import { personalizeEmail } from "@/lib/marketing/render/personalize";
 import { resolveEmailTokens } from "@/lib/marketing/render/tokens";
-import { ensureEmailSignature, ensureEmailSignatureHtml } from "@/lib/sales/outreach/signature";
+import { ensureEmailSignature, ensureEmailSignatureHtml, markEditorSignature } from "@/lib/sales/outreach/signature";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +41,12 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     const { id } = await ctx.params;
     const loaded = await getWorkingDocument(id);
     if (!loaded) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    const body = (await request.json().catch(() => null)) as { sections?: unknown; previewText?: unknown; editor?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as {
+      sections?: unknown;
+      previewText?: unknown;
+      editor?: unknown;
+      showSignature?: unknown;
+    } | null;
     const document =
       body && Array.isArray(body.sections)
         ? parseEmailDocument({ ...loaded.document, sections: body.sections })
@@ -73,9 +78,12 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       },
       loaded.document.personalization
     );
+    const showSignature = typeof body?.showSignature === "boolean" ? body.showSignature : document.showSignature !== false;
+    const html = showSignature ? ensureEmailSignatureHtml(personalized.html) : personalized.html;
+    const text = showSignature ? ensureEmailSignature(personalized.text) : personalized.text;
     return NextResponse.json({
-      html: ensureEmailSignatureHtml(personalized.html),
-      text: ensureEmailSignature(personalized.text),
+      html: body?.editor === true ? markEditorSignature(html) : html,
+      text,
       errors: compiled.warnings,
     });
   });
