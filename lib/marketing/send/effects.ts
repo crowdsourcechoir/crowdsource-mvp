@@ -1,5 +1,6 @@
 import { marketingDb } from "../db/client";
 import { raiseDb } from "../db/errors";
+import { ensureUnsubscriberList } from "../db/unsubscribers";
 import { refreshSendStats } from "./stats";
 
 type SuppressionReason = "unsubscribe" | "hard_bounce" | "complaint" | "manual";
@@ -78,6 +79,7 @@ export async function unsubscribePerson(personId: string, subscriptionId: string
     source: "octo",
   });
   await recordUnsubscribeOnLatestSend(personId);
+  await ensureUnsubscriberList();
   return true;
 }
 

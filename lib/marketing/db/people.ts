@@ -11,6 +11,7 @@ import {
 import { normalizeMarketingEmail } from "../ids";
 import type { AcquisitionSource, MarketingPerson, MarketingStatus } from "../types";
 import { marketingDb } from "./client";
+import { ensureUnsubscriberList } from "./unsubscribers";
 import { raiseDb } from "./errors";
 
 const PERSON_SELECT = `
@@ -351,6 +352,7 @@ export async function upsertPerson(input: UpsertPersonInput): Promise<UpsertPers
 
   const fresh = await loadById(personId);
   if (!fresh) return { ok: false, error: "Upsert failed" };
+  if (requestedStatus(input) === "unsubscribed") await ensureUnsubscriberList();
   return {
     ok: true,
     person: rowToMarketingPerson(fresh),
@@ -466,15 +468,15 @@ export async function getPerson(id: string): Promise<MarketingPerson | null> {
 
 export async function unsubscribeByEmail(email: string): Promise<MarketingPerson | null> {
   const normalized = normalizeMarketingEmail(email);
-  if (!normalized) return null;
+  if (!normalized || normalized === "preview@example.com") return null;
   const existing = await loadByNormalized(normalized);
-  if (!existing) return null;
   const result = await upsertPerson({
-    email: existing.normalized_email,
+    email: existing?.normalized_email ?? normalized,
     status: "unsubscribed",
     marketingConsent: false,
     consentSource: "unsubscribe_link",
     respectSuppression: false,
+    ...(existing ? {} : { acquisitionSource: "other" as const }),
   });
   return result.ok ? result.person : null;
 }

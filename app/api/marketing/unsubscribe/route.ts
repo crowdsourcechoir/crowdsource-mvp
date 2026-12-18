@@ -13,10 +13,12 @@ function page(message: string, status = 200, title = status === 200 ? "Unsubscri
 }
 
 async function unsubscribeAddress(email: string): Promise<NextResponse> {
+  if (email.trim().toLowerCase() === "preview@example.com") {
+    return page("This link does not name a subscriber.", 200, "Unsubscribe");
+  }
   try {
     const person = await unsubscribeByEmail(email);
-    if (!person) return page("That address is not on the list.", 200, "Unsubscribe");
-    if (person.status === "subscribed") return page("We could not update your subscription.", 500);
+    if (!person || person.status === "subscribed") return page("We could not update your subscription.", 500);
     return page("You have been unsubscribed.");
   } catch {
     return page("We could not update your subscription.", 500);

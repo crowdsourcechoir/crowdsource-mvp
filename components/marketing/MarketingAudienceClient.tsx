@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { SettingsButton, StatusPill, TextField } from "@/components/settings/ui";
 import { dedupeMailchimpRows, inspectMailchimpCsv, type MailchimpCsvSummary } from "@/lib/marketing/ingest/mailchimp-csv";
-import type { MarketingPerson } from "@/lib/marketing/types";
+import type { MarketingPerson, MarketingStatus } from "@/lib/marketing/types";
 
 const IMPORT_BATCH = 25;
 const MATCH_BATCH = 500;
@@ -17,6 +17,7 @@ export default function MarketingAudienceClient() {
     null
   );
   const [q, setQ] = useState("");
+  const [status, setStatus] = useState<"" | MarketingStatus>("");
   const [pageSize, setPageSize] = useState<PageSize>("100");
   const [matched, setMatched] = useState(0);
   const [showImport, setShowImport] = useState(false);
@@ -32,13 +33,16 @@ export default function MarketingAudienceClient() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const res = await fetch(`/api/marketing/audience?q=${encodeURIComponent(q)}&limit=${pageSize}`, { cache: "no-store" });
+    const res = await fetch(
+      `/api/marketing/audience?q=${encodeURIComponent(q)}&limit=${pageSize}${status ? `&status=${status}` : ""}`,
+      { cache: "no-store" }
+    );
     const data = await res.json();
     if (!res.ok) throw new Error(data.error ?? "Failed to load audience");
     setPeople(data.people ?? []);
     setTotals(data.totals ?? null);
     setMatched(typeof data.matched === "number" ? data.matched : (data.people ?? []).length);
-  }, [q, pageSize]);
+  }, [q, pageSize, status]);
 
   useEffect(() => {
     load().catch((err) => setError(err instanceof Error ? err.message : "Failed to load"));
@@ -48,7 +52,10 @@ export default function MarketingAudienceClient() {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/marketing/audience?format=csv&q=${encodeURIComponent(q)}`, { cache: "no-store" });
+      const res = await fetch(
+        `/api/marketing/audience?format=csv&q=${encodeURIComponent(q)}${status ? `&status=${status}` : ""}`,
+        { cache: "no-store" }
+      );
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error ?? "Export failed");
@@ -57,7 +64,7 @@ export default function MarketingAudienceClient() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = "audience.csv";
+      link.download = status === "unsubscribed" ? "unsubscribers.csv" : "audience.csv";
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
@@ -169,9 +176,9 @@ export default function MarketingAudienceClient() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <StatusPill tone="ok">{totals?.subscribed ?? 0} subscribed</StatusPill>
-        <StatusPill tone="off">{totals?.unsubscribed ?? 0} unsub</StatusPill>
-        <StatusPill tone="neutral">{totals?.cleaned ?? 0} cleaned</StatusPill>
+        <ListFilter label="Subscribed" count={totals?.subscribed ?? 0} tone="ok" active={status === "subscribed"} onClick={() => setStatus(status === "subscribed" ? "" : "subscribed")} />
+        <ListFilter label="Unsubscribed" count={totals?.unsubscribed ?? 0} tone="off" active={status === "unsubscribed"} onClick={() => setStatus(status === "unsubscribed" ? "" : "unsubscribed")} />
+        <ListFilter label="Cleaned" count={totals?.cleaned ?? 0} tone="neutral" active={status === "cleaned"} onClick={() => setStatus(status === "cleaned" ? "" : "cleaned")} />
         <div className="ml-auto flex flex-wrap items-center gap-1">
           {PAGE_SIZES.map((size) => (
             <SettingsButton key={size} variant={pageSize === size ? "primary" : "ghost"} disabled={busy} onClick={() => setPageSize(size)}>
@@ -282,7 +289,7 @@ export default function MarketingAudienceClient() {
             {people.length === 0 ? (
               <tr>
                 <td colSpan={4} className="px-3 py-3 text-gray-500">
-                  No people yet.
+                  {status === "unsubscribed" ? "No unsubscribers yet." : "No people yet."}
                 </td>
               </tr>
             ) : (
@@ -311,5 +318,32 @@ export default function MarketingAudienceClient() {
         </table>
       </div>
     </div>
+  );
+}
+
+function ListFilter({
+  label,
+  count,
+  tone,
+  active,
+  onClick,
+}: {
+  label: string;
+  count: number;
+  tone: "ok" | "off" | "neutral";
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={`rounded-full ${active ? "ring-1 ring-[var(--csc-accent)]" : ""}`}
+    >
+      <StatusPill tone={tone}>
+        {count} {label}
+      </StatusPill>
+    </button>
   );
 }
