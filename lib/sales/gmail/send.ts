@@ -38,31 +38,43 @@ function gmailApiKilled(): boolean {
   return process.env.SALES_GMAIL_SENDS_ENABLED?.trim() === "false";
 }
 
+/** Sales mail appends the signature. A campaign that removed it passes `appendSignature: false`. */
+export function gmailOutboundContent(input: {
+  body: string;
+  html?: string | null;
+  appendSignature?: boolean;
+}): { plain: string; html: string } {
+  const normalizedBody = normalizeCrowdsourceWebsiteLinks(input.body);
+  const plainSource = looksLikeHtml(normalizedBody) ? draftToPlainText(normalizedBody) : normalizedBody;
+  const keepSignature = input.appendSignature !== false;
+  const cleanPlain = keepSignature ? stripEmailSignature(plainSource) : plainSource;
+  const rawHtml = input.html
+    ? normalizeCrowdsourceWebsiteLinks(input.html)
+    : looksLikeHtml(normalizedBody)
+      ? normalizedBody
+      : draftToEmailHtml(cleanPlain);
+  if (!keepSignature) return { plain: plainSource, html: rawHtml };
+  return { plain: ensureEmailSignature(cleanPlain), html: ensureEmailSignatureHtml(rawHtml) };
+}
+
 function mimeForOutbound(input: {
   from: string;
   to: string;
   subject: string;
   body: string;
   html?: string | null;
+  appendSignature?: boolean;
   inReplyTo?: string | null;
   references?: string | null;
 }): string {
-  const normalizedBody = normalizeCrowdsourceWebsiteLinks(input.body);
-  const plainSource = looksLikeHtml(normalizedBody) ? draftToPlainText(normalizedBody) : normalizedBody;
-  const cleanPlain = stripEmailSignature(plainSource);
-  const plain = ensureEmailSignature(cleanPlain);
-  const rawHtml = input.html
-    ? normalizeCrowdsourceWebsiteLinks(input.html)
-    : looksLikeHtml(normalizedBody)
-      ? normalizedBody
-      : draftToEmailHtml(cleanPlain);
+  const content = gmailOutboundContent(input);
   return encodeRawMessage(
     buildGmailMime({
       from: input.from,
       to: input.to,
       subject: input.subject,
-      body: plain,
-      htmlBody: ensureEmailSignatureHtml(rawHtml),
+      body: content.plain,
+      htmlBody: content.html,
       inReplyTo: input.inReplyTo,
       references: input.references,
     })
@@ -82,6 +94,7 @@ export async function sendGmailMessage(input: {
   threadId?: string | null;
   inReplyTo?: string | null;
   references?: string | null;
+  appendSignature?: boolean;
 }): Promise<GmailSendResult> {
   await assertGmailSendsEnabled();
   assertOutboundEmailAllowed(input.to);

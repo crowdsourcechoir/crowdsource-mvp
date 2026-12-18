@@ -70,6 +70,7 @@ export async function sendTestEmail(input: {
         subject: message.subject,
         body: message.text,
         html: message.html,
+        appendSignature: prepared.document.showSignature !== false,
       });
       providerMessageId = sent.messageId;
     } catch (err) {
