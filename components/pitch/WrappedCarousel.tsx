@@ -4,10 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import type { PitchSlide } from "@/app/sobeca-song-garden/content";
 import { CROWDSOURCE_CHOIR_LOGO, type PitchLogo } from "@/lib/pitches/logo-library";
 import { directVideoUrl, videoEmbedUrl } from "@/lib/pitches/video-source";
-import { WRAPPED_BACKGROUND, wrappedFrame } from "@/lib/pitches/wrapped-2026";
+import { wrappedFrame, wrappedStageBackground } from "@/lib/pitches/wrapped-2026";
 
 /**
- * One stage. The background stays. A click, an arrow key, or a dot swaps the centered square.
+ * One stage. The background is the slide’s own photo or video. A click, an arrow key, or a dot swaps the centered square.
  */
 export default function WrappedCarousel({
   slides,
@@ -47,17 +47,42 @@ export default function WrappedCarousel({
   if (!slide || !frame) return null;
   const embed = frame.kind === "video" && frame.src ? videoEmbedUrl(frame.src) : null;
   const file = frame.kind === "video" && frame.src && !embed ? directVideoUrl(frame.src) : null;
+  const stage = wrappedStageBackground(slide);
+  const stagePhoto = wrappedStageBackground({ ...slide, video: undefined }).src;
+  const stageEmbed = stage.kind === "video" ? videoEmbedUrl(stage.src) : null;
+  const stageFile = stage.kind === "video" && !stageEmbed ? directVideoUrl(stage.src) : null;
 
   return (
     <main
       className={`${monoClass} fixed inset-0 z-10 bg-black text-white`}
       onClick={() => go(1)}
     >
-      <img
-        src={WRAPPED_BACKGROUND.src}
-        alt=""
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover"
-      />
+      {stage.kind === "video" && stageEmbed ? (
+        <iframe
+          key={stageEmbed}
+          src={stageEmbed}
+          title=""
+          className="pointer-events-none absolute inset-0 h-full w-full"
+          allow="autoplay; encrypted-media; picture-in-picture"
+        />
+      ) : stage.kind === "video" && stageFile ? (
+        <video
+          key={stageFile}
+          src={stageFile}
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+          muted
+          playsInline
+          autoPlay
+          loop
+          preload="metadata"
+        />
+      ) : (
+        <img
+          src={stage.kind === "image" ? stage.src : stagePhoto}
+          alt=""
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
+      )}
       <div className="pointer-events-none absolute inset-0 bg-black/55" />
       <img
         src={activeLogo.src}

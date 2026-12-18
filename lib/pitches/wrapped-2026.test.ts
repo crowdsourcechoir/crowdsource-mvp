@@ -1,8 +1,17 @@
 import assert from "node:assert/strict";
-import { WRAPPED_BACKGROUND, wrapped2026Slides, wrappedFrame } from "./wrapped-2026";
+import { WRAPPED_BACKGROUND, wrapped2026Slides, wrappedFrame, wrappedStageBackground } from "./wrapped-2026";
 
 assert.equal(wrapped2026Slides.length, 15);
 assert.ok(wrapped2026Slides.every((slide) => slide.image === WRAPPED_BACKGROUND.src));
+assert.deepEqual(wrappedStageBackground(wrapped2026Slides[0]!), {
+  kind: "image",
+  src: WRAPPED_BACKGROUND.src,
+});
+const replaced = structuredClone(wrapped2026Slides[0]!);
+replaced.image = "https://example.com/stage.jpg";
+assert.deepEqual(wrappedStageBackground(replaced), { kind: "image", src: "https://example.com/stage.jpg" });
+replaced.video = "https://example.com/stage.mp4";
+assert.deepEqual(wrappedStageBackground(replaced), { kind: "video", src: "https://example.com/stage.mp4" });
 
 const frames = wrapped2026Slides.map(wrappedFrame);
 const uploaded = structuredClone(wrapped2026Slides[1]!);

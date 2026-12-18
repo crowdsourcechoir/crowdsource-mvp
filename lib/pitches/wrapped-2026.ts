@@ -99,6 +99,14 @@ export type WrappedFrame =
   | { kind: "image"; src: string; alt: string }
   | { kind: "video"; src: string; alt: string };
 
+/** Full-bleed stage behind the square. A slide background chosen in the editor wins over the title photo. */
+export function wrappedStageBackground(slide: PitchSlide): { kind: "image" | "video"; src: string } {
+  const video = slide.video?.trim();
+  if (video) return { kind: "video", src: video };
+  const image = slide.image?.trim();
+  return { kind: "image", src: image || WRAPPED_BACKGROUND.src };
+}
+
 /** The square in front of the stage: a photo, a video, or an empty video well. */
 export function wrappedFrame(slide: PitchSlide): WrappedFrame {
   const video = slide.blocks.find((block) => block.type === "video");
