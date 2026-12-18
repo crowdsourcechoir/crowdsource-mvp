@@ -11,6 +11,7 @@ import {
   type MediaLibraryFilter,
 } from "@/lib/pitches/media-library";
 import { SALMON_OVERLAY_COLOR } from "@/lib/pitches/photo-overlay";
+import { ToggleRow } from "@/components/settings/ui";
 
 export function PitchMediaLibrary({
   title,
@@ -31,6 +32,7 @@ export function PitchMediaLibrary({
   onUseUrl,
   onRemoveVideo,
   onOverlay,
+  backgroundScope,
 }: {
   title: string;
   photos: readonly LibraryPhoto[];
@@ -52,6 +54,8 @@ export function PitchMediaLibrary({
   onUseUrl?: (url: string) => void;
   onRemoveVideo?: () => void;
   onOverlay?: (next: { enabled: boolean; amount: number; color?: string }) => void;
+  /** Slide background: save this photo or video on every slide. */
+  backgroundScope?: { all: boolean; onChange: (all: boolean) => void };
 }) {
   const [filter, setFilter] = useState<MediaLibraryFilter>(videosOnly ? "videos" : "all");
   const [query, setQuery] = useState("");
@@ -92,6 +96,20 @@ export function PitchMediaLibrary({
             Done
           </button>
         </div>
+        {backgroundScope ? (
+          <div className="mt-3">
+            <ToggleRow
+              label="Keep on all slides"
+              hint={
+                backgroundScope.all
+                  ? "This background is saved on every slide. Later changes follow."
+                  : "Save this background on every slide."
+              }
+              checked={backgroundScope.all}
+              onChange={backgroundScope.onChange}
+            />
+          </div>
+        ) : null}
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <input

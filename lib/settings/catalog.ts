@@ -415,6 +415,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
           "Place a supporting photo in line (left or right) beside any bullet item, Heading 2 point, Heading 3 bullet, line, or paragraph, and resize it from 12% to 56% of the row",
           "Resize a standalone photo from 16% to 100% of the page by dragging its edge or the size slider",
           "Upload a looping background video for a slide, up to 200MB",
+          "Keep on all slides saves that background photo or video onto every slide, and later background changes follow",
           "Use an uploaded video from the library, titled with its filename",
           "Add a salmon color overlay to a slide photo",
           "Set how transparent that overlay is",

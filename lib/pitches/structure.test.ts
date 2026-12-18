@@ -8,6 +8,7 @@ import {
   addTableRow,
   addTextBlock,
   duplicateSlide,
+  shareSlideBackground,
   insertSlide,
   blockForAddChoice,
   besideDestination,
@@ -364,5 +365,24 @@ const clamped = acceptSlides([
 ]);
 assert.equal(clamped?.[0]?.blocks[0]?.span, 25);
 assert.equal(clamped?.[0]?.blocks[1]?.span, undefined);
+
+const sharedBackground = shareSlideBackground(
+  [
+    { id: "one", image: "/a.jpg", imageAlt: "A", video: "/a.mp4", videoLabel: "A", wash: 0.4, blocks: [{ type: "line", text: "One" }] },
+    { id: "two", image: "/b.jpg", imageAlt: "B", video: "/b.mp4", blocks: [{ type: "line", text: "Two" }] },
+  ],
+  "one"
+);
+assert.equal(sharedBackground[1]?.image, "/a.jpg");
+assert.equal(sharedBackground[1]?.video, "/a.mp4");
+assert.equal(sharedBackground[1]?.blocks[0] && "text" in sharedBackground[1].blocks[0] ? sharedBackground[1].blocks[0].text : "", "Two");
+const clearedBackground = shareSlideBackground(
+  [
+    { id: "one", image: "/a.jpg", imageAlt: "A", blocks: [{ type: "line", text: "One" }] },
+    { id: "two", image: "/b.jpg", imageAlt: "B", video: "/b.mp4", blocks: [{ type: "line", text: "Two" }] },
+  ],
+  "one"
+);
+assert.equal(clearedBackground[1]?.video, undefined);
 
 console.log("pitch structure tests ok");

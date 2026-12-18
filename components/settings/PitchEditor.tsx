@@ -39,6 +39,7 @@ import {
   removeListItem,
   removeSlide,
   renameSlide,
+  shareSlideBackground,
   removeTableRow,
   reorderBlocks,
   type SlideEdit,
@@ -360,6 +361,8 @@ export default function PitchEditor({
   const [stageFocus, setStageFocus] = useState<{ slideId: string; field: StageField } | null>(null);
   const gestureRef = useRef(false);
   const [autosaveState, setAutosaveState] = useState<AutosaveState>("saved");
+  const [keepBackground, setKeepBackground] = useState(false);
+  const keepBackgroundRef = useRef(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -910,11 +913,12 @@ export default function PitchEditor({
       });
       if (!put.ok) throw new Error(await uploadFailure(put));
       const url = prep.upload.publicUrl as string;
-      const next = (slidesRef.current ?? []).map((item) => {
+      const edited = (slidesRef.current ?? []).map((item) => {
         if (item.id !== slide.id) return item;
         if (kind === "video") return { ...item, video: url, videoLabel: videoTitleFromFilename(file.name) || undefined };
-        return { ...item, image: url };
+        return { ...item, image: url, video: undefined, videoLabel: undefined };
       });
+      const next = keepBackgroundRef.current ? shareSlideBackground(edited, slide.id) : edited;
       slidesRef.current = next;
       setSlides(next);
       setMediaUploadStatus(null);
@@ -1061,6 +1065,31 @@ export default function PitchEditor({
     if (viewMode === "all") {
       document.getElementById(`pitch-${sectionId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
+  }
+
+  function setKeepBackgroundOnAll(next: boolean, sourceId?: string) {
+    keepBackgroundRef.current = next;
+    setKeepBackground(next);
+    if (!next) {
+      showToast("Background changes stay on this slide");
+      return;
+    }
+    const current = slidesRef.current ?? deck;
+    const idToUse = sourceId ?? activeId ?? current[0]?.id;
+    if (!idToUse) return;
+    rememberHistory();
+    const shared = shareSlideBackground(current, idToUse);
+    slidesRef.current = shared;
+    setSlides(shared);
+    showToast("Background saved on every slide");
+  }
+
+  function paintBackground(slideId: string, recipe: (slide: PitchSlide) => PitchSlide) {
+    const base = slidesRef.current ?? deck;
+    const edited = base.map((item) => (item.id === slideId ? recipe(item) : item));
+    const next = keepBackgroundRef.current ? shareSlideBackground(edited, slideId) : edited;
+    slidesRef.current = next;
+    setSlides(next);
   }
 
   function patchSlide(
@@ -1415,6 +1444,11 @@ export default function PitchEditor({
     rememberHistory();
     const result = commit(insertSlide(current, afterId));
     if (!result?.id) return;
+    if (keepBackgroundRef.current && afterId && slidesRef.current) {
+      const shared = shareSlideBackground(slidesRef.current, afterId);
+      slidesRef.current = shared;
+      setSlides(shared);
+    }
     setActiveId(result.id);
     setOpenSlideMenuId(null);
     if (viewMode === "all") {
@@ -2534,6 +2568,17 @@ export default function PitchEditor({
                       >
                         Change media
                       </button>
+                      <EditorButton
+                        variant={keepBackground ? "active" : "quiet"}
+                        ariaLabel="Keep background on all slides"
+                        title="Save this slide’s background on every slide"
+                        onClick={() => setKeepBackgroundOnAll(true, slide.id)}
+                      >
+                        Keep on all slides
+                      </EditorButton>
+                      {keepBackground ? (
+                        <EditorButton onClick={() => setKeepBackgroundOnAll(false)}>Only this slide</EditorButton>
+                      ) : null}
                       {structureOpen ? (
                         <>
                           <EditorButton onClick={() => handleDuplicateSlide(slide.id)}>Duplicate slide</EditorButton>
@@ -2962,6 +3007,14 @@ export default function PitchEditor({
                   }
                 : undefined
             }
+            backgroundScope={
+              mediaTarget.kind === "slide"
+                ? {
+                    all: keepBackground,
+                    onChange: (all) => setKeepBackgroundOnAll(all, mediaTarget.slideId),
+                  }
+                : undefined
+            }
             onClose={() => {
               setMediaUploadStatus(null);
               setMediaTarget(null);
@@ -2970,10 +3023,12 @@ export default function PitchEditor({
               const target = mediaTarget;
               rememberHistory();
               if (target.kind === "slide") {
-                patchSlide(target.slideId, (current) => ({
+                paintBackground(target.slideId, (current) => ({
                   ...current,
                   image: photo.src,
                   imageAlt: photo.alt,
+                  video: undefined,
+                  videoLabel: undefined,
                 }));
                 return;
               }
@@ -3048,7 +3103,7 @@ export default function PitchEditor({
                 return;
               }
               if (target.kind !== "slide") return;
-              patchSlide(target.slideId, (current) => ({
+              paintBackground(target.slideId, (current) => ({
                 ...current,
                 video: video.src,
                 videoLabel: video.label,
@@ -3084,7 +3139,7 @@ export default function PitchEditor({
               mediaTarget.kind === "slide"
                 ? () => {
                     rememberHistory();
-                    patchSlide(mediaTarget.slideId, (current) => ({
+                    paintBackground(mediaTarget.slideId, (current) => ({
                       ...current,
                       video: undefined,
                       videoLabel: undefined,
@@ -3095,7 +3150,7 @@ export default function PitchEditor({
             onOverlay={
               mediaTarget.kind === "slide"
                 ? (next) => {
-                    patchSlide(mediaTarget.slideId, (current) => ({
+                    paintBackground(mediaTarget.slideId, (current) => ({
                       ...current,
                       photoOverlay: next.enabled ? "salmon" : undefined,
                       photoOverlayAmount: next.amount,

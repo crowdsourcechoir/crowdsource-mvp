@@ -20,6 +20,26 @@ export function newSlideId(slides: { id: string }[]): string {
   return `slide-${taken.size + 1}`.slice(0, 40);
 }
 
+/** Copy one slide’s stage photo or video onto every slide. Blocks stay put. */
+export function shareSlideBackground(slides: PitchSlide[], sourceId: string): PitchSlide[] {
+  const source = slides.find((slide) => slide.id === sourceId);
+  if (!source) return slides;
+  return slides.map((slide) => {
+    if (slide.id === source.id) return slide;
+    return {
+      ...slide,
+      image: source.image,
+      imageAlt: source.imageAlt,
+      video: source.video,
+      videoLabel: source.videoLabel,
+      wash: source.wash,
+      photoOverlay: source.photoOverlay,
+      photoOverlayAmount: source.photoOverlayAmount,
+      photoOverlayColor: source.photoOverlayColor,
+    };
+  });
+}
+
 export function newSlide(id: string): PitchSlide {
   const photo = libraryPhoto("conductor");
   return {
