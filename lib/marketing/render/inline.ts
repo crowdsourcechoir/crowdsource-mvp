@@ -1,3 +1,4 @@
+import { htmlToInlineDoc, stripEditorLeak } from "../editor/inline-html";
 import { escapePreservingTokens, safeHref } from "./html";
 import { escapeHtml } from "./html";
 import { textRoleCss } from "./section";
@@ -5,7 +6,8 @@ import type { EmailDesignTokens } from "./tokens";
 
 type InlineMark =
   | { type: "bold" | "italic" | "underline" }
-  | { type: "link"; attrs?: { href?: string } };
+  | { type: "link"; attrs?: { href?: string } }
+  | { type: "color"; attrs?: { color?: string } };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -21,6 +23,8 @@ function renderNode(node: unknown, linkColor: string, tokens?: EmailDesignTokens
   if (node.type === "text") {
     let html = escapePreservingTokens(typeof node.text === "string" ? node.text : "");
     const marks = Array.isArray(node.marks) ? (node.marks as InlineMark[]) : [];
+    const colorMark = marks.find((mark) => mark?.type === "color");
+    const paint = colorMark?.type === "color" && colorMark.attrs?.color ? colorMark.attrs.color : "";
     for (const mark of marks) {
       if (!mark || typeof mark !== "object") continue;
       if (mark.type === "bold") html = `<strong>${html}</strong>`;
@@ -28,9 +32,12 @@ function renderNode(node: unknown, linkColor: string, tokens?: EmailDesignTokens
       else if (mark.type === "underline") html = `<u>${html}</u>`;
       else if (mark.type === "link") {
         const href = safeHref(mark.attrs?.href ?? "");
+        const ink = paint || linkColor;
         html = href
-          ? `<a href="${escapeHtml(href)}" style="color:${escapeHtml(linkColor)};text-decoration:underline;">${html}</a>`
+          ? `<a href="${escapeHtml(href)}" style="color:${escapeHtml(ink)};text-decoration:underline;">${html}</a>`
           : html;
+      } else if (mark.type === "color" && paint && !marks.some((item) => item?.type === "link")) {
+        html = `<span data-csc-color="${escapeHtml(paint)}" style="color:${escapeHtml(paint)}">${html}</span>`;
       }
     }
     return html;
@@ -67,6 +74,29 @@ export function plainTextToHtml(text: string): string {
 export function inlineDocumentToHtml(raw: unknown, linkColor: string, tokens?: EmailDesignTokens): string {
   if (!isRecord(raw) || raw.type !== "doc") return "";
   return renderNodes(raw.content, linkColor, tokens);
+}
+
+/** Marks for a field that already lives in one text block. A single paragraph stays unwrapped. */
+export function inlineMarksToHtml(raw: unknown, linkColor: string, tokens?: EmailDesignTokens): string {
+  if (!isRecord(raw) || raw.type !== "doc" || !Array.isArray(raw.content)) return "";
+  if (raw.content.length === 1 && isRecord(raw.content[0]) && raw.content[0].type === "paragraph") {
+    return renderNodes(raw.content[0].content, linkColor, tokens);
+  }
+  return renderNodes(raw.content, linkColor, tokens);
+}
+
+const MARKUP = /<(a|strong|b|em|i|u|span|ul|ol|p|br)\b/i;
+
+/** Plain copy stays on the caller's existing path. Links and color render as email HTML. */
+export function renderRichString(
+  value: string,
+  linkColor: string,
+  tokens: EmailDesignTokens | undefined,
+  plain: (value: string) => string
+): string {
+  const cleaned = stripEditorLeak(value);
+  if (!MARKUP.test(cleaned)) return plain(cleaned);
+  return inlineMarksToHtml(htmlToInlineDoc(cleaned), linkColor, tokens);
 }
 
 export function inlineToPlainText(raw: unknown): string {

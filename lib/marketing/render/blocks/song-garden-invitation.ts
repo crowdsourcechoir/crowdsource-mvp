@@ -1,7 +1,7 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens, safeHref } from "../html";
-import { plainTextToHtml } from "../inline";
-import { editorButton, fieldInner, fieldLook, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, roleDecor, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
+import { plainTextToHtml, renderRichString } from "../inline";
+import { assembleParts, buttonAfter, editorButton, fieldInner, fieldLook, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, roleDecor, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 export function renderSongGardenInvitation(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -14,43 +14,48 @@ export function renderSongGardenInvitation(section: EmailSection, ctx: SectionCo
   const image = imageRef(section.props);
   const photo = imageHref(image, section.props);
   const warnings = colors.warning ? [colors.warning] : [];
-  const parts: string[] = [];
+  const parts: Array<{ key: string; mjml: string }> = [];
   if (image) {
     const width = Math.min(imageWidth(ctx.tokens, image.ratio), ctx.tokens.contentWidth);
-    parts.push(mjImage({ src: image.url, alt: image.alt, width, href: photo, align, padding: "0 0 16px 0", cssClass: photoClass(ctx) }));
+    parts.push({ key: "image", mjml: mjImage({ src: image.url, alt: image.alt, width, href: photo, align, padding: "0 0 16px 0", cssClass: photoClass(ctx) }) });
   } else {
     const prompt = imagePrompt(ctx, section.id);
-    if (prompt) parts.push(prompt);
+    if (prompt) parts.push({ key: "image", mjml: prompt });
   }
   if (heading || ctx.editable) {
     const look = fieldLook(section, "heading", ctx.tokens, { font: ctx.tokens.fonts.heading, style: ctx.tokens.type.title });
     const decor = roleDecor(section, "heading", ctx.tokens, colors.color);
-    const inner = fieldInner(ctx, section.id, "heading", heading ? escapePreservingTokens(heading) : "", {
+    const headingHtml = heading ? renderRichString(heading, ctx.tokens.colors.link, ctx.tokens, escapePreservingTokens) : "";
+    const inner = fieldInner(ctx, section.id, "heading", headingHtml, {
+      rich: true,
       placeholder: "Add heading",
-      empty: !heading,
+      empty: !headingHtml,
     });
-    parts.push(
-      textTag(
+    parts.push({
+      key: "heading",
+      mjml: textTag(
         `<mj-text align="${align}" font-family="${look.font}" font-size="${look.style.size}px" font-weight="${look.style.weight}" line-height="${look.style.lineHeight}"${trackingAttr(look.style)} color="${decor.color}"${decor.transform} padding="0">`,
         inner
-      )
-    );
+      ),
+    });
   }
-  const body = plainTextToHtml(text);
+  const body = renderRichString(text, ctx.tokens.colors.link, ctx.tokens, plainTextToHtml);
   if (body || ctx.editable) {
     const look = fieldLook(section, "text", ctx.tokens, { font: ctx.tokens.fonts.body, style: ctx.tokens.type.body });
     const decor = roleDecor(section, "text", ctx.tokens, colors.color);
     const inner = fieldInner(ctx, section.id, "text", body, {
+      rich: true,
       block: true,
       placeholder: "Add invitation",
       empty: !body,
     });
-    parts.push(
-      textTag(
+    parts.push({
+      key: "text",
+      mjml: textTag(
         `<mj-text align="${align}" font-family="${look.font}" font-size="${look.style.size}px" line-height="${look.style.lineHeight}" color="${decor.color}"${decor.transform} padding="10px 0 0 0">`,
         inner
-      )
-    );
+      ),
+    });
   }
   const button = editorButton({
     ctx,
@@ -62,14 +67,18 @@ export function renderSongGardenInvitation(section: EmailSection, ctx: SectionCo
     tokens: ctx.tokens,
     padding: "16px 0 0 0",
   });
-  if (button?.mjml) parts.push(button.mjml);
   if (button?.missingHref) warnings.push("song garden button href must be http(s) or mailto");
   const links = [
     ...(photo ? [{ url: photo, label: image?.alt || photo }] : []),
     ...(href && label ? [{ url: href, label }] : []),
   ];
   return {
-    mjml: wrapSection(section, ctx.tokens, `<mj-column width="${ctx.tokens.contentWidth}px">${parts.join("")}</mj-column>`, colors),
+    mjml: wrapSection(
+      section,
+      ctx.tokens,
+      `<mj-column width="${ctx.tokens.contentWidth}px">${assembleParts(parts, button?.mjml ?? "", buttonAfter(section.props))}</mj-column>`,
+      colors
+    ),
     text: [heading, text, photo, label && href ? `${label}: ${href}` : ""].filter(Boolean).join("\n"),
     links,
     warnings,

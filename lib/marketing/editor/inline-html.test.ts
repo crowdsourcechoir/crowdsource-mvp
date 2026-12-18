@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { applyFieldValue, applyHref } from "./fields";
-import { htmlToInlineDoc, htmlToPlain } from "./inline-html";
+import { applyFieldValue, applyHref, moveButton } from "./fields";
+import { htmlToInlineDoc, htmlToPlain, stripEditorLeak } from "./inline-html";
 import { emailStructureKey } from "./structure-key";
 import { moveBlock } from "./block-order";
 import { compileEmailDocument } from "@/lib/marketing/render/compile";
-import { inlineDocumentToHtml } from "@/lib/marketing/render/inline";
+import { inlineDocumentToHtml, inlineMarksToHtml } from "@/lib/marketing/render/inline";
 import { DEFAULT_EMAIL_TOKENS } from "@/lib/marketing/render/tokens";
 import type { EmailSection } from "@/lib/marketing/document/types";
 
@@ -91,6 +91,8 @@ assert.equal(editorView.ok, true);
 assert.equal(delivered.ok, true);
 if (editorView.ok && delivered.ok) {
   assert.match(editorView.html, /data-csc-field="title"/);
+  assert.match(editorView.html, /data-csc-field="subtitle"[^>]*data-csc-rich|data-csc-rich="1"[^>]*data-csc-field="subtitle"/);
+  assert.match(editorView.html, /Add button/);
   assert.match(editorView.html, /csc-optional/);
   assert.equal(editorView.html.includes("<script"), false);
   assert.match(delivered.html, /After/);
@@ -127,5 +129,52 @@ if (titledView.ok) {
   assert.match(titledView.html, /font-size:12px/);
   assert.match(titledView.html, /text-transform:uppercase|text-transform="uppercase"/);
 }
+
+function paragraphNodes(value: ReturnType<typeof htmlToInlineDoc>) {
+  const block = value.content[0];
+  if (!block || block.type !== "paragraph") return [];
+  return block.content ?? [];
+}
+
+const leaked = 'our cspan style="word-spacing: normal;">collective creativity.</span> Take a look';
+assert.equal(stripEditorLeak(leaked), "our collective creativity. Take a look");
+const leakedText = paragraphNodes(htmlToInlineDoc(`<p>${leaked}</p>`)).map((node) => node.text).join("");
+assert.equal(leakedText, "our collective creativity. Take a look");
+assert.equal(leakedText.includes("word-spacing"), false);
+
+const linked = htmlToInlineDoc('<p>See <a href="https://example.com/2026">the site</a> <span style="color:#CFFF81">soon</span></p>');
+const linkedNodes = paragraphNodes(linked);
+assert.equal(linkedNodes.find((node) => node.text === "the site")?.marks?.[0]?.type, "link");
+assert.equal(linkedNodes.find((node) => node.text === "soon")?.marks?.[0]?.type, "color");
+assert.match(inlineMarksToHtml(linked, "#CFFF81", DEFAULT_EMAIL_TOKENS), /href="https:\/\/example.com\/2026"/);
+assert.match(inlineMarksToHtml(linked, "#CFFF81", DEFAULT_EMAIL_TOKENS), /color:#CFFF81/);
+
+const keptNodes = paragraphNodes(htmlToInlineDoc('<p>See <a href="https://example.com/2026">the site</a> <span style="word-spacing: normal;">live</span></p>'));
+assert.equal(keptNodes.some((node) => node.marks?.some((mark) => mark.type === "link")), true);
+assert.equal(keptNodes.some((node) => node.text.includes("word-spacing")), false);
+const noisy = applyFieldValue(hero, "subtitle", '<span style="word-spacing: normal;">collective</span>');
+assert.equal(noisy.props.subtitle, "collective");
+const withLink = applyFieldValue(hero, "subtitle", '<a href="https://example.com/wrapped">wrapped</a>');
+assert.match(String(withLink.props.subtitle), /href="https:\/\/example.com\/wrapped"/);
+const linkedView = compile([withLink, footer], false);
+assert.equal(linkedView.ok, true);
+if (linkedView.ok) {
+  assert.match(linkedView.html, /example.com\/wrapped/);
+  assert.equal(linkedView.html.includes("cspan"), false);
+}
+const cleanedView = compile([noisy, footer], false);
+assert.equal(cleanedView.ok, true);
+if (cleanedView.ok) {
+  assert.match(cleanedView.html, /collective/);
+  assert.equal(cleanedView.html.includes("cspan"), false);
+}
+
+const raised = moveButton({ ...hero, props: { ...hero.props, subtitle: "Story", ctaLabel: "Go", ctaHref: "https://example.com" } }, -1);
+assert.equal(raised.props.buttonAfter, "title");
+const raisedView = compile([raised, footer], false);
+assert.equal(raisedView.ok, true);
+if (raisedView.ok) assert.ok(raisedView.html.indexOf("Go") < raisedView.html.indexOf("Story"));
+const lowered = moveButton(raised, 1);
+assert.equal(lowered.props.buttonAfter, "");
 
 console.log("email editor field tests passed");

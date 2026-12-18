@@ -1,6 +1,6 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens } from "../html";
-import { plainTextToHtml } from "../inline";
+import { plainTextToHtml, renderRichString } from "../inline";
 import { fieldInner, fieldLook, propString, roleDecor, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 
 function column(
@@ -18,9 +18,11 @@ function column(
   if (heading || ctx.editable) {
     const look = fieldLook(section, headingField, ctx.tokens, { font: ctx.tokens.fonts.heading, style: ctx.tokens.type.heading });
     const decor = roleDecor(section, headingField, ctx.tokens, color);
-    const inner = fieldInner(ctx, sectionId, headingField, heading ? escapePreservingTokens(heading) : "", {
+    const headingHtml = heading ? renderRichString(heading, ctx.tokens.colors.link, ctx.tokens, escapePreservingTokens) : "";
+    const inner = fieldInner(ctx, sectionId, headingField, headingHtml, {
+      rich: true,
       placeholder: "Add heading",
-      empty: !heading,
+      empty: !headingHtml,
     });
     parts.push(
       textTag(
@@ -29,11 +31,12 @@ function column(
       )
     );
   }
-  const html = plainTextToHtml(text);
+  const html = renderRichString(text, ctx.tokens.colors.link, ctx.tokens, plainTextToHtml);
   if (html || ctx.editable) {
     const look = fieldLook(section, textField, ctx.tokens, { font: ctx.tokens.fonts.body, style: ctx.tokens.type.body });
     const decor = roleDecor(section, textField, ctx.tokens, color);
     const inner = fieldInner(ctx, sectionId, textField, html, {
+      rich: true,
       block: true,
       placeholder: "Add text",
       empty: !html,

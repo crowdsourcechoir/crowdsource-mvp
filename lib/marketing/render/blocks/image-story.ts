@@ -1,7 +1,7 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens, safeHref } from "../html";
-import { inlineDocumentToHtml, inlineToPlainText, plainTextToHtml } from "../inline";
-import { editorButton, fieldInner, fieldLook, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, roleDecor, sectionColors, textTag, trackingAttr, type RenderedSection, type SectionContext } from "../section";
+import { inlineDocumentToHtml, inlineToPlainText, plainTextToHtml, renderRichString } from "../inline";
+import { assembleParts, buttonAfter, editorButton, fieldInner, fieldLook, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, roleDecor, sectionColors, textTag, trackingAttr, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 export function renderImageStory(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -9,7 +9,9 @@ export function renderImageStory(section: EmailSection, ctx: SectionContext): Re
   const image = imageRef(section.props);
   const heading = propString(section.props, "heading");
   const text = propString(section.props, "text");
-  const bodyHtml = text ? plainTextToHtml(text) : inlineDocumentToHtml(section.props.body, ctx.tokens.colors.link, ctx.tokens);
+  const bodyHtml = text
+    ? renderRichString(text, ctx.tokens.colors.link, ctx.tokens, plainTextToHtml)
+    : inlineDocumentToHtml(section.props.body, ctx.tokens.colors.link, ctx.tokens);
   const bodyText = text || inlineToPlainText(section.props.body);
   const photo = imageHref(image, section.props);
   const label = propString(section.props, "ctaLabel");
@@ -23,39 +25,44 @@ export function renderImageStory(section: EmailSection, ctx: SectionContext): Re
   const imageMjml = image
     ? `<mj-column width="${imageColumn}px">${mjImage({ src: image.url, alt: image.alt, width: imageColumn, href: photo, cssClass: photoClass(ctx) })}</mj-column>`
     : "";
-  const textParts: string[] = [];
+  const textParts: Array<{ key: string; mjml: string }> = [];
   if (!image) {
     const prompt = imagePrompt(ctx, section.id);
-    if (prompt) textParts.push(prompt);
+    if (prompt) textParts.push({ key: "image", mjml: prompt });
   }
   if (heading || ctx.editable) {
     const look = fieldLook(section, "heading", ctx.tokens, { font: ctx.tokens.fonts.heading, style: ctx.tokens.type.heading });
     const decor = roleDecor(section, "heading", ctx.tokens, colors.color);
-    const inner = fieldInner(ctx, section.id, "heading", heading ? escapePreservingTokens(heading) : "", {
+    const headingHtml = heading ? renderRichString(heading, ctx.tokens.colors.link, ctx.tokens, escapePreservingTokens) : "";
+    const inner = fieldInner(ctx, section.id, "heading", headingHtml, {
+      rich: true,
       placeholder: "Add heading",
-      empty: !heading,
+      empty: !headingHtml,
     });
-    textParts.push(
-      textTag(
+    textParts.push({
+      key: "heading",
+      mjml: textTag(
         `<mj-text font-family="${look.font}" font-size="${look.style.size}px" font-weight="${look.style.weight}" line-height="${look.style.lineHeight}"${trackingAttr(look.style)} color="${decor.color}"${decor.transform} padding="0 0 8px 0">`,
         inner
-      )
-    );
+      ),
+    });
   }
   if (bodyHtml || ctx.editable) {
     const look = fieldLook(section, "text", ctx.tokens, { font: ctx.tokens.fonts.body, style: ctx.tokens.type.body });
     const decor = roleDecor(section, "text", ctx.tokens, colors.color);
     const inner = fieldInner(ctx, section.id, "text", bodyHtml, {
+      rich: true,
       block: true,
       placeholder: "Add story",
       empty: !bodyHtml,
     });
-    textParts.push(
-      textTag(
+    textParts.push({
+      key: "text",
+      mjml: textTag(
         `<mj-text font-family="${look.font}" font-size="${look.style.size}px" line-height="${look.style.lineHeight}" color="${decor.color}"${decor.transform} padding="0">`,
         inner
-      )
-    );
+      ),
+    });
   }
   const button = editorButton({
     ctx,
@@ -67,9 +74,8 @@ export function renderImageStory(section: EmailSection, ctx: SectionContext): Re
     tokens: ctx.tokens,
     padding: "12px 0 0 0",
   });
-  if (button?.mjml) textParts.push(button.mjml);
   if (button?.missingHref) warnings.push("image story button href must be http(s) or mailto");
-  const textMjml = `<mj-column width="${textColumn || ctx.tokens.contentWidth}px">${textParts.join("")}</mj-column>`;
+  const textMjml = `<mj-column width="${textColumn || ctx.tokens.contentWidth}px">${assembleParts(textParts, button?.mjml ?? "", buttonAfter(section.props))}</mj-column>`;
   const direction = position === "right" ? "rtl" : "ltr";
   const hidden = section.hideOnMobile ? ' css-class="hide-on-mobile"' : "";
   const pad = ctx.tokens.spacing[section.spacing];

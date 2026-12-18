@@ -1,6 +1,6 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens } from "../html";
-import { inlineDocumentToHtml, inlineToPlainText, plainTextToHtml } from "../inline";
+import { inlineDocumentToHtml, inlineToPlainText, plainTextToHtml, renderRichString } from "../inline";
 import { fieldInner, fieldLook, propString, roleDecor, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 
 export function renderEditorialText(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -9,7 +9,7 @@ export function renderEditorialText(section: EmailSection, ctx: SectionContext):
   const heading = propString(section.props, "heading");
   const text = propString(section.props, "text");
   const bodyHtml = text
-    ? plainTextToHtml(text)
+    ? renderRichString(text, ctx.tokens.colors.link, ctx.tokens, plainTextToHtml)
     : inlineDocumentToHtml(section.props.body, ctx.tokens.colors.link, ctx.tokens);
   const bodyText = text || inlineToPlainText(section.props.body);
   const type = ctx.tokens.type;
@@ -17,9 +17,11 @@ export function renderEditorialText(section: EmailSection, ctx: SectionContext):
   if (heading || ctx.editable) {
     const look = fieldLook(section, "heading", ctx.tokens, { font: ctx.tokens.fonts.heading, style: type.heading });
     const decor = roleDecor(section, "heading", ctx.tokens, colors.color);
-    const inner = fieldInner(ctx, section.id, "heading", heading ? escapePreservingTokens(heading) : "", {
+    const headingHtml = heading ? renderRichString(heading, ctx.tokens.colors.link, ctx.tokens, escapePreservingTokens) : "";
+    const inner = fieldInner(ctx, section.id, "heading", headingHtml, {
+      rich: true,
       placeholder: "Add heading",
-      empty: !heading,
+      empty: !headingHtml,
     });
     parts.push(
       textTag(

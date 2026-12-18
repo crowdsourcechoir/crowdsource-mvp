@@ -113,6 +113,21 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
     }
     schedule();
   }
+  function scrubLeak(el) {
+    var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+    var node;
+    var changed = false;
+    while ((node = walker.nextNode())) {
+      var value = node.nodeValue || "";
+      if (!/word-spacing|cspan\\s+style/i.test(value)) continue;
+      node.nodeValue = value
+        .replace(/c?span\\s+style\\s*=\\s*["'][^"']*["']\\s*>/gi, "")
+        .replace(/<\\/?span>/gi, "")
+        .replace(/\\/span>/gi, "");
+      changed = true;
+    }
+    return changed;
+  }
   function focusField(el) {
     if (!interactive) return;
     lastField = el;
@@ -120,6 +135,8 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
     if (isPlaceholder(el)) {
       el.classList.remove("csc-placeholder");
       el.textContent = "";
+    } else if (scrubLeak(el)) {
+      post(Object.assign({ type: "input" }, payload(el)));
     }
     el.focus();
   }
@@ -142,6 +159,7 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
         return;
       }
       var field = fieldEl(event.target);
+      if (!field && anchor && anchor.querySelector) field = anchor.querySelector(".csc-edit");
       if (!field) {
         var id = sectionIdFrom(event.target);
         if (id) {
@@ -227,6 +245,23 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
       }
       else if (data.name === "link" && data.href) document.execCommand("createLink", false, data.href);
       else if (data.name === "unlink") document.execCommand("unlink");
+      else if (data.name === "color") {
+        document.execCommand("styleWithCSS", false, true);
+        if (data.value) document.execCommand("foreColor", false, data.value);
+        else {
+          var painted = el.querySelectorAll("span, font");
+          for (var c = painted.length - 1; c >= 0; c--) {
+            var node = painted[c];
+            var style = node.getAttribute("style") || "";
+            if (!/color\\s*:/i.test(style) && !node.getAttribute("color") && !node.getAttribute("data-csc-color")) continue;
+            var parent = node.parentNode;
+            if (!parent) continue;
+            while (node.firstChild) parent.insertBefore(node.firstChild, node);
+            parent.removeChild(node);
+          }
+        }
+        document.execCommand("styleWithCSS", false, false);
+      }
       post(Object.assign({ type: "input" }, payload(el)));
     }
   });

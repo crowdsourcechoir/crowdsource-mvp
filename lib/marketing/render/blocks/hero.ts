@@ -1,6 +1,7 @@
 import type { EmailSection } from "../../document/types";
 import { escapeHtml, escapePreservingTokens, safeHref } from "../html";
-import { editorButton, fieldInner, fieldLook, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, roleDecor, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
+import { renderRichString } from "../inline";
+import { assembleParts, buttonAfter, editorButton, fieldInner, fieldLook, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, roleDecor, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 export function renderHero(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -19,55 +20,66 @@ export function renderHero(section: EmailSection, ctx: SectionContext): Rendered
     ...(href && label ? [{ url: href, label }] : []),
   ];
   const type = ctx.tokens.type;
-  const parts: string[] = [];
+  const parts: Array<{ key: string; mjml: string }> = [];
+  const rich = (value: string) => renderRichString(value, ctx.tokens.colors.link, ctx.tokens, escapePreservingTokens);
   if (image) {
     const width = Math.min(imageWidth(ctx.tokens, image.ratio), ctx.tokens.contentWidth);
-    parts.push(mjImage({ src: image.url, alt: image.alt, width, href: photo, align, padding: "0 0 16px 0", cssClass: photoClass(ctx) }));
+    parts.push({ key: "image", mjml: mjImage({ src: image.url, alt: image.alt, width, href: photo, align, padding: "0 0 16px 0", cssClass: photoClass(ctx) }) });
   } else {
     const prompt = imagePrompt(ctx, section.id);
-    if (prompt) parts.push(prompt);
+    if (prompt) parts.push({ key: "image", mjml: prompt });
   }
   if (eyebrow || ctx.editable) {
     const look = fieldLook(section, "eyebrow", ctx.tokens, { font: ctx.tokens.fonts.ui, style: type.eyebrow });
     const decor = roleDecor(section, "eyebrow", ctx.tokens, ctx.tokens.colors.brand, ` text-transform="uppercase"`);
-    const inner = fieldInner(ctx, section.id, "eyebrow", eyebrow ? escapePreservingTokens(eyebrow) : "", {
+    const html = eyebrow ? rich(eyebrow) : "";
+    const inner = fieldInner(ctx, section.id, "eyebrow", html, {
+      rich: true,
       placeholder: "Add eyebrow",
-      empty: !eyebrow,
+      empty: !html,
     });
-    parts.push(
-      textTag(
+    parts.push({
+      key: "eyebrow",
+      mjml: textTag(
         `<mj-text align="${align}" font-family="${escapeHtml(look.font)}" font-size="${look.style.size}px" font-weight="${look.style.weight}" line-height="${look.style.lineHeight}" letter-spacing="${look.style.tracking ?? 1.4}px"${decor.transform} color="${escapeHtml(decor.color)}" padding="0 0 8px 0">`,
         inner
-      )
-    );
+      ),
+    });
   }
   if (title || ctx.editable) {
     const look = fieldLook(section, "title", ctx.tokens, { font: ctx.tokens.fonts.heading, style: type.title });
     const decor = roleDecor(section, "title", ctx.tokens, colors.color);
-    const inner = fieldInner(ctx, section.id, "title", title ? escapePreservingTokens(title) : "", {
+    const html = title ? rich(title) : "";
+    const inner = fieldInner(ctx, section.id, "title", html, {
+      rich: true,
       placeholder: "Add title",
-      empty: !title,
+      empty: !html,
     });
-    parts.push(
-      textTag(
+    parts.push({
+      key: "title",
+      mjml: textTag(
         `<mj-text align="${align}" font-family="${escapeHtml(look.font)}" font-size="${look.style.size}px" font-weight="${look.style.weight}" line-height="${look.style.lineHeight}"${trackingAttr(look.style)} color="${escapeHtml(decor.color)}"${decor.transform} padding="0">`,
         inner
-      )
-    );
+      ),
+    });
   }
   if (subtitle || ctx.editable) {
     const look = fieldLook(section, "subtitle", ctx.tokens, { font: ctx.tokens.fonts.body, style: type.body });
     const decor = roleDecor(section, "subtitle", ctx.tokens, ctx.tokens.colors.muted);
-    const inner = fieldInner(ctx, section.id, "subtitle", subtitle ? escapePreservingTokens(subtitle) : "", {
+    const html = subtitle ? rich(subtitle) : "";
+    const inner = fieldInner(ctx, section.id, "subtitle", html, {
+      rich: true,
+      block: true,
       placeholder: "Add subtitle",
-      empty: !subtitle,
+      empty: !html,
     });
-    parts.push(
-      textTag(
+    parts.push({
+      key: "subtitle",
+      mjml: textTag(
         `<mj-text align="${align}" font-family="${escapeHtml(look.font)}" font-size="${look.style.size}px" line-height="${look.style.lineHeight}" color="${escapeHtml(decor.color)}"${decor.transform} padding="10px 0 0 0">`,
         inner
-      )
-    );
+      ),
+    });
   }
   const button = editorButton({
     ctx,
@@ -79,12 +91,11 @@ export function renderHero(section: EmailSection, ctx: SectionContext): Rendered
     tokens: ctx.tokens,
     padding: "16px 0 0 0",
   });
-  if (button?.mjml) parts.push(button.mjml);
   if (button?.missingHref) warnings.push("hero button href must be http(s) or mailto");
   const mjml = wrapSection(
     section,
     ctx.tokens,
-    `<mj-column width="${ctx.tokens.contentWidth}px">${parts.join("")}</mj-column>`,
+    `<mj-column width="${ctx.tokens.contentWidth}px">${assembleParts(parts, button?.mjml ?? "", buttonAfter(section.props))}</mj-column>`,
     colors
   );
   return {

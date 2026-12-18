@@ -1,4 +1,61 @@
-type Mark = { type: "bold" | "italic" | "underline" } | { type: "link"; attrs: { href: string } };
+type Mark =
+  | { type: "bold" | "italic" | "underline" }
+  | { type: "link"; attrs: { href: string } }
+  | { type: "color"; attrs: { color: string } };
+
+const PALETTE = ["#ffffff", "#a1a1aa", "#CFFF81"];
+
+/** Keep white, muted, and brand. Anything else is dropped so the email stays on the design system. */
+export function normalizeColor(value: string): string {
+  const raw = value.trim().toLowerCase().replace(/\s+/g, "");
+  let hex = raw;
+  const rgb = /^rgb\((\d{1,3}),(\d{1,3}),(\d{1,3})\)$/.exec(raw);
+  if (rgb) {
+    hex =
+      "#" +
+      [rgb[1], rgb[2], rgb[3]]
+        .map((part) => Math.max(0, Math.min(255, Number(part))).toString(16).padStart(2, "0"))
+        .join("");
+  }
+  if (/^#[0-9a-f]{3}$/.test(hex)) hex = "#" + hex.slice(1).split("").map((char) => char + char).join("");
+  return PALETTE.find((color) => color.toLowerCase() === hex) ?? "";
+}
+
+function colorFromAttrs(attrs: string): string {
+  const marked = /data-csc-color="([^"]*)"/i.exec(attrs)?.[1] ?? "";
+  const styled = /(?:^|[^-a-z])color\s*:\s*([^;"']+)/i.exec(attrs)?.[1] ?? "";
+  const font = /color="([^"]*)"/i.exec(attrs)?.[1] ?? "";
+  return normalizeColor(marked || styled || font);
+}
+
+/** Drop browser formatting that is not bold, italic, underline, link, or a design-system color. */
+function unwrapUnknown(html: string): string {
+  let current = html.replace(/<font\b([^>]*)>([\s\S]*?)<\/font>/gi, (_full, attrs: string, inner: string) => {
+    const color = colorFromAttrs(attrs);
+    return color ? `<span data-csc-color="${color}">${inner}</span>` : inner;
+  });
+  for (let pass = 0; pass < 6; pass += 1) {
+    const next = current.replace(/<span\b([^>]*)>([\s\S]*?)<\/span>/gi, (_full, attrs: string, inner: string) => {
+      const color = colorFromAttrs(attrs);
+      return color ? `<span data-csc-color="${color}">${inner}</span>` : inner;
+    });
+    if (next === current) break;
+    current = next;
+  }
+  current = current.replace(/<span\b(?![^>]*data-csc-color)[^>]*>/gi, "");
+  current = current.replace(/<(?!\/?(?:strong|b|em|i|u|a|span|br|p|ul|ol|li|div|h[1-6])\b)[^>]*>/gi, "");
+  return current;
+}
+
+/** Repair copy where a browser span was saved as visible text. Real tags are left for the parser. */
+export function stripEditorLeak(value: string): string {
+  if (!/(^|[^<])c?span\s+style\s*=/.test(value)) return value;
+  return value
+    .replace(/(^|[^<])c?span\s+style\s*=\s*["'][^"']*["']\s*>/gi, "$1")
+    .replace(/<\/span>/gi, "")
+    .replace(/\/span>/gi, "")
+    .replace(/[ \t]{2,}/g, " ");
+}
 
 type TextNode = { type: "text"; text: string; marks?: Mark[] };
 type Paragraph = { type: "paragraph"; attrs?: { style: string }; content?: TextNode[] };
@@ -28,6 +85,9 @@ function marksFor(tags: string[]): Mark[] {
     else if (name.startsWith("a ")) {
       const href = /href="([^"]*)"/i.exec(tag)?.[1] ?? "";
       if (href) marks.push({ type: "link", attrs: { href: decode(href) } });
+    } else if (name.startsWith("span")) {
+      const color = normalizeColor(/data-csc-color="([^"]*)"/i.exec(tag)?.[1] ?? "");
+      if (color) marks.push({ type: "color", attrs: { color } });
     }
   }
   return marks;
@@ -35,7 +95,7 @@ function marksFor(tags: string[]): Mark[] {
 
 function textNodes(html: string, inherited: string[] = []): TextNode[] {
   const nodes: TextNode[] = [];
-  const pattern = /<(\/?)(strong|b|em|i|u|a)([^>]*)>|([^<]+)/gi;
+  const pattern = /<(\/?)(strong|b|em|i|u|a|span)([^>]*)>|([^<]+)/gi;
   const stack = [...inherited];
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(html))) {
@@ -55,7 +115,7 @@ function textNodes(html: string, inherited: string[] = []): TextNode[] {
 }
 
 function paragraph(html: string, role?: string): Paragraph {
-  const content = textNodes(html.replace(/<br\s*\/?>/gi, " "));
+  const content = textNodes(unwrapUnknown(html).replace(/<br\s*\/?>/gi, " "));
   const style = role && /^(title|heading2?|heading3|kicker|line|paragraph|body|small)$/.test(role) ? role : "";
   if (!style) return content.length ? { type: "paragraph", content } : { type: "paragraph" };
   return content.length ? { type: "paragraph", attrs: { style }, content } : { type: "paragraph", attrs: { style } };
@@ -66,7 +126,7 @@ function styleRole(attrs: string): string {
 }
 
 function blocksFrom(html: string): Block[] {
-  const source = html.replace(/\r/g, "").trim();
+  const source = unwrapUnknown(stripEditorLeak(html)).replace(/\r/g, "").trim();
   if (!source) return [];
   const blocks: Block[] = [];
   const pattern = /<(p|ul|ol|div|h[1-6])([^>]*)>([\s\S]*?)<\/\1>/gi;
@@ -92,7 +152,7 @@ function blocksFrom(html: string): Block[] {
     }
     cursor = match.index + match[0].length;
   }
-  if (!found) return [paragraph(source.replace(/<[^>]+>/g, " "))];
+  if (!found) return [paragraph(source)];
   const rest = source.slice(cursor).replace(/<[^>]+>/g, "").trim();
   if (rest) blocks.push(paragraph(rest));
   return blocks;
@@ -105,7 +165,7 @@ export function htmlToInlineDoc(html: string): { type: "doc"; content: Block[] }
 
 export function htmlToPlain(html: string): string {
   return decode(
-    html
+    stripEditorLeak(html)
       .replace(/<br\s*\/?>/gi, "\n")
       .replace(/<\/p>/gi, "\n\n")
       .replace(/<\/div>/gi, "\n")

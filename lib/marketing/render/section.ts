@@ -285,6 +285,22 @@ export function editorButton(input: {
   };
 }
 
+export function buttonAfter(props: Record<string, unknown>): string {
+  return typeof props.buttonAfter === "string" ? props.buttonAfter : "";
+}
+
+/** Place a button after a named part. An empty anchor keeps it at the end, matching older emails. */
+export function assembleParts(parts: Array<{ key: string; mjml: string }>, buttonMjml: string, after: string): string {
+  const body = parts.filter((part) => part.mjml);
+  const joined = body.map((part) => part.mjml);
+  if (!buttonMjml) return joined.join("");
+  if (after === "start") return buttonMjml + joined.join("");
+  const index = after ? body.findIndex((part) => part.key === after) : -1;
+  if (index < 0) return joined.join("") + buttonMjml;
+  joined.splice(index + 1, 0, buttonMjml);
+  return joined.join("");
+}
+
 /** Editor-only prompt where a missing photo will appear. Omitted from sends. */
 export function imagePrompt(ctx: SectionContext, sectionId: string): string {
   if (!ctx.editable) return "";

@@ -1,6 +1,6 @@
 import type { EmailSection } from "../../document/types";
 import { escapeHtml, escapePreservingTokens, safeHref } from "../html";
-import { plainTextToHtml } from "../inline";
+import { plainTextToHtml, renderRichString } from "../inline";
 import { fieldInner, fieldLook, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, roleDecor, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
@@ -8,7 +8,7 @@ export function renderArtistFeature(section: EmailSection, ctx: SectionContext):
   const colors = sectionColors(ctx.tokens, section);
   const name = propString(section.props, "name");
   const role = propString(section.props, "role");
-  const bio = plainTextToHtml(propString(section.props, "bio"));
+  const bio = renderRichString(propString(section.props, "bio"), ctx.tokens.colors.link, ctx.tokens, plainTextToHtml);
   const href = safeHref(propString(section.props, "href"));
   const image = imageRef(section.props);
   const photo = imageHref(image, section.props);
@@ -57,6 +57,7 @@ export function renderArtistFeature(section: EmailSection, ctx: SectionContext):
   }
   if (bio || ctx.editable) {
     const inner = fieldInner(ctx, section.id, "bio", bio, {
+      rich: true,
       block: true,
       placeholder: "Add bio",
       empty: !bio,

@@ -1,5 +1,6 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens } from "../html";
+import { renderRichString } from "../inline";
 import { fieldInner, fieldLook, propString, roleDecor, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 
 export function renderLargeStatement(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -12,9 +13,11 @@ export function renderLargeStatement(section: EmailSection, ctx: SectionContext)
   if (eyebrow || ctx.editable) {
     const look = fieldLook(section, "eyebrow", ctx.tokens, { font: ctx.tokens.fonts.ui, style: type.eyebrow });
     const decor = roleDecor(section, "eyebrow", ctx.tokens, ctx.tokens.colors.brand, ` text-transform="uppercase"`);
-    const inner = fieldInner(ctx, section.id, "eyebrow", eyebrow ? escapePreservingTokens(eyebrow) : "", {
+    const eyebrowHtml = eyebrow ? renderRichString(eyebrow, ctx.tokens.colors.link, ctx.tokens, escapePreservingTokens) : "";
+    const inner = fieldInner(ctx, section.id, "eyebrow", eyebrowHtml, {
+      rich: true,
       placeholder: "Add eyebrow",
-      empty: !eyebrow,
+      empty: !eyebrowHtml,
     });
     parts.push(
       textTag(
@@ -26,9 +29,11 @@ export function renderLargeStatement(section: EmailSection, ctx: SectionContext)
   if (text || ctx.editable) {
     const look = fieldLook(section, "text", ctx.tokens, { font: ctx.tokens.fonts.heading, style: type.statement });
     const decor = roleDecor(section, "text", ctx.tokens, colors.color);
-    const inner = fieldInner(ctx, section.id, "text", text ? escapePreservingTokens(text) : "", {
+    const textHtml = text ? renderRichString(text, ctx.tokens.colors.link, ctx.tokens, escapePreservingTokens) : "";
+    const inner = fieldInner(ctx, section.id, "text", textHtml, {
+      rich: true,
       placeholder: "Add statement",
-      empty: !text,
+      empty: !textHtml,
     });
     parts.push(
       textTag(

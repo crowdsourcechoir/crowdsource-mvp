@@ -5,7 +5,7 @@ import EmailImageField from "@/components/marketing/EmailImageField";
 import Inspector from "@/components/marketing/editor/Inspector";
 import { editorPreviewHtml } from "@/components/marketing/editor/preview-bridge";
 import { insertBlock, moveBlock } from "@/lib/marketing/editor/block-order";
-import { applyFieldValue, applyHref, hrefFieldFor } from "@/lib/marketing/editor/fields";
+import { applyFieldValue, applyHref, hrefFieldFor, moveButton } from "@/lib/marketing/editor/fields";
 import { duplicateSection, newSection, sectionLabel } from "@/lib/marketing/editor/sections";
 import type { EmailSection, ImageRef, SectionType } from "@/lib/marketing/document/types";
 import { isTextStyleRole, textRoleCss, type TextStyleRole } from "@/lib/marketing/render/section";
@@ -162,6 +162,7 @@ export default function EmailEditor({
   const [textLink, setTextLink] = useState("");
   const [linkDraft, setLinkDraft] = useState(false);
   const [link, setLink] = useState<{ sectionId: string; field: string; href: string; label: string; x: number; y: number; width: number } | null>(null);
+  const [buttonEdit, setButtonEdit] = useState<{ sectionId: string; field: string; href: string } | null>(null);
   const [imageEditor, setImageEditor] = useState<{ sectionId: string; index: number } | null>(null);
   const dragId = useRef<string | null>(null);
   const dropIndexRef = useRef<number | null>(null);
@@ -219,6 +220,7 @@ export default function EmailEditor({
       if (data.type === "escape") {
         setLink(null);
         setLinkDraft(false);
+        setButtonEdit(null);
         setPickerAt(null);
         setMoreOpen(false);
         return;
@@ -239,6 +241,7 @@ export default function EmailEditor({
         setSelectedId(data.sectionId);
         setImageEditor({ sectionId: data.sectionId, index: data.index ?? 0 });
         setLink(null);
+        setButtonEdit(null);
         return;
       }
       if (!data.sectionId) return;
@@ -249,28 +252,39 @@ export default function EmailEditor({
         if (!data.field) {
           setFormat(null);
           setLink(null);
+          setButtonEdit(null);
         }
       }
       if (data.type === "select" && data.field) {
+        const buttonField = data.field === "ctaLabel" || data.field === "label";
         const hrefField = hrefFieldFor(data.field);
-        if (hrefField || data.href != null) {
+        if (buttonField) {
           const section = sections.find((item) => item.id === data.sectionId);
           const href = hrefField && section ? String(section.props[hrefField] ?? data.href ?? "") : String(data.href ?? "");
-          const frame = iframeRef.current?.getBoundingClientRect();
-          setLink({
-            sectionId: data.sectionId,
-            field: hrefField ?? data.field,
-            href,
-            label: data.field,
-            x: (frame?.left ?? 8) + (typeof data.x === "number" ? data.x : 8),
-            y: (frame?.top ?? 8) + (typeof data.y === "number" ? data.y : 8),
-            width: typeof data.width === "number" ? data.width : 0,
-          });
-        } else setLink(null);
-        const textField = data.field !== "ctaLabel" && data.field !== "label" && data.field !== "image";
-        setFormat(textField ? { sectionId: data.sectionId, field: data.field } : null);
-        setStyleRole(data.style || "");
-        setLinkDraft(false);
+          setButtonEdit({ sectionId: data.sectionId, field: hrefField ?? data.field, href });
+          setFormat(null);
+          setLink(null);
+          setLinkDraft(false);
+        } else {
+          setButtonEdit(null);
+          if (hrefField || data.href != null) {
+            const section = sections.find((item) => item.id === data.sectionId);
+            const href = hrefField && section ? String(section.props[hrefField] ?? data.href ?? "") : String(data.href ?? "");
+            const frame = iframeRef.current?.getBoundingClientRect();
+            setLink({
+              sectionId: data.sectionId,
+              field: hrefField ?? data.field,
+              href,
+              label: data.field,
+              x: (frame?.left ?? 8) + (typeof data.x === "number" ? data.x : 8),
+              y: (frame?.top ?? 8) + (typeof data.y === "number" ? data.y : 8),
+              width: typeof data.width === "number" ? data.width : 0,
+            });
+          } else setLink(null);
+          setFormat(data.field === "image" ? null : { sectionId: data.sectionId, field: data.field });
+          setStyleRole(data.style || "");
+          setLinkDraft(false);
+        }
       }
       if ((data.type === "input" || data.type === "commit") && data.field) {
         const raw = data.rich || data.field === "body" || data.field === "text" || data.field === "bio" ? data.html || data.text || "" : data.text || "";
@@ -413,8 +427,42 @@ export default function EmailEditor({
     tellFrame({ type: "command", name: "style", value: role, css: textRoleCss(role, tokens) });
   }
 
+  function applyColor(value: string) {
+    tellFrame({ type: "command", name: "color", value: value === "default" ? "" : value });
+  }
+
+  function shiftButton(direction: -1 | 1) {
+    if (!buttonEdit) return;
+    const section = sections.find((item) => item.id === buttonEdit.sectionId);
+    if (!section) return;
+    if (section.type === "cta") {
+      moveSelected(direction);
+      return;
+    }
+    const next = moveButton(section, direction);
+    if (next === section) return;
+    onChange(sections.map((item) => (item.id === section.id ? next : item)));
+  }
+
+  function applyButtonHref(href: string) {
+    if (!buttonEdit) return;
+    const next = href.trim();
+    if (next === buttonEdit.href) return;
+    onChange(sections.map((section) => (section.id === buttonEdit.sectionId ? applyHref(section, buttonEdit.field, next) : section)));
+    setButtonEdit({ ...buttonEdit, href: next });
+  }
+
   return (
-    <div className="relative rounded-md bg-[#1c1c1c] px-12 py-6">
+    <div className="relative rounded-md bg-[#1c1c1c] py-6 pl-48 pr-6">
+      {buttonEdit && !previewMode ? (
+        <ButtonBar
+          key={`${buttonEdit.sectionId}:${buttonEdit.href}`}
+          href={buttonEdit.href}
+          onHref={applyButtonHref}
+          onMove={shiftButton}
+          width={width}
+        />
+      ) : null}
       {format && !previewMode ? (
         <div
           data-editor-menu
@@ -448,6 +496,20 @@ export default function EmailEditor({
           <ToolbarButton label="Italic" onClick={() => tellFrame({ type: "command", name: "italic" })}>
             Italic
           </ToolbarButton>
+          <select
+            aria-label="Text color"
+            value=""
+            onChange={(event) => applyColor(event.target.value)}
+            className="rounded border border-white/15 bg-black px-1 py-0.5 text-[11px] text-white/80"
+          >
+            <option value="" disabled>
+              Color
+            </option>
+            <option value={tokens.colors.ink}>White</option>
+            <option value={tokens.colors.brand}>Lime</option>
+            <option value={tokens.colors.muted}>Muted</option>
+            <option value="default">Default</option>
+          </select>
           <ToolbarButton label="Link" onClick={() => setLinkDraft((open) => !open)}>
             Link
           </ToolbarButton>
@@ -714,7 +776,7 @@ function SectionBar({
   onSpacing: (spacing: EmailSection["spacing"]) => void;
 }) {
   return (
-    <div data-editor-menu className="pointer-events-auto absolute z-20 flex items-center gap-1" style={above ? { top: -36, left: 0 } : { top: "100%", left: 0, marginTop: 4 }}>
+    <div data-editor-menu className="pointer-events-auto absolute z-20 flex items-center gap-1" style={{ top: above ? 0 : 8, right: "100%", marginRight: 8 }}>
       <DragHandle label={label} onDragStart={onDragStart} onDragEnd={onDragEnd} />
       <div className="flex rounded-md border border-white/15 bg-[#1c1c1c] p-0.5" role="group" aria-label="Section padding">
         {SPACING_PRESETS.map((item) => (
@@ -734,7 +796,7 @@ function SectionBar({
         ···
       </button>
       {menuOpen ? (
-        <div className="absolute left-8 top-9 z-40 w-36 rounded-md border border-white/15 bg-[#1c1c1c] py-1 text-sm shadow-lg">
+        <div className="absolute right-0 top-9 z-40 w-36 rounded-md border border-white/15 bg-[#1c1c1c] py-1 text-sm shadow-lg">
           <MenuItem label="Move up" onClick={() => onMove(-1)} />
           <MenuItem label="Move down" onClick={() => onMove(1)} />
           <MenuItem label="Duplicate" onClick={onDuplicate} />
@@ -901,6 +963,52 @@ function SectionPicker({ onInsert }: { onInsert: (type: SectionType) => void }) 
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+function ButtonBar({
+  href,
+  width,
+  onHref,
+  onMove,
+}: {
+  href: string;
+  width: number;
+  onHref: (href: string) => void;
+  onMove: (direction: -1 | 1) => void;
+}) {
+  const [value, setValue] = useState(href);
+  return (
+    <div
+      data-editor-menu
+      className="mx-auto mb-3 flex flex-wrap items-center gap-1 rounded-md border border-white/15 bg-black px-1.5 py-1"
+      style={{ width }}
+      onMouseDown={(event) => {
+        const target = event.target;
+        if (target instanceof Element && target.closest("input")) return;
+        event.preventDefault();
+      }}
+    >
+      <input
+        aria-label="Button link"
+        value={value}
+        placeholder="https://"
+        onChange={(event) => setValue(event.target.value)}
+        onBlur={() => onHref(value)}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          onHref(value);
+        }}
+        className="w-52 bg-transparent px-2 py-1 text-sm text-white outline-none"
+      />
+      <ToolbarButton label="Move button up" onClick={() => onMove(-1)}>
+        Up
+      </ToolbarButton>
+      <ToolbarButton label="Move button down" onClick={() => onMove(1)}>
+        Down
+      </ToolbarButton>
     </div>
   );
 }

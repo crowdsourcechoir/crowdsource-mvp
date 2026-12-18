@@ -1,5 +1,6 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens } from "../html";
+import { renderRichString } from "../inline";
 import { fieldInner, fieldLook, propString, roleDecor, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 
 export function renderPullQuote(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -13,9 +14,12 @@ export function renderPullQuote(section: EmailSection, ctx: SectionContext): Ren
   if (quote || ctx.editable) {
     const look = fieldLook(section, "quote", ctx.tokens, { font: ctx.tokens.fonts.heading, style: type.statement });
     const decor = roleDecor(section, "quote", ctx.tokens, quoteColor);
-    const inner = fieldInner(ctx, section.id, "quote", quote ? escapePreservingTokens(quote) : "", {
+    const quoteHtml = quote ? renderRichString(quote, ctx.tokens.colors.link, ctx.tokens, escapePreservingTokens) : "";
+    const inner = fieldInner(ctx, section.id, "quote", quoteHtml, {
+      rich: true,
+      block: true,
       placeholder: "Add quote",
-      empty: !quote,
+      empty: !quoteHtml,
     });
     parts.push(
       textTag(
@@ -27,9 +31,11 @@ export function renderPullQuote(section: EmailSection, ctx: SectionContext): Ren
   if (attribution || ctx.editable) {
     const look = fieldLook(section, "attribution", ctx.tokens, { font: ctx.tokens.fonts.ui, style: type.eyebrow });
     const decor = roleDecor(section, "attribution", ctx.tokens, ctx.tokens.colors.muted, ` text-transform="uppercase"`);
-    const inner = fieldInner(ctx, section.id, "attribution", attribution ? escapePreservingTokens(attribution) : "", {
+    const attributionHtml = attribution ? renderRichString(attribution, ctx.tokens.colors.link, ctx.tokens, escapePreservingTokens) : "";
+    const inner = fieldInner(ctx, section.id, "attribution", attributionHtml, {
+      rich: true,
       placeholder: "Add attribution",
-      empty: !attribution,
+      empty: !attributionHtml,
     });
     parts.push(
       textTag(

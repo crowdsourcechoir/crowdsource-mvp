@@ -1,5 +1,6 @@
 import type { EmailSection } from "@/lib/marketing/document/types";
-import { htmlToInlineDoc, htmlToPlain } from "@/lib/marketing/editor/inline-html";
+import { htmlToInlineDoc, htmlToPlain, stripEditorLeak } from "@/lib/marketing/editor/inline-html";
+import { inlineMarksToHtml } from "@/lib/marketing/render/inline";
 
 const PLACEHOLDERS = new Set([
   "add eyebrow",
@@ -25,16 +26,70 @@ const PLACEHOLDERS = new Set([
 ]);
 
 export function cleanFieldText(value: string): string {
-  const trimmed = value.replace(/\u00a0/g, " ").trim();
+  const trimmed = stripEditorLeak(value).replace(/\u00a0/g, " ").trim();
   if (PLACEHOLDERS.has(trimmed.toLowerCase())) return "";
   return trimmed;
 }
 
 const RICH_FIELDS = new Set(["body"]);
-const PLAIN_HTML_FIELDS = new Set(["text", "leftText", "rightText", "bio"]);
+const INLINE_FIELDS = new Set([
+  "subtitle",
+  "text",
+  "leftText",
+  "rightText",
+  "bio",
+  "description",
+  "quote",
+  "title",
+  "heading",
+  "eyebrow",
+  "leftHeading",
+  "rightHeading",
+  "attribution",
+]);
+
+function hasFormatting(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const node = value as { type?: string; marks?: unknown[]; content?: unknown[] };
+  if (node.type === "bulletList" || node.type === "orderedList") return true;
+  if (Array.isArray(node.marks) && node.marks.length > 0) return true;
+  if (Array.isArray(node.content)) return node.content.some((child) => hasFormatting(child));
+  return false;
+}
+
+function storedInline(raw: string): string {
+  const cleaned = stripEditorLeak(raw);
+  const plain = cleanFieldText(htmlToPlain(cleaned));
+  if (!plain) return "";
+  const doc = htmlToInlineDoc(cleaned);
+  if (!hasFormatting(doc)) return plain;
+  return inlineMarksToHtml(doc, "#CFFF81");
+}
+
+const BUTTON_SLOTS: Record<string, string[]> = {
+  hero: ["image", "eyebrow", "title", "subtitle"],
+  image_story: ["heading", "text"],
+  song_garden_invitation: ["image", "heading", "text"],
+  event: ["image", "title", "date", "venue", "description"],
+};
+
+/** Move a section button one slot earlier or later. The last slot is stored as no override. */
+export function moveButton(section: EmailSection, direction: -1 | 1): EmailSection {
+  const slots = BUTTON_SLOTS[section.type];
+  if (!slots) return section;
+  const order = ["start", ...slots];
+  const stored = typeof section.props.buttonAfter === "string" ? section.props.buttonAfter : "";
+  const current = stored && order.includes(stored) ? stored : slots[slots.length - 1]!;
+  const index = order.indexOf(current);
+  const nextIndex = Math.min(order.length - 1, Math.max(0, index + direction));
+  const next = order[nextIndex] ?? current;
+  const buttonAfter = next === slots[slots.length - 1] ? "" : next;
+  if (buttonAfter === stored) return section;
+  return { ...section, props: { ...section.props, buttonAfter } };
+}
 
 export function applyFieldValue(section: EmailSection, field: string, raw: string): EmailSection {
-  const value = RICH_FIELDS.has(field) || PLAIN_HTML_FIELDS.has(field) ? raw : cleanFieldText(raw);
+  const value = RICH_FIELDS.has(field) || INLINE_FIELDS.has(field) ? raw : cleanFieldText(raw);
   if (field === "body") {
     const plain = cleanFieldText(htmlToPlain(raw));
     return {
@@ -46,8 +101,8 @@ export function applyFieldValue(section: EmailSection, field: string, raw: strin
       },
     };
   }
-  if (PLAIN_HTML_FIELDS.has(field)) {
-    return { ...section, props: { ...section.props, [field]: cleanFieldText(htmlToPlain(raw)) } };
+  if (INLINE_FIELDS.has(field)) {
+    return { ...section, props: { ...section.props, [field]: storedInline(raw) } };
   }
   if (field === "companyName") {
     return { ...section, props: { ...section.props, companyName: value, showUnsubscribe: true } };
