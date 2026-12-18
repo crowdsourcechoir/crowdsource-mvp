@@ -196,7 +196,10 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
       var sel = document.getSelection();
       if (!sel || !sel.rangeCount || !lastField) return;
       var node = sel.anchorNode;
-      if (node && lastField.contains(node)) savedRange = sel.getRangeAt(0).cloneRange();
+      if (!node || !lastField.contains(node)) return;
+      var range = sel.getRangeAt(0);
+      if (range.collapsed && !document.hasFocus()) return;
+      savedRange = range.cloneRange();
     });
     document.addEventListener("mouseover", function (event) {
       post({ type: "hover", sectionId: sectionIdFrom(event.target) });
@@ -210,6 +213,91 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
         post({ type: "escape" });
       }
     });
+  }
+  function isPaint(node) {
+    if (!node || node.nodeType !== 1) return false;
+    if (node.getAttribute("data-csc-color")) return true;
+    if (node.tagName === "FONT" && node.getAttribute("color")) return true;
+    if (node.tagName === "SPAN" && /(?:^|[^-a-z])color\\s*:/i.test(node.getAttribute("style") || "")) return true;
+    return false;
+  }
+  function unwrap(node) {
+    var parent = node.parentNode;
+    if (!parent) return;
+    while (node.firstChild) parent.insertBefore(node.firstChild, node);
+    parent.removeChild(node);
+  }
+  function clonePaint(node) {
+    var span = document.createElement("span");
+    var color = node.getAttribute("data-csc-color") || "";
+    if (!color && node.tagName === "FONT") color = node.getAttribute("color") || "";
+    if (color) span.setAttribute("data-csc-color", color);
+    var style = node.getAttribute("style");
+    if (style) span.setAttribute("style", style);
+    return span;
+  }
+  function isolate(piece) {
+    var parent = piece.parentNode;
+    if (!parent || !isPaint(parent) || parent.childNodes.length === 1) return parent;
+    var before = clonePaint(parent);
+    var after = clonePaint(parent);
+    while (piece.previousSibling) before.insertBefore(piece.previousSibling, before.firstChild);
+    while (piece.nextSibling) after.appendChild(piece.nextSibling);
+    var holder = parent.parentNode;
+    if (!holder) return parent;
+    if (before.childNodes.length) holder.insertBefore(before, parent);
+    if (after.childNodes.length) holder.insertBefore(after, parent.nextSibling);
+    return parent;
+  }
+  function paintPiece(piece, color) {
+    var parent = isolate(piece);
+    if (!parent) return;
+    if (isPaint(parent)) {
+      if (!color) {
+        unwrap(parent);
+        return;
+      }
+      parent.setAttribute("data-csc-color", color);
+      parent.setAttribute("style", "color:" + color);
+      parent.removeAttribute("color");
+      return;
+    }
+    if (!color) return;
+    var span = document.createElement("span");
+    span.setAttribute("data-csc-color", color);
+    span.setAttribute("style", "color:" + color);
+    parent.insertBefore(span, piece);
+    span.appendChild(piece);
+  }
+  function paintColor(el, color) {
+    var sel = document.getSelection();
+    if (!sel || !sel.rangeCount) return;
+    var range = sel.getRangeAt(0);
+    if (range.collapsed || !el.contains(range.commonAncestorContainer)) return;
+    var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+    var nodes = [];
+    var text;
+    while ((text = walker.nextNode())) {
+      if (!text.nodeValue) continue;
+      try {
+        if (!range.intersectsNode(text)) continue;
+      } catch (err) {
+        continue;
+      }
+      nodes.push(text);
+    }
+    for (var i = nodes.length - 1; i >= 0; i--) {
+      var node = nodes[i];
+      var start = node === range.startContainer ? range.startOffset : 0;
+      var end = node === range.endContainer ? range.endOffset : node.nodeValue.length;
+      if (start < 0) start = 0;
+      if (end > node.nodeValue.length) end = node.nodeValue.length;
+      if (start >= end) continue;
+      var piece = node;
+      if (end < piece.nodeValue.length) piece.splitText(end);
+      if (start > 0) piece = piece.splitText(start);
+      paintPiece(piece, color);
+    }
   }
   window.addEventListener("message", function (event) {
     var data = event.data;
@@ -230,12 +318,14 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
       var active = document.activeElement;
       var el = active && active.classList && active.classList.contains("csc-edit") ? active : lastField;
       if (!el) return;
+      var held = savedRange ? savedRange.cloneRange() : null;
       el.focus();
-      if (savedRange) {
+      if (held) {
         var sel = document.getSelection();
         if (sel) {
           sel.removeAllRanges();
-          sel.addRange(savedRange);
+          try { sel.addRange(held); } catch (err) { held = null; }
+          if (held) savedRange = held;
         }
       }
       if (data.name === "bold") document.execCommand("bold");
@@ -250,23 +340,7 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
       }
       else if (data.name === "link" && data.href) document.execCommand("createLink", false, data.href);
       else if (data.name === "unlink") document.execCommand("unlink");
-      else if (data.name === "color") {
-        document.execCommand("styleWithCSS", false, true);
-        if (data.value) document.execCommand("foreColor", false, data.value);
-        else {
-          var painted = el.querySelectorAll("span, font");
-          for (var c = painted.length - 1; c >= 0; c--) {
-            var node = painted[c];
-            var style = node.getAttribute("style") || "";
-            if (!/color\\s*:/i.test(style) && !node.getAttribute("color") && !node.getAttribute("data-csc-color")) continue;
-            var parent = node.parentNode;
-            if (!parent) continue;
-            while (node.firstChild) parent.insertBefore(node.firstChild, node);
-            parent.removeChild(node);
-          }
-        }
-        document.execCommand("styleWithCSS", false, false);
-      }
+      else if (data.name === "color") paintColor(el, data.value || "");
       post(Object.assign({ type: "input" }, payload(el)));
     }
   });

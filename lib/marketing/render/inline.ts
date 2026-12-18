@@ -23,8 +23,14 @@ function renderNode(node: unknown, linkColor: string, tokens?: EmailDesignTokens
   if (node.type === "text") {
     let html = escapePreservingTokens(typeof node.text === "string" ? node.text : "");
     const marks = Array.isArray(node.marks) ? (node.marks as InlineMark[]) : [];
-    const colorMark = marks.find((mark) => mark?.type === "color");
-    const paint = colorMark?.type === "color" && colorMark.attrs?.color ? colorMark.attrs.color : "";
+    let paint = "";
+    for (let index = marks.length - 1; index >= 0; index -= 1) {
+      const mark = marks[index];
+      if (mark?.type === "color" && mark.attrs?.color) {
+        paint = mark.attrs.color;
+        break;
+      }
+    }
     for (const mark of marks) {
       if (!mark || typeof mark !== "object") continue;
       if (mark.type === "bold") html = `<strong>${html}</strong>`;

@@ -3,6 +3,7 @@ import { applyFieldValue, applyHref, moveButton } from "./fields";
 import { htmlToInlineDoc, htmlToPlain, stripEditorLeak } from "./inline-html";
 import { emailStructureKey } from "./structure-key";
 import { moveBlock } from "./block-order";
+import { editorPreviewHtml } from "@/components/marketing/editor/preview-bridge";
 import { compileEmailDocument } from "@/lib/marketing/render/compile";
 import { inlineDocumentToHtml, inlineMarksToHtml } from "@/lib/marketing/render/inline";
 import { DEFAULT_EMAIL_TOKENS } from "@/lib/marketing/render/tokens";
@@ -176,5 +177,42 @@ assert.equal(raisedView.ok, true);
 if (raisedView.ok) assert.ok(raisedView.html.indexOf("Go") < raisedView.html.indexOf("Story"));
 const lowered = moveButton(raised, 1);
 assert.equal(lowered.props.buttonAfter, "");
+
+const browserLime = paragraphNodes(htmlToInlineDoc('<p>Thank you <span style="color: rgba(207, 255, 129, 1);">for sharing</span></p>'));
+const sharing = browserLime.find((node) => node.text === "for sharing");
+const sharingColor = sharing?.marks?.find((mark) => mark.type === "color");
+assert.equal(sharingColor?.type, "color");
+assert.equal(sharingColor && "color" in sharingColor.attrs ? sharingColor.attrs.color : "", "#CFFF81");
+const lineColor = paragraphNodes(htmlToInlineDoc('<p style="color: rgb(207, 255, 129)">Hello</p>'));
+assert.equal(lineColor[0]?.marks?.some((mark) => mark.type === "color" && mark.attrs && "color" in mark.attrs && mark.attrs.color === "#CFFF81"), true);
+const roleColor = htmlToInlineDoc('<p data-csc-style="kicker" style="color:#CFFF81;font-size:12px">SHOW</p>');
+const roleParagraph = roleColor.content[0];
+assert.equal(roleParagraph && roleParagraph.type === "paragraph" ? roleParagraph.attrs?.style : "", "kicker");
+assert.equal(paragraphNodes(roleColor).some((node) => node.marks?.some((mark) => mark.type === "color")), false);
+const loose = paragraphNodes(htmlToInlineDoc('<span style="color: rgb(207 255 129)">Website</span><div>Thank you</div>'));
+assert.equal(loose[0]?.text, "Website");
+assert.equal(loose[0]?.marks?.some((mark) => mark.type === "color"), true);
+const coloredLink = htmlToInlineDoc('<p><a href="https://example.com" style="color: rgb(255, 255, 255)">Website</a></p>');
+const linkNode = paragraphNodes(coloredLink).find((node) => node.text === "Website");
+assert.equal(linkNode?.marks?.some((mark) => mark.type === "link"), true);
+assert.equal(linkNode?.marks?.some((mark) => mark.type === "color" && mark.attrs && "color" in mark.attrs && mark.attrs.color === "#ffffff"), true);
+const savedColor = applyFieldValue(hero, "subtitle", '<span style="color: rgba(207, 255, 129, 1)">Website</span>');
+assert.match(String(savedColor.props.subtitle), /data-csc-color="#CFFF81"/);
+const colorView = compile([savedColor, footer], false);
+assert.equal(colorView.ok, true);
+if (colorView.ok) {
+  assert.match(colorView.html, /color:#CFFF81/);
+  assert.match(colorView.html, /Website/);
+}
+const nested = inlineMarksToHtml(
+  htmlToInlineDoc('<span data-csc-color="#CFFF81"><span data-csc-color="#ffffff">Hi</span></span>'),
+  "#CFFF81",
+  DEFAULT_EMAIL_TOKENS
+);
+assert.match(nested, /color:#ffffff/);
+assert.equal(nested.includes("#CFFF81"), false);
+const bridge = editorPreviewHtml("<html><body></body></html>");
+assert.equal(bridge.includes("foreColor"), false);
+assert.match(bridge, /data-csc-color/);
 
 console.log("email editor field tests passed");

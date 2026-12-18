@@ -1069,21 +1069,19 @@ function TextTools({
           Italic
         </ToolbarButton>
       </div>
-      <div className="flex flex-wrap items-center">
-        <select
-          aria-label="Text color"
-          value=""
-          onChange={(event) => onColor(event.target.value)}
-          className="rounded border border-white/15 bg-black px-1 py-0.5 text-[11px] text-white/80"
-        >
-          <option value="" disabled>
-            Color
-          </option>
-          <option value={colors.ink}>White</option>
-          <option value={colors.brand}>Lime</option>
-          <option value={colors.muted}>Muted</option>
-          <option value="default">Default</option>
-        </select>
+      <div className="flex flex-wrap">
+        <ToolbarButton label="White" onClick={() => onColor(colors.ink)}>
+          White
+        </ToolbarButton>
+        <ToolbarButton label="Lime" onClick={() => onColor(colors.brand)}>
+          Lime
+        </ToolbarButton>
+        <ToolbarButton label="Muted" onClick={() => onColor(colors.muted)}>
+          Muted
+        </ToolbarButton>
+        <ToolbarButton label="Default color" onClick={() => onColor("default")}>
+          Default
+        </ToolbarButton>
         <ToolbarButton label="Link" onClick={onToggleLink}>
           Link
         </ToolbarButton>
