@@ -50,5 +50,9 @@ export type EmailDocument = {
   };
   /** Omitted or true keeps Joel's signature. False removes it from this email only. */
   showSignature?: boolean;
+  /** Omitted or true keeps the wordmark. False removes it from this email only. */
+  showLogo?: boolean;
+  /** Wordmark width in pixels. Omitted uses 220. */
+  logoWidth?: number;
   sections: EmailSection[];
 };

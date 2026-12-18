@@ -145,6 +145,11 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
       var anchor = event.target.closest ? event.target.closest("a") : null;
       if (anchor) event.preventDefault();
       var image = event.target.closest ? event.target.closest("img") : null;
+      if (image && sectionIdFrom(image) === "logo") {
+        selectSection("logo");
+        post({ type: "select", sectionId: "logo" });
+        return;
+      }
       if (image) {
         var cell = image.closest("[class*='csc-photo']");
         var indexMatch = cell ? String(cell.className || "").match(/csc-photo-(\\d+)/) : null;

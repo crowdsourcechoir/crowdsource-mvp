@@ -46,10 +46,17 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       previewText?: unknown;
       editor?: unknown;
       showSignature?: unknown;
+      showLogo?: unknown;
+      logoWidth?: unknown;
     } | null;
     const document =
       body && Array.isArray(body.sections)
-        ? parseEmailDocument({ ...loaded.document, sections: body.sections })
+        ? parseEmailDocument({
+            ...loaded.document,
+            sections: body.sections,
+            ...(typeof body.showLogo === "boolean" ? { showLogo: body.showLogo } : {}),
+            ...(typeof body.logoWidth === "number" ? { logoWidth: body.logoWidth } : {}),
+          })
         : loaded.document;
     const previewText = typeof body?.previewText === "string" ? body.previewText : loaded.previewText;
     const settings = await getMarketingSettings();

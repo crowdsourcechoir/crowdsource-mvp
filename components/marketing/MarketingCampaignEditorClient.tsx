@@ -44,6 +44,8 @@ function draftKey(input: {
   segmentId: string;
   sections: EmailSection[];
   showSignature: boolean;
+  showLogo: boolean;
+  logoWidth: number;
 }): string {
   return JSON.stringify(input);
 }
@@ -55,6 +57,8 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
   const [email, setEmail] = useState<MarketingEmail | null>(null);
   const [sections, setSections] = useState<EmailSection[]>([]);
   const [showSignature, setShowSignature] = useState(true);
+  const [showLogo, setShowLogo] = useState(true);
+  const [logoWidth, setLogoWidth] = useState(220);
   const [tokens, setTokens] = useState<EmailDesignTokens>(DEFAULT_EMAIL_TOKENS);
   const [segments, setSegments] = useState<SegmentOption[]>([]);
   const [settings, setSettings] = useState<MarketingSettings | null>(null);
@@ -78,16 +82,20 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const previewRequest = useRef(0);
-  const past = useRef<{ sections: EmailSection[]; showSignature: boolean }[]>([]);
-  const future = useRef<{ sections: EmailSection[]; showSignature: boolean }[]>([]);
+  const past = useRef<{ sections: EmailSection[]; showSignature: boolean; showLogo: boolean; logoWidth: number }[]>([]);
+  const future = useRef<{ sections: EmailSection[]; showSignature: boolean; showLogo: boolean; logoWidth: number }[]>([]);
   const sectionsRef = useRef(sections);
   const showSignatureRef = useRef(showSignature);
+  const showLogoRef = useRef(showLogo);
+  const logoWidthRef = useRef(logoWidth);
   const gesture = useRef<string | null>(null);
   const savedKey = useRef("");
   const fromEmailRef = useRef("");
   const ready = useRef(false);
   sectionsRef.current = sections;
   showSignatureRef.current = showSignature;
+  showLogoRef.current = showLogo;
+  logoWidthRef.current = logoWidth;
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/marketing/campaigns/${campaignId}`, { cache: "no-store" });
@@ -95,6 +103,8 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
     if (!res.ok) throw new Error(data.error ?? "Failed to load campaign");
     const nextSections = withEditableBody(Array.isArray(data.document?.sections) ? data.document.sections : []);
     const nextShowSignature = data.document?.showSignature !== false;
+    const nextShowLogo = data.document?.showLogo !== false;
+    const nextLogoWidth = typeof data.document?.logoWidth === "number" ? data.document.logoWidth : 220;
     const nextEmail = data.emails?.[0] ?? null;
     setCampaign(data.campaign);
     setDocumentId(typeof data.documentId === "string" ? data.documentId : null);
@@ -102,6 +112,8 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
     setEmail(nextEmail);
     setSections(nextSections);
     setShowSignature(nextShowSignature);
+    setShowLogo(nextShowLogo);
+    setLogoWidth(nextLogoWidth);
     setSegments(data.segments ?? []);
     setSettings(data.settings ?? null);
     fromEmailRef.current = nextEmail?.fromEmail || "";
@@ -116,6 +128,8 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
       segmentId: nextEmail?.segmentId ?? "",
       sections: nextSections,
       showSignature: nextShowSignature,
+      showLogo: nextShowLogo,
+      logoWidth: nextLogoWidth,
     });
     ready.current = true;
     setSaveState("saved");
@@ -168,6 +182,8 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
           previewText: email?.previewText ?? "",
           editor: !previewMode,
           showSignature,
+          showLogo,
+          logoWidth,
         }),
       })
         .then((res) => res.json())
@@ -184,7 +200,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
         .catch(() => undefined);
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [documentId, structureKey, previewEpoch, previewMode, email?.previewText, showSignature]);
+  }, [documentId, structureKey, previewEpoch, previewMode, email?.previewText, showSignature, showLogo, logoWidth]);
 
   const currentKey = campaign && email
     ? draftKey({
@@ -197,6 +213,8 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
         segmentId: email.segmentId ?? "",
         sections,
         showSignature,
+        showLogo,
+        logoWidth,
       })
     : "";
 
@@ -220,6 +238,8 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
             segmentId: email.segmentId,
             sections,
             showSignature,
+            showLogo,
+            logoWidth,
           }),
         });
         const data = await res.json();
@@ -236,7 +256,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
         return null;
       }
     },
-    [campaign, campaignId, currentKey, documentId, email, sections, showSignature]
+    [campaign, campaignId, currentKey, documentId, email, sections, showSignature, showLogo, logoWidth]
   );
 
   useEffect(() => {
@@ -248,7 +268,12 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
   }, [busy, currentKey, save]);
 
   function snapshot() {
-    return { sections: sectionsRef.current, showSignature: showSignatureRef.current };
+    return {
+      sections: sectionsRef.current,
+      showSignature: showSignatureRef.current,
+      showLogo: showLogoRef.current,
+      logoWidth: logoWidthRef.current,
+    };
   }
 
   function remember() {
@@ -262,6 +287,20 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
     remember();
     gesture.current = null;
     setShowSignature(next);
+  }
+
+  function changeLogo(next: boolean) {
+    if (next === showLogoRef.current) return;
+    remember();
+    gesture.current = null;
+    setShowLogo(next);
+  }
+
+  function changeLogoWidth(next: number) {
+    if (next === logoWidthRef.current) return;
+    remember();
+    gesture.current = null;
+    setLogoWidth(next);
   }
 
   function editSections(key: string, next: EmailSection[]) {
@@ -287,6 +326,8 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
     gesture.current = null;
     setSections(prev.sections);
     setShowSignature(prev.showSignature);
+    setShowLogo(prev.showLogo);
+    setLogoWidth(prev.logoWidth);
     setPreviewEpoch((epoch) => epoch + 1);
   }
 
@@ -297,6 +338,8 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
     gesture.current = null;
     setSections(next.sections);
     setShowSignature(next.showSignature);
+    setShowLogo(next.showLogo);
+    setLogoWidth(next.logoWidth);
     setPreviewEpoch((epoch) => epoch + 1);
   }
 
@@ -513,9 +556,13 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
         mobile={mobile}
         previewMode={previewMode}
         showSignature={showSignature}
+        showLogo={showLogo}
+        logoWidth={logoWidth}
         onChange={commitSections}
         onEdit={editSections}
         onShowSignature={changeSignature}
+        onShowLogo={changeLogo}
+        onLogoWidth={changeLogoWidth}
         onUndo={undo}
         onRedo={redo}
       />

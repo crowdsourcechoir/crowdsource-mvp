@@ -1,6 +1,6 @@
 import mjml2html from "mjml";
 import type { EmailDocument } from "../document/types";
-import { choirLogoMjml } from "./brand";
+import { choirLogoMjml, logoWidthOf } from "./brand";
 import { escapeHtml } from "./html";
 import { renderSection } from "./blocks/render-section";
 import type { EventBlockData } from "./event-data";
@@ -72,8 +72,11 @@ export function compileEmailDocument(input: {
   }
 
   const preview = escapeHtml(input.previewText ?? "");
-  const logo = choirLogoMjml(input.tokens.colors.canvas);
-  textParts.unshift("Crowdsource Choir");
+  const showLogo = input.document.showLogo !== false;
+  const logo = showLogo
+    ? choirLogoMjml(input.tokens.colors.canvas, { width: logoWidthOf(input.document.logoWidth), mark: input.annotate === true })
+    : "";
+  if (showLogo) textParts.unshift("Crowdsource Choir");
   const mjml = `<mjml>
   <mj-head>
     <mj-preview>${preview}</mj-preview>

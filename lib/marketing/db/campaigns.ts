@@ -317,6 +317,8 @@ export async function updateCampaign(input: {
   blocks?: EmailBlock[];
   sections?: EmailSection[];
   showSignature?: boolean;
+  showLogo?: boolean;
+  logoWidth?: number;
 }): Promise<{ campaign: MarketingCampaign; emails: MarketingEmail[]; document: EmailDocument | null; documentId: string } | null> {
   const db = marketingDb();
   const { data, error } = await db.from("campaigns").select("*").eq("id", input.id).maybeSingle();
@@ -348,6 +350,8 @@ export async function updateCampaign(input: {
           meta: { internalTitle: title },
           sections: input.sections,
           ...(input.showSignature !== undefined ? { showSignature: input.showSignature } : {}),
+          ...(input.showLogo !== undefined ? { showLogo: input.showLogo } : {}),
+          ...(input.logoWidth !== undefined ? { logoWidth: input.logoWidth } : {}),
         })
       : legacyBlocksToDocument(input.blocks ?? [], String(row.design_system_id), title);
     const { error: writeError } = await db

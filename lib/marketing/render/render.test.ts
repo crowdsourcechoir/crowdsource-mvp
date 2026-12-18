@@ -261,6 +261,40 @@ for (const fixture of fixtures) {
   expectSnapshot(fixture.name, result.html);
 }
 
+const hiddenLogo = compileEmailDocument({
+  document: { ...document([footer]), showLogo: false },
+  tokens: DEFAULT_EMAIL_TOKENS,
+  previewText: "Preview",
+  companyName: "CSC",
+  physicalAddress: "Seattle",
+});
+assert.equal(hiddenLogo.ok, true);
+if (hiddenLogo.ok) assert.equal(hiddenLogo.html.includes("logo.png"), false);
+
+const smallLogo = compileEmailDocument({
+  document: { ...document([footer]), logoWidth: 120 },
+  tokens: DEFAULT_EMAIL_TOKENS,
+  previewText: "Preview",
+  companyName: "CSC",
+  physicalAddress: "Seattle",
+});
+assert.equal(smallLogo.ok, true);
+if (smallLogo.ok) {
+  assert.match(smallLogo.html, /width="120"/);
+  assert.equal(smallLogo.html.includes("csc-sec-logo"), false);
+}
+
+const markedLogo = compileEmailDocument({
+  document: document([footer]),
+  tokens: DEFAULT_EMAIL_TOKENS,
+  previewText: "Preview",
+  companyName: "CSC",
+  physicalAddress: "Seattle",
+  annotate: true,
+});
+assert.equal(markedLogo.ok, true);
+if (markedLogo.ok) assert.match(markedLogo.html, /csc-sec-logo/);
+
 const missingFooter = compileEmailDocument({
   document: document([section("hero", { title: "Hi" })]),
   tokens: DEFAULT_EMAIL_TOKENS,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import EmailImageField from "@/components/marketing/EmailImageField";
 import Inspector from "@/components/marketing/editor/Inspector";
 import { editorPreviewHtml } from "@/components/marketing/editor/preview-bridge";
@@ -8,6 +8,7 @@ import { insertBlock, moveBlock } from "@/lib/marketing/editor/block-order";
 import { applyFieldValue, applyHref, hrefFieldFor, moveButton } from "@/lib/marketing/editor/fields";
 import { duplicateSection, newSection, sectionLabel } from "@/lib/marketing/editor/sections";
 import type { EmailSection, ImageRef, SectionType } from "@/lib/marketing/document/types";
+import { LOGO_WIDTHS } from "@/lib/marketing/render/brand";
 import { isTextStyleRole, textRoleCss, type TextStyleRole } from "@/lib/marketing/render/section";
 import type { EmailDesignTokens } from "@/lib/marketing/render/tokens";
 
@@ -129,9 +130,13 @@ export default function EmailEditor({
   mobile,
   previewMode,
   showSignature,
+  showLogo,
+  logoWidth,
   onChange,
   onEdit,
   onShowSignature,
+  onShowLogo,
+  onLogoWidth,
   onUndo,
   onRedo,
 }: {
@@ -142,9 +147,13 @@ export default function EmailEditor({
   mobile: boolean;
   previewMode: boolean;
   showSignature: boolean;
+  showLogo: boolean;
+  logoWidth: number;
   onChange: (sections: EmailSection[]) => void;
   onEdit: (key: string, sections: EmailSection[]) => void;
   onShowSignature: (show: boolean) => void;
+  onShowLogo: (show: boolean) => void;
+  onLogoWidth: (width: number) => void;
   onUndo: () => void;
   onRedo: () => void;
 }) {
@@ -176,6 +185,7 @@ export default function EmailEditor({
     return box ? [{ ...box, type: section.type }] : [];
   });
   const signatureBox = showSignature ? boxes.find((box) => box.id === "signature") ?? null : null;
+  const logoBox = showLogo ? boxes.find((box) => box.id === "logo") ?? null : null;
   const formatSection = format ? sections.find((section) => section.id === format.sectionId) : undefined;
   const shownRole = isTextStyleRole(styleRole)
     ? styleRole
@@ -454,88 +464,6 @@ export default function EmailEditor({
 
   return (
     <div className="relative rounded-md bg-[#1c1c1c] py-6 pl-48 pr-6">
-      {buttonEdit && !previewMode ? (
-        <ButtonBar
-          key={`${buttonEdit.sectionId}:${buttonEdit.href}`}
-          href={buttonEdit.href}
-          onHref={applyButtonHref}
-          onMove={shiftButton}
-          width={width}
-        />
-      ) : null}
-      {format && !previewMode ? (
-        <div
-          data-editor-menu
-          className="mx-auto mb-3 flex flex-wrap items-center gap-1 rounded-md border border-white/15 bg-black px-1.5 py-1"
-          style={{ width }}
-          onMouseDown={(event) => {
-            const target = event.target;
-            if (target instanceof Element && target.closest("select, input")) return;
-            event.preventDefault();
-          }}
-        >
-          <select
-            aria-label="Text style"
-            title="Recipients may see Impact or Courier New if a brand font is missing"
-            value={shownRole}
-            onChange={(event) => applyStyle(event.target.value)}
-            className="rounded border border-white/15 bg-black px-1 py-0.5 text-[11px] text-white/80"
-          >
-            {TEXT_STYLES.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-          <ToolbarButton label="Bulleted list" onClick={() => tellFrame({ type: "command", name: "list" })}>
-            List
-          </ToolbarButton>
-          <ToolbarButton label="Bold" onClick={() => tellFrame({ type: "command", name: "bold" })}>
-            Bold
-          </ToolbarButton>
-          <ToolbarButton label="Italic" onClick={() => tellFrame({ type: "command", name: "italic" })}>
-            Italic
-          </ToolbarButton>
-          <select
-            aria-label="Text color"
-            value=""
-            onChange={(event) => applyColor(event.target.value)}
-            className="rounded border border-white/15 bg-black px-1 py-0.5 text-[11px] text-white/80"
-          >
-            <option value="" disabled>
-              Color
-            </option>
-            <option value={tokens.colors.ink}>White</option>
-            <option value={tokens.colors.brand}>Lime</option>
-            <option value={tokens.colors.muted}>Muted</option>
-            <option value="default">Default</option>
-          </select>
-          <ToolbarButton label="Link" onClick={() => setLinkDraft((open) => !open)}>
-            Link
-          </ToolbarButton>
-          {linkDraft ? (
-            <input
-              aria-label="Text link"
-              value={textLink}
-              placeholder="https://"
-              onChange={(event) => setTextLink(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  event.preventDefault();
-                  setLinkDraft(false);
-                  return;
-                }
-                if (event.key !== "Enter") return;
-                event.preventDefault();
-                if (!textLink.trim()) tellFrame({ type: "command", name: "unlink" });
-                else tellFrame({ type: "command", name: "link", href: textLink.trim() });
-                setLinkDraft(false);
-              }}
-              className="w-40 rounded-md border border-white/15 bg-transparent px-2 py-1 text-sm text-white"
-            />
-          ) : null}
-        </div>
-      ) : null}
       <div
         ref={frameRef}
         data-email-preview
@@ -615,6 +543,29 @@ export default function EmailEditor({
                         if (!source) return;
                         updateSelected({ ...source, spacing });
                       }}
+                      tools={
+                        buttonEdit?.sectionId === box.id ? (
+                          <ButtonBar
+                            key={`${buttonEdit.sectionId}:${buttonEdit.href}`}
+                            href={buttonEdit.href}
+                            onHref={applyButtonHref}
+                            onMove={shiftButton}
+                          />
+                        ) : format?.sectionId === box.id ? (
+                          <TextTools
+                            role={shownRole}
+                            linkOpen={linkDraft}
+                            linkValue={textLink}
+                            colors={tokens.colors}
+                            onStyle={applyStyle}
+                            onColor={applyColor}
+                            onCommand={(name, href) => tellFrame(href ? { type: "command", name, href } : { type: "command", name })}
+                            onToggleLink={() => setLinkDraft((open) => !open)}
+                            onLinkValue={setTextLink}
+                            onCloseLink={() => setLinkDraft(false)}
+                          />
+                        ) : null
+                      }
                     />
                   ) : (
                     <div className={`pointer-events-auto absolute -left-11 top-0 ${hoveredId === box.id ? "opacity-100" : "opacity-0"}`}>
@@ -639,6 +590,50 @@ export default function EmailEditor({
                 </div>
               );
             })}
+            {logoBox ? (
+              <div className="absolute inset-x-0" style={{ top: logoBox.top, height: Math.max(logoBox.height, 28) }}>
+                {selectedId === "logo" ? <div className="pointer-events-none absolute -inset-px shadow-[0_0_0_1px_var(--csc-accent)]" /> : null}
+                {selectedId === "logo" ? (
+                  <div data-editor-menu className="pointer-events-auto absolute z-20 flex flex-col items-end gap-1" style={{ top: 0, right: "100%", marginRight: 8 }}>
+                    <div className="flex rounded-md border border-white/15 bg-[#1c1c1c] p-0.5" role="group" aria-label="Logo size">
+                      {LOGO_WIDTHS.map((size) => (
+                        <button
+                          key={size}
+                          type="button"
+                          aria-pressed={logoWidth === size}
+                          title={`${size}px logo`}
+                          className={`px-1.5 py-0.5 text-xs ${logoWidth === size ? "text-[var(--csc-accent)]" : "text-white/55"}`}
+                          onClick={() => onLogoWidth(size)}
+                        >
+                          {size === 120 ? "S" : size === 180 ? "M" : size === 220 ? "L" : "XL"}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="rounded-md border border-white/15 bg-[#1c1c1c] px-2 py-1 text-xs text-white"
+                      onClick={() => {
+                        onShowLogo(false);
+                        setSelectedId(sections[0]?.id ?? null);
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            {!showLogo ? (
+              <button
+                type="button"
+                data-editor-menu
+                className="pointer-events-auto absolute z-20 rounded-md border border-white/15 bg-[#1c1c1c] px-2 py-1 text-xs text-white"
+                style={{ top: 8, right: "100%", marginRight: 8 }}
+                onClick={() => onShowLogo(true)}
+              >
+                Add logo
+              </button>
+            ) : null}
             {signatureBox ? (
               <div className="absolute inset-x-0" style={{ top: signatureBox.top, height: Math.max(signatureBox.height, 28) }}>
                 {selectedId === "signature" ? (
@@ -760,6 +755,7 @@ function SectionBar({
   onSettings,
   onDelete,
   onSpacing,
+  tools,
 }: {
   label: string;
   above: boolean;
@@ -774,9 +770,11 @@ function SectionBar({
   onSettings: () => void;
   onDelete: () => void;
   onSpacing: (spacing: EmailSection["spacing"]) => void;
+  tools?: ReactNode;
 }) {
   return (
-    <div data-editor-menu className="pointer-events-auto absolute z-20 flex items-center gap-1" style={{ top: above ? 0 : 8, right: "100%", marginRight: 8 }}>
+    <div data-editor-menu className="pointer-events-auto absolute z-20 flex w-44 flex-col items-end gap-1" style={{ top: above ? 0 : 8, right: "100%", marginRight: 8 }}>
+      <div className="relative flex items-center gap-1">
       <DragHandle label={label} onDragStart={onDragStart} onDragEnd={onDragEnd} />
       <div className="flex rounded-md border border-white/15 bg-[#1c1c1c] p-0.5" role="group" aria-label="Section padding">
         {SPACING_PRESETS.map((item) => (
@@ -804,6 +802,8 @@ function SectionBar({
           <MenuItem label="Delete" onClick={onDelete} disabled={!canDelete} />
         </div>
       ) : null}
+      </div>
+      {tools}
     </div>
   );
 }
@@ -969,12 +969,10 @@ function SectionPicker({ onInsert }: { onInsert: (type: SectionType) => void }) 
 
 function ButtonBar({
   href,
-  width,
   onHref,
   onMove,
 }: {
   href: string;
-  width: number;
   onHref: (href: string) => void;
   onMove: (direction: -1 | 1) => void;
 }) {
@@ -982,8 +980,7 @@ function ButtonBar({
   return (
     <div
       data-editor-menu
-      className="mx-auto mb-3 flex flex-wrap items-center gap-1 rounded-md border border-white/15 bg-black px-1.5 py-1"
-      style={{ width }}
+      className="flex w-full flex-col gap-1 rounded-md border border-white/15 bg-black px-1.5 py-1"
       onMouseDown={(event) => {
         const target = event.target;
         if (target instanceof Element && target.closest("input")) return;
@@ -1001,14 +998,117 @@ function ButtonBar({
           event.preventDefault();
           onHref(value);
         }}
-        className="w-52 bg-transparent px-2 py-1 text-sm text-white outline-none"
+        className="w-full bg-transparent px-1 py-1 text-xs text-white outline-none"
       />
-      <ToolbarButton label="Move button up" onClick={() => onMove(-1)}>
-        Up
-      </ToolbarButton>
-      <ToolbarButton label="Move button down" onClick={() => onMove(1)}>
-        Down
-      </ToolbarButton>
+      <div className="flex">
+        <ToolbarButton label="Move button up" onClick={() => onMove(-1)}>
+          Up
+        </ToolbarButton>
+        <ToolbarButton label="Move button down" onClick={() => onMove(1)}>
+          Down
+        </ToolbarButton>
+      </div>
+    </div>
+  );
+}
+
+function TextTools({
+  role,
+  linkOpen,
+  linkValue,
+  colors,
+  onStyle,
+  onColor,
+  onCommand,
+  onToggleLink,
+  onLinkValue,
+  onCloseLink,
+}: {
+  role: string;
+  linkOpen: boolean;
+  linkValue: string;
+  colors: { ink: string; brand: string; muted: string };
+  onStyle: (role: string) => void;
+  onColor: (value: string) => void;
+  onCommand: (name: string, href?: string) => void;
+  onToggleLink: () => void;
+  onLinkValue: (value: string) => void;
+  onCloseLink: () => void;
+}) {
+  return (
+    <div
+      data-editor-menu
+      className="flex w-full flex-col gap-1 rounded-md border border-white/15 bg-black px-1.5 py-1"
+      onMouseDown={(event) => {
+        const target = event.target;
+        if (target instanceof Element && target.closest("select, input")) return;
+        event.preventDefault();
+      }}
+    >
+      <select
+        aria-label="Text style"
+        title="Recipients may see Impact or Courier New if a brand font is missing"
+        value={role}
+        onChange={(event) => onStyle(event.target.value)}
+        className="rounded border border-white/15 bg-black px-1 py-0.5 text-[11px] text-white/80"
+      >
+        {TEXT_STYLES.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.label}
+          </option>
+        ))}
+      </select>
+      <div className="flex flex-wrap">
+        <ToolbarButton label="Bulleted list" onClick={() => onCommand("list")}>
+          List
+        </ToolbarButton>
+        <ToolbarButton label="Bold" onClick={() => onCommand("bold")}>
+          Bold
+        </ToolbarButton>
+        <ToolbarButton label="Italic" onClick={() => onCommand("italic")}>
+          Italic
+        </ToolbarButton>
+      </div>
+      <div className="flex flex-wrap items-center">
+        <select
+          aria-label="Text color"
+          value=""
+          onChange={(event) => onColor(event.target.value)}
+          className="rounded border border-white/15 bg-black px-1 py-0.5 text-[11px] text-white/80"
+        >
+          <option value="" disabled>
+            Color
+          </option>
+          <option value={colors.ink}>White</option>
+          <option value={colors.brand}>Lime</option>
+          <option value={colors.muted}>Muted</option>
+          <option value="default">Default</option>
+        </select>
+        <ToolbarButton label="Link" onClick={onToggleLink}>
+          Link
+        </ToolbarButton>
+      </div>
+      {linkOpen ? (
+        <input
+          aria-label="Text link"
+          value={linkValue}
+          placeholder="https:// then Enter"
+          onChange={(event) => onLinkValue(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              onCloseLink();
+              return;
+            }
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            if (!linkValue.trim()) onCommand("unlink");
+            else onCommand("link", linkValue.trim());
+            onCloseLink();
+          }}
+          className="w-full rounded-md border border-white/15 bg-transparent px-1 py-1 text-xs text-white"
+        />
+      ) : null}
     </div>
   );
 }
