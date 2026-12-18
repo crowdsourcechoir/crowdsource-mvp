@@ -31,6 +31,8 @@ export default function MarketingCampaignsClient() {
   const [campaigns, setCampaigns] = useState<MarketingCampaign[]>([]);
   const [emails, setEmails] = useState<MarketingEmail[]>([]);
   const [name, setName] = useState("");
+  const [templateId, setTemplateId] = useState("");
+  const [templates, setTemplates] = useState<{ id: string; name: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,6 +46,10 @@ export default function MarketingCampaignsClient() {
 
   useEffect(() => {
     load().catch((err) => setError(err instanceof Error ? err.message : "Failed to load"));
+    fetch("/api/marketing/templates", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => setTemplates(Array.isArray(data.templates) ? data.templates : []))
+      .catch(() => setTemplates([]));
   }, [load]);
 
   async function duplicateCampaign(id: string) {
@@ -70,12 +76,21 @@ export default function MarketingCampaignsClient() {
         body: JSON.stringify({ name: name.trim() || "Weekly newsletter" }),
       });
       const data = await parseJson(res);
-      if (!res.ok) throw new Error(data.error ?? "Create failed");
+      if (!res.ok || !data.campaign?.id) throw new Error(data.error ?? "Create failed");
+      if (templateId) {
+        const applied = await fetch("/api/marketing/templates", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "apply", templateId, campaignId: data.campaign.id }),
+        });
+        const appliedData = await parseJson(applied);
+        if (!applied.ok) throw new Error(appliedData.error ?? "Could not apply template");
+      }
       setName("");
-      await load();
-      if (data.campaign?.id) window.location.href = `/admin/marketing/campaigns/${data.campaign.id}`;
+      window.location.href = `/admin/marketing/campaigns/${data.campaign.id}`;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Create failed");
+      await load().catch(() => undefined);
     } finally {
       setBusy(false);
     }
@@ -95,6 +110,19 @@ export default function MarketingCampaignsClient() {
             placeholder="Campaign name"
             className="min-w-[16rem] flex-1 rounded-lg border border-white/15 bg-transparent px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:border-[var(--csc-accent)] focus:outline-none"
           />
+          <select
+            aria-label="Start from"
+            value={templateId}
+            onChange={(event) => setTemplateId(event.target.value)}
+            className="rounded-lg border border-white/15 bg-black px-3 py-2 text-sm text-white"
+          >
+            <option value="">Blank email</option>
+            {templates.map((template) => (
+              <option key={template.id} value={template.id}>
+                {template.name}
+              </option>
+            ))}
+          </select>
           <SettingsButton variant="primary" disabled={busy} onClick={createCampaign}>
             New campaign
           </SettingsButton>

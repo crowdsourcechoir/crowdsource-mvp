@@ -121,7 +121,7 @@ export default function EmailEditor({
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [format, setFormat] = useState<{ sectionId: string; field: string; x: number; y: number } | null>(null);
   const [textLink, setTextLink] = useState("");
-  const [link, setLink] = useState<{ sectionId: string; field: string; href: string; label: string } | null>(null);
+  const [link, setLink] = useState<{ sectionId: string; field: string; href: string; label: string; x: number; y: number } | null>(null);
   const [imageEditor, setImageEditor] = useState<{ sectionId: string; index: number } | null>(null);
   const dragId = useRef<string | null>(null);
   const dropIndexRef = useRef<number | null>(null);
@@ -188,7 +188,15 @@ export default function EmailEditor({
         if (hrefField || data.href != null) {
           const section = sections.find((item) => item.id === data.sectionId);
           const href = hrefField && section ? String(section.props[hrefField] ?? data.href ?? "") : String(data.href ?? "");
-          setLink({ sectionId: data.sectionId, field: hrefField ?? data.field, href, label: data.field });
+          const frame = iframeRef.current?.getBoundingClientRect();
+          setLink({
+            sectionId: data.sectionId,
+            field: hrefField ?? data.field,
+            href,
+            label: data.field,
+            x: (frame?.left ?? 8) + (typeof data.x === "number" ? data.x : 8),
+            y: (frame?.top ?? 8) + (typeof data.y === "number" ? data.y : 8),
+          });
         } else setLink(null);
         const frame = iframeRef.current?.getBoundingClientRect();
         setFormat(
@@ -427,7 +435,13 @@ export default function EmailEditor({
                       ) : null}
                     </div>
                   ) : null}
-                  <AddSlot index={sectionIndex} open={pickerAt === sectionIndex} onOpen={() => setPickerAt(pickerAt === sectionIndex ? null : sectionIndex)} onInsert={(type) => insert(type, sectionIndex)} />
+                  <AddSlot
+                    index={sectionIndex}
+                    revealed={active || sections[sectionIndex - 1]?.id === selectedId}
+                    open={pickerAt === sectionIndex}
+                    onOpen={() => setPickerAt(pickerAt === sectionIndex ? null : sectionIndex)}
+                    onInsert={(type) => insert(type, sectionIndex)}
+                  />
                 </div>
               );
             })}
@@ -502,8 +516,8 @@ export default function EmailEditor({
       ) : null}
       {link && !previewMode ? (
         <form
-          className="mx-auto mt-3 flex flex-wrap items-center gap-2 text-sm"
-          style={{ width }}
+          className="fixed z-30 flex flex-wrap items-center gap-2 rounded-md border border-white/15 bg-black p-2 text-sm shadow-lg"
+          style={{ left: Math.max(8, link.x), top: Math.max(8, link.y + 28) }}
           onSubmit={(event) => {
             event.preventDefault();
             const form = new FormData(event.currentTarget);
@@ -520,7 +534,7 @@ export default function EmailEditor({
             defaultValue={link.href}
             key={`${link.sectionId}:${link.href}`}
             placeholder="https://"
-            className="min-w-0 flex-1 rounded-md border border-white/15 bg-transparent px-2 py-1 text-white"
+            className="w-52 rounded-md border border-white/15 bg-transparent px-2 py-1 text-white"
           />
           <button type="submit" className="rounded-md bg-[var(--csc-accent)] px-2 py-1 text-black">
             Save link
@@ -594,22 +608,24 @@ function missingOptionals(section: EmailSection): { field: string; label: string
 
 function AddSlot({
   index,
+  revealed,
   open,
   onOpen,
   onInsert,
 }: {
   index: number;
+  revealed: boolean;
   open: boolean;
   onOpen: () => void;
   onInsert: (type: SectionType) => void;
 }) {
   return (
-    <div className="pointer-events-auto absolute inset-x-0 -top-3 z-10 flex justify-center opacity-0 hover:opacity-100 focus-within:opacity-100">
-      <button type="button" aria-label={`Add section before ${index + 1}`} className="rounded-full bg-black px-2 text-sm text-[var(--csc-accent)]" onClick={onOpen}>
+    <div className={`pointer-events-auto absolute inset-x-0 -top-3 z-10 flex justify-center ${revealed || open ? "opacity-100" : "opacity-0 hover:opacity-100 focus-within:opacity-100"}`}>
+      <button type="button" aria-label={`Add section before ${index + 1}`} className="bg-black px-2 text-sm text-[var(--csc-accent)]" onClick={onOpen}>
         + Add section
       </button>
       {open ? (
-        <div className="absolute top-6 z-20 w-72">
+        <div className="absolute top-6 z-20 w-80">
           <SectionPicker onInsert={onInsert} />
         </div>
       ) : null}
@@ -617,9 +633,55 @@ function AddSlot({
   );
 }
 
+function SectionSketch({ type }: { type: SectionType }) {
+  const bar = "h-1 rounded-sm bg-white/25";
+  const line = "h-1 rounded-sm bg-white/15";
+  const photo = "rounded-sm bg-white/20";
+  const button = "h-2 w-8 rounded-sm bg-[var(--csc-accent)]";
+  if (type === "full_bleed_image" || type === "gallery") {
+    return (
+      <span className={`grid h-10 gap-1 ${type === "gallery" ? "grid-cols-3" : "grid-cols-1"}`}>
+        <span className={photo} />
+        {type === "gallery" ? (
+          <>
+            <span className={photo} />
+            <span className={photo} />
+          </>
+        ) : null}
+      </span>
+    );
+  }
+  if (type === "divider") return <span className="flex h-10 items-center"><span className="h-px w-full bg-white/40" /></span>;
+  if (type === "spacer") return <span className="block h-10" />;
+  if (type === "cta") return <span className="flex h-10 items-center"><span className={button} /></span>;
+  if (type === "two_column") {
+    return (
+      <span className="grid h-10 grid-cols-2 gap-1">
+        <span className="space-y-1"><span className={`block ${bar}`} /><span className={`block ${line}`} /></span>
+        <span className="space-y-1"><span className={`block ${bar}`} /><span className={`block ${line}`} /></span>
+      </span>
+    );
+  }
+  if (type === "image_story" || type === "artist_feature") {
+    return (
+      <span className="grid h-10 grid-cols-[1.2fr_1fr] gap-1">
+        <span className={type === "artist_feature" ? "h-6 w-6 rounded-full bg-white/20" : photo} />
+        <span className="space-y-1"><span className={`block ${bar}`} /><span className={`block ${line}`} /></span>
+      </span>
+    );
+  }
+  return (
+    <span className="flex h-10 flex-col justify-center gap-1">
+      <span className={`block w-4/5 ${bar}`} />
+      {type === "large_statement" ? null : <span className={`block w-full ${line}`} />}
+      {type === "hero" || type === "song_garden_invitation" || type === "event" ? <span className={button} /> : null}
+    </span>
+  );
+}
+
 function SectionPicker({ onInsert }: { onInsert: (type: SectionType) => void }) {
   return (
-    <div className="rounded-md border border-white/15 bg-black p-3 text-left shadow-xl">
+    <div className="max-h-80 overflow-auto rounded-md border border-white/15 bg-black p-3 text-left shadow-xl">
       {GROUPS.map((group) => (
         <div key={group.title} className="mb-3 last:mb-0">
           <p className="mb-1 text-xs text-white/45">{group.title}</p>
@@ -631,8 +693,8 @@ function SectionPicker({ onInsert }: { onInsert: (type: SectionType) => void }) 
                 onClick={() => onInsert(item.type)}
                 className="rounded-md border border-white/10 px-2 py-1.5 text-left hover:border-[var(--csc-accent)]"
               >
-                <span className="block text-sm text-white">{item.label}</span>
-                <span className="block text-xs text-white/45">{item.hint}</span>
+                <SectionSketch type={item.type} />
+                <span className="mt-1 block text-sm text-white">{item.label}</span>
               </button>
             ))}
           </div>

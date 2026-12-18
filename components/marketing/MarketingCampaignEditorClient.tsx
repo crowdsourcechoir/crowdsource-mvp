@@ -81,6 +81,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
   const sectionsRef = useRef(sections);
   const gesture = useRef<string | null>(null);
   const savedKey = useRef("");
+  const fromEmailRef = useRef("");
   const ready = useRef(false);
   sectionsRef.current = sections;
 
@@ -97,7 +98,8 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
     setSections(nextSections);
     setSegments(data.segments ?? []);
     setSettings(data.settings ?? null);
-    setTestTo((current) => current || nextEmail?.fromEmail || "");
+    fromEmailRef.current = nextEmail?.fromEmail || "";
+    setTestTo((current) => current || fromEmailRef.current);
     savedKey.current = draftKey({
       name: data.campaign?.name ?? "",
       subject: nextEmail?.subject ?? "",
@@ -128,6 +130,15 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
       .then((res) => res.json())
       .then((data) => setTemplates(data.templates ?? []))
       .catch(() => setTemplates([]));
+    fetch("/api/auth/session", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (typeof data.email === "string" && data.email.includes("@")) {
+          const address = data.email;
+          setTestTo((current) => (!current || current === fromEmailRef.current ? address : current));
+        }
+      })
+      .catch(() => undefined);
     fetch("/api/marketing/segments", { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
@@ -279,7 +290,6 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
       if (!res.ok) throw new Error(data.error ?? "Action failed");
       if (action === "test") {
         setMessage(data.via === "gmail" ? `Test sent from Google (${data.providerMessageId})` : `Test sent (${data.providerMessageId})`);
-        setTestOpen(false);
       } else if (typeof data.remaining === "number" && data.remaining > 0) {
         setMessage(`Mailing ${data.sent} of ${data.queued}. ${data.remaining} still in the queue.`);
         setReviewOpen(false);
@@ -483,10 +493,11 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
         <Dialog title="Send test" onClose={() => setTestOpen(false)}>
           <p className="mb-3 text-sm text-white/60">This sends a copy of the current email. It does not mail the audience.</p>
           <Field label="Send test to" value={testTo} onChange={setTestTo} />
+          {message ? <p className="mt-2 text-sm text-[var(--csc-accent)]">{message}</p> : null}
           {error ? <p className="mt-2 text-sm text-red-300">{error}</p> : null}
           <div className="mt-4 flex justify-end gap-2">
             <button type="button" className="px-3 py-1.5 text-sm text-white/70" onClick={() => setTestOpen(false)}>
-              Cancel
+              {message ? "Close" : "Cancel"}
             </button>
             <button type="button" disabled={busy || !testTo.trim()} className="rounded-md bg-[var(--csc-accent)] px-3 py-1.5 text-sm text-black disabled:opacity-40" onClick={() => void runAction("test")}>
               {busy ? "Sending" : "Send test"}
