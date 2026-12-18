@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { WRAPPED_BACKGROUND, wrapped2026Slides, wrappedFrame, wrappedStageBackground } from "./wrapped-2026";
+import { WRAPPED_BACKGROUND, wrapped2026Slides, wrappedFrame, wrappedKickers, wrappedStageBackground } from "./wrapped-2026";
 
 assert.equal(wrapped2026Slides.length, 15);
 assert.ok(wrapped2026Slides.every((slide) => slide.image === WRAPPED_BACKGROUND.src));
@@ -22,6 +22,11 @@ assert.deepEqual(wrappedFrame(uploaded), {
   src: "/pitch/library/square.mp4",
   alt: "Square video 1",
 });
+
+assert.deepEqual(wrappedKickers(wrapped2026Slides[0]!), []);
+const credited = structuredClone(wrapped2026Slides[0]!);
+credited.blocks = [...credited.blocks, { type: "kicker", text: "Photo: Ralph Alswang" }, { type: "kicker", text: "  " }];
+assert.deepEqual(wrappedKickers(credited), ["Photo: Ralph Alswang"]);
 
 assert.equal(frames[0]?.kind, "image");
 assert.equal(frames[0]?.kind === "image" ? frames[0].src : "", "/pitch/2026-wrapped/01-title.png");

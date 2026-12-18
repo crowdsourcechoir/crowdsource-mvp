@@ -1,4 +1,5 @@
 import type { PitchSlide } from "@/app/sobeca-song-garden/content";
+import { plainPitchText } from "@/lib/pitches/rich-text";
 
 /** Public name for the 2026 story, told as square cards on one stage. */
 export const WRAPPED_2026_NAME = "2026 Wrapped";
@@ -105,6 +106,15 @@ export function wrappedStageBackground(slide: PitchSlide): { kind: "image" | "vi
   if (video) return { kind: "video", src: video };
   const image = slide.image?.trim();
   return { kind: "image", src: image || WRAPPED_BACKGROUND.src };
+}
+
+/** Kickers sit under the square. The editor stores them; the live stage has to print them. */
+export function wrappedKickers(slide: PitchSlide): string[] {
+  return slide.blocks.flatMap((block) => {
+    if (block.type !== "kicker" || !("text" in block)) return [];
+    const text = plainPitchText(block.text).trim();
+    return text ? [text] : [];
+  });
 }
 
 /** The square in front of the stage: a photo, a video, or an empty video well. */

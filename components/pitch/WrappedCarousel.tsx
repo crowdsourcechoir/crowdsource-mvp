@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { PitchSlide } from "@/app/sobeca-song-garden/content";
 import { CROWDSOURCE_CHOIR_LOGO, type PitchLogo } from "@/lib/pitches/logo-library";
 import { directVideoUrl, videoEmbedUrl } from "@/lib/pitches/video-source";
-import { wrappedFrame, wrappedStageBackground } from "@/lib/pitches/wrapped-2026";
+import { wrappedFrame, wrappedKickers, wrappedStageBackground } from "@/lib/pitches/wrapped-2026";
 
 /**
  * One stage. The background is the slide’s own photo or video. A click, an arrow key, or a dot swaps the centered square.
@@ -26,6 +26,7 @@ export default function WrappedCarousel({
   const safe = count === 0 ? 0 : ((index % count) + count) % count;
   const slide = slides[safe];
   const frame = slide ? wrappedFrame(slide) : null;
+  const kickers = slide ? wrappedKickers(slide) : [];
 
   const go = useCallback(
     (step: number) => {
@@ -90,9 +91,9 @@ export default function WrappedCarousel({
         className="pointer-events-none absolute left-4 top-4 z-20 h-9 w-auto sm:left-8 sm:top-6 sm:h-11"
       />
       <div className="absolute inset-0 z-10 flex items-center justify-center px-4 py-16 sm:px-10">
+        <div key={slide.id} className="flex w-[min(78vmin,860px)] flex-col items-center">
         <div
-          key={slide.id}
-          className="aspect-[1380/1350] w-[min(78vmin,860px)] overflow-hidden bg-black shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
+          className="aspect-[1380/1350] w-full overflow-hidden bg-black shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
           onClick={file || embed ? (event) => event.stopPropagation() : undefined}
           onPointerDown={file || embed ? (event) => event.stopPropagation() : undefined}
         >
@@ -132,6 +133,16 @@ export default function WrappedCarousel({
               <p className="text-xs uppercase tracking-[0.22em] text-white/70">Upload when it’s ready</p>
             </div>
           )}
+        </div>
+        {kickers.length > 0 ? (
+          <div className="mt-4 space-y-2 text-center">
+            {kickers.map((text, caption) => (
+              <p key={`${caption}-${text}`} className="text-xs font-semibold uppercase tracking-[0.28em] text-[#CFFF81] sm:text-sm">
+                {text}
+              </p>
+            ))}
+          </div>
+        ) : null}
         </div>
       </div>
       <div className="absolute inset-x-0 bottom-4 z-20 flex items-center justify-center gap-2">
