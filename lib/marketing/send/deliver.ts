@@ -58,9 +58,10 @@ export function messageForRecipient(input: {
 
 export function testUnsubscribeLink(to: string): string {
   const origin = siteUrl();
+  const email = to.trim().toLowerCase();
   const secret = process.env.MARKETING_UNSUBSCRIBE_SECRET?.trim();
-  if (!secret) return `${origin}/api/marketing/unsubscribe?preview=test`;
-  return unsubscribeUrl(origin, testUnsubscribeToken(to, secret));
+  if (!secret) return `${origin}/api/marketing/unsubscribe?email=${encodeURIComponent(email)}`;
+  return unsubscribeUrl(origin, testUnsubscribeToken(email, secret));
 }
 
 export function liveUnsubscribeLink(personId: string, subscriptionId: string): string {
