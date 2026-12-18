@@ -121,7 +121,7 @@ export default function EmailEditor({
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [format, setFormat] = useState<{ sectionId: string; field: string; x: number; y: number } | null>(null);
   const [textLink, setTextLink] = useState("");
-  const [link, setLink] = useState<{ sectionId: string; field: string; href: string; label: string; x: number; y: number } | null>(null);
+  const [link, setLink] = useState<{ sectionId: string; field: string; href: string; label: string; x: number; y: number; width: number } | null>(null);
   const [imageEditor, setImageEditor] = useState<{ sectionId: string; index: number } | null>(null);
   const dragId = useRef<string | null>(null);
   const dropIndexRef = useRef<number | null>(null);
@@ -156,6 +156,7 @@ export default function EmailEditor({
         index?: number;
         x?: number;
         y?: number;
+        width?: number;
       };
       if (!data || data.source !== "csc-email-preview") return;
       if (data.type === "hover") {
@@ -165,6 +166,12 @@ export default function EmailEditor({
       if (data.type === "layout") {
         if (typeof data.height === "number" && data.height > 0) setFrameHeight(Math.min(data.height, 20000));
         if (Array.isArray(data.boxes)) setBoxes(data.boxes.filter(isBox));
+        return;
+      }
+      if (data.type === "escape") {
+        setLink(null);
+        setPickerAt(null);
+        setMoreOpen(false);
         return;
       }
       if (data.type === "undo") {
@@ -196,6 +203,7 @@ export default function EmailEditor({
             label: data.field,
             x: (frame?.left ?? 8) + (typeof data.x === "number" ? data.x : 8),
             y: (frame?.top ?? 8) + (typeof data.y === "number" ? data.y : 8),
+            width: typeof data.width === "number" ? data.width : 0,
           });
         } else setLink(null);
         const frame = iframeRef.current?.getBoundingClientRect();
@@ -329,14 +337,13 @@ export default function EmailEditor({
             : (placed[dropIndex]?.top ?? 0) - 2;
 
   const imageSection = imageEditor ? sections.find((section) => section.id === imageEditor.sectionId) ?? null : null;
-  const optionalAdds = selected ? missingOptionals(selected) : [];
 
   return (
-    <div className="relative">
+    <div className="relative rounded-md bg-[#1c1c1c] px-12 py-6">
       <div
         ref={frameRef}
         data-email-preview
-        className="relative mx-auto bg-black shadow-[0_0_0_1px_rgba(255,255,255,0.14)]"
+        className="relative mx-auto bg-black shadow-[0_0_0_1px_rgba(255,255,255,0.28)]"
         style={{ width, height: previewHtml ? frameHeight : 480 }}
         onDragOver={(event) => {
           if (previewMode) return;
@@ -374,70 +381,61 @@ export default function EmailEditor({
                   <div
                     className={`pointer-events-none absolute -inset-px ${active ? "shadow-[0_0_0_1px_var(--csc-accent)]" : ""}`}
                   />
-                  <div className={`pointer-events-auto absolute -left-3 top-2 ${active || hoveredId === box.id ? "opacity-100" : "opacity-0"}`}>
-                    <button
-                      type="button"
-                      draggable
-                      aria-label={`Drag ${sectionLabel(box.type)}`}
-                      title="Drag to move"
+                  {active ? (
+                    <SectionBar
+                      label={sectionLabel(box.type)}
+                      above={box.top >= 40}
+                      spacing={sections[sectionIndex]?.spacing ?? "medium"}
+                      menuOpen={moreOpen}
+                      canDelete={!(box.type === "footer" && footerCount <= 1)}
                       onDragStart={(event) => beginDrag(event, box.id)}
                       onDragEnd={() => {
                         const index = dropIndexRef.current;
                         if (index == null) clearDrag();
                         else dropAt(index);
                       }}
-                      className="flex h-7 w-7 cursor-grab items-center justify-center rounded-md border border-white/20 bg-black text-white active:cursor-grabbing"
-                    >
-                      ::
-                    </button>
-                  </div>
-                  {active ? (
-                    <div className="pointer-events-auto absolute left-8 top-2 flex items-center gap-1 rounded-md border border-white/15 bg-black/90 px-1 py-1 text-sm text-white">
-                      <span className="px-1.5 text-white/70">{sectionLabel(box.type)}</span>
-                      <ToolbarButton label="Move up" onClick={() => moveSelected(-1)}>
-                        Up
-                      </ToolbarButton>
-                      <ToolbarButton label="Move down" onClick={() => moveSelected(1)}>
-                        Down
-                      </ToolbarButton>
-                      <ToolbarButton
-                        label="Duplicate section"
-                        onClick={() => {
-                          const source = sections[sectionIndex];
-                          if (!source) return;
-                          const copy = duplicateSection(source);
-                          onChange(insertBlock(sections, copy, sectionIndex + 1));
-                          setSelectedId(copy.id);
+                      onToggleMenu={() => setMoreOpen((open) => !open)}
+                      onMove={moveSelected}
+                      onDuplicate={() => {
+                        const source = sections[sectionIndex];
+                        if (!source) return;
+                        const copy = duplicateSection(source);
+                        onChange(insertBlock(sections, copy, sectionIndex + 1));
+                        setSelectedId(copy.id);
+                        setMoreOpen(false);
+                      }}
+                      onSettings={() => {
+                        setSettingsOpen(true);
+                        setMoreOpen(false);
+                      }}
+                      onDelete={() => {
+                        const next = sections.filter((section) => section.id !== box.id);
+                        onChange(next);
+                        setSelectedId(next[Math.max(0, sectionIndex - 1)]?.id ?? null);
+                        setMoreOpen(false);
+                      }}
+                      onSpacing={(spacing) => {
+                        const source = sections[sectionIndex];
+                        if (!source) return;
+                        updateSelected({ ...source, spacing });
+                      }}
+                    />
+                  ) : (
+                    <div className={`pointer-events-auto absolute -left-11 top-0 ${hoveredId === box.id ? "opacity-100" : "opacity-0"}`}>
+                      <DragHandle
+                        label={sectionLabel(box.type)}
+                        onDragStart={(event) => beginDrag(event, box.id)}
+                        onDragEnd={() => {
+                          const index = dropIndexRef.current;
+                          if (index == null) clearDrag();
+                          else dropAt(index);
                         }}
-                      >
-                        Duplicate
-                      </ToolbarButton>
-                      <ToolbarButton label="Section settings" onClick={() => setSettingsOpen((open) => !open)}>
-                        Settings
-                      </ToolbarButton>
-                      <ToolbarButton label="More section actions" onClick={() => setMoreOpen((open) => !open)}>
-                        More
-                      </ToolbarButton>
-                      {moreOpen ? (
-                        <button
-                          type="button"
-                          disabled={box.type === "footer" && footerCount <= 1}
-                          onClick={() => {
-                            const next = sections.filter((section) => section.id !== box.id);
-                            onChange(next);
-                            setSelectedId(next[Math.max(0, sectionIndex - 1)]?.id ?? null);
-                            setMoreOpen(false);
-                          }}
-                          className="rounded-md px-2 py-1 text-red-300 disabled:opacity-40"
-                        >
-                          Delete
-                        </button>
-                      ) : null}
+                      />
                     </div>
-                  ) : null}
+                  )}
                   <AddSlot
                     index={sectionIndex}
-                    revealed={active || sections[sectionIndex - 1]?.id === selectedId}
+                    revealed={active || hoveredId === box.id || sections[sectionIndex - 1]?.id === selectedId || sections[sectionIndex - 1]?.id === hoveredId}
                     open={pickerAt === sectionIndex}
                     onOpen={() => setPickerAt(pickerAt === sectionIndex ? null : sectionIndex)}
                     onInsert={(type) => insert(type, sectionIndex)}
@@ -515,56 +513,14 @@ export default function EmailEditor({
         </div>
       ) : null}
       {link && !previewMode ? (
-        <form
-          className="fixed z-30 flex flex-wrap items-center gap-2 rounded-md border border-white/15 bg-black p-2 text-sm shadow-lg"
-          style={{ left: Math.max(8, link.x), top: Math.max(8, link.y + 28) }}
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            const href = String(form.get("href") ?? "");
+        <LinkPopover
+          link={link}
+          onCancel={() => setLink(null)}
+          onApply={(href) => {
             onChange(sections.map((section) => (section.id === link.sectionId ? applyHref(section, link.field, href) : section)));
+            setLink(null);
           }}
-        >
-          <label className="text-white/70" htmlFor="email-link">
-            Link
-          </label>
-          <input
-            id="email-link"
-            name="href"
-            defaultValue={link.href}
-            key={`${link.sectionId}:${link.href}`}
-            placeholder="https://"
-            className="w-52 rounded-md border border-white/15 bg-transparent px-2 py-1 text-white"
-          />
-          <button type="submit" className="rounded-md bg-[var(--csc-accent)] px-2 py-1 text-black">
-            Save link
-          </button>
-          {link.href ? (
-            <a className="text-[var(--csc-accent)]" href={link.href} target="_blank" rel="noreferrer">
-              Open
-            </a>
-          ) : null}
-        </form>
-      ) : null}
-      {selected && optionalAdds.length > 0 && !previewMode ? (
-        <div className="mx-auto mt-2 flex flex-wrap gap-2" style={{ width }}>
-          {optionalAdds.map((item) => (
-            <button
-              key={item.field}
-              type="button"
-              className="text-sm text-white/60 hover:text-white"
-              onClick={() => {
-                if (item.field === "image") {
-                  setImageEditor({ sectionId: selected.id, index: 0 });
-                  return;
-                }
-                tellFrame({ type: "focus", id: selected.id, field: item.field });
-              }}
-            >
-              Add {item.label}
-            </button>
-          ))}
-        </div>
+        />
       ) : null}
       {settingsOpen && selected && !previewMode ? (
         <aside className="mx-auto mt-4 rounded-md border border-white/15 p-4" style={{ width }}>
@@ -593,17 +549,158 @@ export default function EmailEditor({
   );
 }
 
-function missingOptionals(section: EmailSection): { field: string; label: string }[] {
-  const text = (key: string) => (typeof section.props[key] === "string" ? String(section.props[key]).trim() : "");
-  const items: { field: string; label: string; missing: boolean }[] = [];
-  if (section.type === "hero") {
-    items.push({ field: "eyebrow", label: "eyebrow", missing: !text("eyebrow") }, { field: "subtitle", label: "subtitle", missing: !text("subtitle") }, { field: "ctaLabel", label: "button", missing: !text("ctaLabel") });
+function DragHandle({
+  label,
+  onDragStart,
+  onDragEnd,
+}: {
+  label: string;
+  onDragStart: (event: DragEvent<HTMLButtonElement>) => void;
+  onDragEnd: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      draggable
+      aria-label={`Drag ${label}`}
+      title="Drag to move"
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      className="flex h-7 w-7 cursor-grab items-center justify-center rounded-md border border-white/20 bg-[#1c1c1c] text-xs text-white active:cursor-grabbing"
+    >
+      ::
+    </button>
+  );
+}
+
+const SPACING_PRESETS = [
+  { id: "small", label: "S" },
+  { id: "medium", label: "M" },
+  { id: "large", label: "L" },
+  { id: "xl", label: "XL" },
+] as const;
+
+function SectionBar({
+  label,
+  above,
+  spacing,
+  menuOpen,
+  canDelete,
+  onDragStart,
+  onDragEnd,
+  onToggleMenu,
+  onMove,
+  onDuplicate,
+  onSettings,
+  onDelete,
+  onSpacing,
+}: {
+  label: string;
+  above: boolean;
+  spacing: EmailSection["spacing"];
+  menuOpen: boolean;
+  canDelete: boolean;
+  onDragStart: (event: DragEvent<HTMLButtonElement>) => void;
+  onDragEnd: () => void;
+  onToggleMenu: () => void;
+  onMove: (direction: -1 | 1) => void;
+  onDuplicate: () => void;
+  onSettings: () => void;
+  onDelete: () => void;
+  onSpacing: (spacing: EmailSection["spacing"]) => void;
+}) {
+  return (
+    <div className="pointer-events-auto absolute z-20 flex items-center gap-1" style={above ? { top: -36, left: 0 } : { top: "100%", left: 0, marginTop: 4 }}>
+      <DragHandle label={label} onDragStart={onDragStart} onDragEnd={onDragEnd} />
+      <div className="flex rounded-md border border-white/15 bg-[#1c1c1c] p-0.5" role="group" aria-label="Section padding">
+        {SPACING_PRESETS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={spacing === item.id}
+            title={`${item.label === "S" ? "Small" : item.label === "M" ? "Medium" : item.label === "L" ? "Large" : "Extra large"} padding`}
+            className={`px-1.5 py-0.5 text-xs ${spacing === item.id ? "text-[var(--csc-accent)]" : "text-white/55"}`}
+            onClick={() => onSpacing(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <button type="button" aria-label={`${label} actions`} title={label} aria-expanded={menuOpen} className="flex h-7 w-7 items-center justify-center rounded-md border border-white/15 bg-[#1c1c1c] text-white" onClick={onToggleMenu}>
+        ···
+      </button>
+      {menuOpen ? (
+        <div className="absolute left-8 top-9 z-30 w-36 rounded-md border border-white/15 bg-[#1c1c1c] py-1 text-sm shadow-lg">
+          <MenuItem label="Move up" onClick={() => onMove(-1)} />
+          <MenuItem label="Move down" onClick={() => onMove(1)} />
+          <MenuItem label="Duplicate" onClick={onDuplicate} />
+          <MenuItem label="Settings" onClick={onSettings} />
+          <MenuItem label="Delete" onClick={onDelete} disabled={!canDelete} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function MenuItem({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button type="button" disabled={disabled} className="block w-full px-3 py-1.5 text-left text-white/80 hover:bg-white/10 disabled:opacity-40" onClick={onClick}>
+      {label}
+    </button>
+  );
+}
+
+function LinkPopover({
+  link,
+  onApply,
+  onCancel,
+}: {
+  link: { href: string; x: number; y: number; width: number };
+  onApply: (href: string) => void;
+  onCancel: () => void;
+}) {
+  const [href, setHref] = useState(link.href);
+  const done = useRef(false);
+  const left = Math.max(8, Math.min(link.x + link.width + 8, window.innerWidth - 280));
+  const top = Math.max(8, Math.min(link.y, window.innerHeight - 52));
+  function commit(next: string) {
+    if (done.current) return;
+    done.current = true;
+    const value = next.trim();
+    if (value === link.href) onCancel();
+    else onApply(value);
   }
-  if (section.type === "editorial_text") items.push({ field: "heading", label: "heading", missing: !text("heading") });
-  if (!imageOf(section.props) && ["hero", "full_bleed_image", "image_story", "song_garden_invitation", "artist_feature", "event"].includes(section.type)) {
-    items.push({ field: "image", label: "image", missing: true });
-  }
-  return items.filter((item) => item.missing);
+  return (
+    <form
+      className="fixed z-40 flex items-center gap-2 rounded-md border border-white/15 bg-[#1c1c1c] px-2 py-1.5 text-sm shadow-lg"
+      style={{ left, top }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        commit(href);
+      }}
+    >
+      <input
+        autoFocus
+        aria-label="Link destination"
+        value={href}
+        placeholder="https://"
+        onChange={(event) => setHref(event.target.value)}
+        onBlur={() => commit(href)}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          done.current = true;
+          onCancel();
+        }}
+        className="w-52 bg-transparent text-white outline-none"
+      />
+      {href.trim() ? (
+        <a className="text-[var(--csc-accent)]" href={href.trim()} target="_blank" rel="noreferrer" onMouseDown={(event) => event.preventDefault()}>
+          Open
+        </a>
+      ) : null}
+    </form>
+  );
 }
 
 function AddSlot({
@@ -620,9 +717,9 @@ function AddSlot({
   onInsert: (type: SectionType) => void;
 }) {
   return (
-    <div className={`pointer-events-auto absolute inset-x-0 -top-3 z-10 flex justify-center ${revealed || open ? "opacity-100" : "opacity-0 hover:opacity-100 focus-within:opacity-100"}`}>
-      <button type="button" aria-label={`Add section before ${index + 1}`} className="bg-black px-2 text-sm text-[var(--csc-accent)]" onClick={onOpen}>
-        + Add section
+    <div className={`pointer-events-auto absolute inset-x-0 -top-4 z-10 flex h-8 items-center justify-center ${revealed || open ? "opacity-100" : "opacity-0 hover:opacity-100 focus-within:opacity-100"}`}>
+      <button type="button" aria-label={`Add section before ${index + 1}`} title="Add section" className="flex h-6 w-6 items-center justify-center rounded-full border border-white/20 bg-[#1c1c1c] text-sm text-white/80 hover:text-[var(--csc-accent)]" onClick={onOpen}>
+        +
       </button>
       {open ? (
         <div className="absolute top-6 z-20 w-80">

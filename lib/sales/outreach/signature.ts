@@ -59,28 +59,51 @@ export function ensureEmailSignature(body: string): string {
   return `${base}\n\n${EMAIL_SIGNATURE}`;
 }
 
+export type SignatureTone = { color: string; link: string };
+
+function luminance(hex: string): number | null {
+  const raw = hex.replace("#", "");
+  const full = raw.length === 3 ? raw.split("").map((part) => part + part).join("") : raw;
+  if (full.length !== 6) return null;
+  const channel = (start: number) => Number.parseInt(full.slice(start, start + 2), 16) / 255;
+  return 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
+}
+
+/** Light type on a dark email. Light emails keep the default dark type. */
+export function signatureToneForHtml(html: string): SignatureTone | undefined {
+  const match = /background-color:\s*(#[0-9a-fA-F]{3,8})/i.exec(html);
+  if (!match?.[1]) return undefined;
+  const value = luminance(match[1]);
+  if (value == null || value >= 0.45) return undefined;
+  return { color: "#f4f4f5", link: "#CFFF81" };
+}
+
 /** HTML form of the signature with "Crowdsource Choir" linked to https://www.crowdsourcechoir.com. */
-export function emailSignatureHtml(): string {
+export function emailSignatureHtml(tone?: SignatureTone): string {
+  const color = tone?.color ?? "#222222";
+  const link = tone?.link ?? "#1a73e8";
   const lines = [
     "--",
     "Joel DeJong",
-    `Creator, <a href="${WEBSITE_HREF}" style="color:#1a73e8;text-decoration:underline">Crowdsource Choir</a>`,
+    `Creator, <a href="${WEBSITE_HREF}" style="color:${link};text-decoration:underline">Crowdsource Choir</a>`,
     "&#39;One of the Pacific Northwest&#39;s Most Talented Composers&#39;",
     "&mdash;American Songwriter",
   ].join("<br>");
-  return `<p style="margin:24px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45;color:#222222;">${lines}</p>`;
+  const margin = tone ? "16px" : "24px";
+  return `<p style="margin:${margin} 0 0;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45;color:${color};">${lines}</p>`;
 }
 
-export function ensureEmailSignatureHtml(html: string): string {
-  if (!html) return emailSignatureHtml();
+export function ensureEmailSignatureHtml(html: string, tone?: SignatureTone): string {
+  const chosen = tone ?? (html ? signatureToneForHtml(html) : undefined);
+  if (!html) return emailSignatureHtml(chosen);
   if (hasEmailSignature(html)) {
-    // Ensure "Crowdsource Choir" inside an existing signature block is also linked to the website.
+    const link = chosen?.link ?? "#1a73e8";
     return html.replace(
       /Creator,\s*(?!<a\b)Crowdsource Choir/gi,
-      `Creator, <a href="${WEBSITE_HREF}" style="color:#1a73e8;text-decoration:underline">Crowdsource Choir</a>`
+      `Creator, <a href="${WEBSITE_HREF}" style="color:${link};text-decoration:underline">Crowdsource Choir</a>`
     );
   }
-  const block = emailSignatureHtml();
+  const block = emailSignatureHtml(chosen);
   if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, `${block}</body>`);
   return `${html}${block}`;
 }

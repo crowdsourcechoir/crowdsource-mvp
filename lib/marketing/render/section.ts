@@ -204,13 +204,19 @@ export function editorButton(input: {
       href: href || EDITOR_BUTTON_HREF,
       label: label || "Add button",
       labelHtml: marked.html,
-      extraClass: marked.cssClass,
+      extraClass: [marked.cssClass, label ? "" : "csc-prompt"].filter(Boolean).join(" "),
       tokens: input.tokens,
       outline: input.outline,
       padding: input.padding,
     }),
     missingHref: Boolean(label) && !href,
   };
+}
+
+/** Editor-only prompt where a missing photo will appear. Omitted from sends. */
+export function imagePrompt(ctx: SectionContext, sectionId: string): string {
+  if (!ctx.editable) return "";
+  return `<mj-text css-class="csc-optional" align="center" color="#a1a1aa" font-size="14px" padding="0 0 12px 0"><span class="csc-placeholder csc-image-prompt" data-csc-section="${escapeHtml(sectionId)}" data-csc-field="image" data-csc-placeholder="Add image">Add image</span></mj-text>`;
 }
 
 export function wrapSection(section: EmailSection, tokens: EmailDesignTokens, inner: string, colors: { background: string }): string {

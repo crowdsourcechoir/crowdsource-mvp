@@ -107,6 +107,12 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
         selectSection(sectionIdFrom(image));
         return;
       }
+      var imagePromptEl = event.target.closest ? event.target.closest("[data-csc-field='image']") : null;
+      if (imagePromptEl) {
+        post({ type: "image", sectionId: imagePromptEl.getAttribute("data-csc-section") || sectionIdFrom(imagePromptEl), index: 0 });
+        selectSection(imagePromptEl.getAttribute("data-csc-section") || sectionIdFrom(imagePromptEl));
+        return;
+      }
       var field = fieldEl(event.target);
       if (!field) {
         var id = sectionIdFrom(event.target);
@@ -149,6 +155,8 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
       if (meta && event.key.toLowerCase() === "z") {
         event.preventDefault();
         post({ type: event.shiftKey ? "redo" : "undo" });
+      } else if (event.key === "Escape") {
+        post({ type: "escape" });
       }
     });
   }

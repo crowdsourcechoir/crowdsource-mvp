@@ -1,7 +1,7 @@
 import type { EmailSection } from "../../document/types";
 import { escapeHtml, escapePreservingTokens, safeHref } from "../html";
 import { plainTextToHtml } from "../inline";
-import { fieldInner, imageHref, imageRef, mjImage, photoClass, propString, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
+import { fieldInner, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 export function renderArtistFeature(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -19,6 +19,10 @@ export function renderArtistFeature(section: EmailSection, ctx: SectionContext):
     ? `<mj-column width="${imageColumn}px">${mjImage({ src: image.url, alt: image.alt || name, width: imageColumn, href: photo, cssClass: photoClass(ctx) })}</mj-column>`
     : "";
   const parts: string[] = [];
+  if (!image) {
+    const prompt = imagePrompt(ctx, section.id);
+    if (prompt) parts.push(prompt);
+  }
   if (name || ctx.editable) {
     const nameHtml = href
       ? `<a href="${escapeHtml(href)}" style="color:${colors.color};text-decoration:none;">${escapePreservingTokens(name)}</a>`

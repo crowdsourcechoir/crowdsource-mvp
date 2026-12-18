@@ -437,40 +437,46 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
           </button>
         </div>
       ) : null}
-      <button type="button" className="mb-4 text-left text-sm text-white/70" onClick={() => setDetailsOpen((open) => !open)}>
-        <span className="text-white">{email.subject || "No subject"}</span>
-        <span className="mx-2 text-white/30">·</span>
-        <span>{segmentLabel}</span>
-        <span className="ml-2 text-white/40">{detailsOpen ? "Hide details" : "Message details"}</span>
-      </button>
-      {detailsOpen ? (
-        <div className="mb-4 grid gap-3 sm:grid-cols-2">
-          <Field label="Subject" value={email.subject} onChange={(value) => setEmail({ ...email, subject: value })} />
-          <Field label="Preview text" value={email.previewText} onChange={(value) => setEmail({ ...email, previewText: value })} />
-          <Field label="From name" value={email.fromName} onChange={(value) => setEmail({ ...email, fromName: value })} />
-          <Field label="From email" value={email.fromEmail} onChange={(value) => setEmail({ ...email, fromEmail: value })} />
-          <Field label="Reply-to" value={email.replyTo ?? ""} onChange={(value) => setEmail({ ...email, replyTo: value || null })} />
-          <label className="text-sm text-white/70">
-            Audience
-            <select
-              value={email.segmentId ?? ""}
-              onChange={(event) => setEmail({ ...email, segmentId: event.target.value || null })}
-              className="mt-1 w-full rounded-md border border-white/15 bg-black px-2 py-1.5 text-white"
-            >
-              <option value="">Select audience…</option>
-              {segments.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                  {item.counts ? ` (${item.counts.sendable})` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      ) : null}
-      <div className="mb-3 flex items-center gap-3 text-xs text-white/50">
-        <span>{email.status === "sent" ? "Sent" : "Draft"}</span>
-        <span>{settings?.sendsEnabled ? "List sending on" : "List sending paused"}</span>
+      <div className="mb-4">
+        <button type="button" className="text-left text-sm text-white/70" onClick={() => setDetailsOpen((open) => !open)}>
+          <span className="text-white/50">Message details</span>
+          <span className="mx-2 text-white/30">·</span>
+          <span className="text-white">{email.subject || "No subject"}</span>
+          <span className="mx-2 text-white/30">·</span>
+          <span>{email.fromName || "No sender"}</span>
+          <span className="mx-2 text-white/30">·</span>
+          <span>{segmentLabel}</span>
+          {settings && !settings.sendsEnabled ? <span className="ml-2 text-white/50">List sending paused</span> : null}
+        </button>
+        {detailsOpen ? (
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <Field label="Subject" value={email.subject} onChange={(value) => setEmail({ ...email, subject: value })} />
+            <Field label="Preview text" value={email.previewText} onChange={(value) => setEmail({ ...email, previewText: value })} />
+            <Field label="From name" value={email.fromName} onChange={(value) => setEmail({ ...email, fromName: value })} />
+            <Field label="From email" value={email.fromEmail} onChange={(value) => setEmail({ ...email, fromEmail: value })} />
+            <Field label="Reply-to" value={email.replyTo ?? ""} onChange={(value) => setEmail({ ...email, replyTo: value || null })} />
+            <label className="text-sm text-white/70">
+              Audience
+              <select
+                value={email.segmentId ?? ""}
+                onChange={(event) => setEmail({ ...email, segmentId: event.target.value || null })}
+                className="mt-1 w-full rounded-md border border-white/15 bg-black px-2 py-1.5 text-white"
+              >
+                <option value="">Select audience…</option>
+                {segments.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                    {item.counts ? ` (${item.counts.sendable})` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="text-sm text-white/50 sm:col-span-2">
+              {email.status === "sent" ? "Sent" : "Draft"}
+              {settings && !settings.sendsEnabled ? ". List sending is paused. A test can still be sent." : ". List sending is on."}
+            </p>
+          </div>
+        ) : null}
       </div>
       <EmailEditor
         sections={sections}

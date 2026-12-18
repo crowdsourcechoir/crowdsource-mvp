@@ -1,5 +1,5 @@
 import type { EmailSection } from "../../document/types";
-import { imageHref, imageRef, mjImage, photoClass, sectionColors, wrapSection, type RenderedSection, type SectionContext } from "../section";
+import { imageHref, imagePrompt, imageRef, mjImage, photoClass, sectionColors, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 export function renderFullBleedImage(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -8,7 +8,13 @@ export function renderFullBleedImage(section: EmailSection, ctx: SectionContext)
   const href = imageHref(image, section.props, "href");
   const warnings = colors.warning ? [colors.warning] : [];
   if (!image) {
-    return { mjml: wrapSection(section, ctx.tokens, `<mj-column></mj-column>`, colors), text: "", links: [], warnings };
+    const prompt = imagePrompt(ctx, section.id);
+    return {
+      mjml: wrapSection(section, ctx.tokens, `<mj-column>${prompt}</mj-column>`, colors),
+      text: "",
+      links: [],
+      warnings,
+    };
   }
   const width = Math.min(imageWidth(ctx.tokens, image.ratio), ctx.tokens.contentWidth);
   const mjml = wrapSection(

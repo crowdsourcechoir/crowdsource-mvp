@@ -1,7 +1,7 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens, safeHref } from "../html";
 import { plainTextToHtml } from "../inline";
-import { editorButton, fieldInner, imageHref, imageRef, mjImage, photoClass, propString, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
+import { editorButton, fieldInner, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 export function renderSongGardenInvitation(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -18,6 +18,9 @@ export function renderSongGardenInvitation(section: EmailSection, ctx: SectionCo
   if (image) {
     const width = Math.min(imageWidth(ctx.tokens, image.ratio), ctx.tokens.contentWidth);
     parts.push(mjImage({ src: image.url, alt: image.alt, width, href: photo, align, padding: "0 0 16px 0", cssClass: photoClass(ctx) }));
+  } else {
+    const prompt = imagePrompt(ctx, section.id);
+    if (prompt) parts.push(prompt);
   }
   if (heading || ctx.editable) {
     const inner = fieldInner(ctx, section.id, "heading", heading ? escapePreservingTokens(heading) : "", {

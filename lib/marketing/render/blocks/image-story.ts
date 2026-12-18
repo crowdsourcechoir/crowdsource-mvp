@@ -1,7 +1,7 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens, safeHref } from "../html";
 import { inlineDocumentToHtml, inlineToPlainText, plainTextToHtml } from "../inline";
-import { editorButton, fieldInner, imageHref, imageRef, mjImage, photoClass, propString, sectionColors, textTag, trackingAttr, type RenderedSection, type SectionContext } from "../section";
+import { editorButton, fieldInner, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, sectionColors, textTag, trackingAttr, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 export function renderImageStory(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -24,6 +24,10 @@ export function renderImageStory(section: EmailSection, ctx: SectionContext): Re
     ? `<mj-column width="${imageColumn}px">${mjImage({ src: image.url, alt: image.alt, width: imageColumn, href: photo, cssClass: photoClass(ctx) })}</mj-column>`
     : "";
   const textParts: string[] = [];
+  if (!image) {
+    const prompt = imagePrompt(ctx, section.id);
+    if (prompt) textParts.push(prompt);
+  }
   if (heading || ctx.editable) {
     const inner = fieldInner(ctx, section.id, "heading", heading ? escapePreservingTokens(heading) : "", {
       placeholder: "Add heading",
