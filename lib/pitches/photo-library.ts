@@ -95,7 +95,7 @@ export const PHOTO_LIBRARY: readonly LibraryPhoto[] = [
   {
     id: "human-tech-week-phone",
     src: "/pitch/library/human-tech-week-phone.jpg",
-    alt: "Phone screen with the Human+Tech Week logo showing a person recording a selfie video singing",
+    alt: "Phone screen with a lime Song Garden kicker above the Human+Tech Week logo, showing a person recording a selfie video singing",
     source: "story",
   },
   {

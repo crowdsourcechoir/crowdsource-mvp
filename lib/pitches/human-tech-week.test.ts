@@ -75,7 +75,7 @@ assert.equal(
 );
 assert.equal(
   savedImage && "imageAlt" in savedImage ? savedImage.imageAlt : "",
-  "Phone screen with the Human+Tech Week logo showing a person recording a selfie video singing"
+  "Phone screen with a lime Song Garden kicker above the Human+Tech Week logo, showing a person recording a selfie video singing"
 );
 
 console.log("human tech week pitch ok");
