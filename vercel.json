@@ -118,6 +118,14 @@
       "schedule": "45 18 * * *"
     },
     {
+      "path": "/api/sales/cron/seed-crowdsync",
+      "schedule": "20 7 * * *"
+    },
+    {
+      "path": "/api/sales/cron/seed-crowdsync",
+      "schedule": "50 7 * * *"
+    },
+    {
       "path": "/api/sales/cron/seed-world-health-expo",
       "schedule": "15 4 * * *"
     },
