@@ -124,6 +124,8 @@ export type MarketingEmailStats = {
   opened: number;
   clicked: number;
   unsubscribed: number;
+  remaining?: number;
+  lastError?: string | null;
 };
 
 export type RecipientStatus =

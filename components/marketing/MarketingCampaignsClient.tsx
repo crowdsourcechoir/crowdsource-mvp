@@ -145,6 +145,12 @@ export default function MarketingCampaignsClient() {
                 <Link href={`/admin/marketing/campaigns/${campaign.id}`} className="min-w-0 flex-1">
                   <h3 className="text-sm font-semibold text-white">{campaign.name}</h3>
                   <p className="mt-1 text-xs text-gray-500">{email?.subject || "No subject yet"}</p>
+                  {email?.status === "sending" ? (
+                    <p className="mt-1 text-xs text-white/70">
+                      {email.stats.sent} sent{typeof email.stats.remaining === "number" ? ` · ${email.stats.remaining} left` : ""}
+                    </p>
+                  ) : null}
+                  {email?.stats.lastError ? <p className="mt-1 text-xs text-red-300">{email.stats.lastError}</p> : null}
                 </Link>
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusPill tone="neutral">{campaign.status}</StatusPill>

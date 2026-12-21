@@ -57,6 +57,8 @@ function statsOf(raw: SendRow["stats"]): MarketingEmail["stats"] {
     opened: raw?.opened ?? EMPTY_EMAIL_STATS.opened,
     clicked: raw?.clicked ?? EMPTY_EMAIL_STATS.clicked,
     unsubscribed: raw?.unsubscribed ?? EMPTY_EMAIL_STATS.unsubscribed,
+    remaining: typeof raw?.remaining === "number" ? raw.remaining : undefined,
+    lastError: typeof raw?.lastError === "string" ? raw.lastError : null,
   };
 }
 

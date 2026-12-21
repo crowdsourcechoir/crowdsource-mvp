@@ -5,6 +5,7 @@ import EmailEditor from "@/components/marketing/editor/EmailEditor";
 import { emailStructureKey } from "@/lib/marketing/editor/structure-key";
 import type { EmailSection } from "@/lib/marketing/document/types";
 import { DEFAULT_EMAIL_TOKENS, type EmailDesignTokens } from "@/lib/marketing/render/tokens";
+import { normalizeMarketingEmail } from "@/lib/marketing/ids";
 import { withSettingsIdentity } from "@/lib/marketing/settings-identity";
 import type { MarketingCampaign, MarketingEmail, MarketingSegment, MarketingSettings } from "@/lib/marketing/types";
 
@@ -470,8 +471,12 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
     return <p className="text-sm text-white/60">{error || "Loading campaign…"}</p>;
   }
 
+  const fromLine = email.fromEmail || settings?.fromEmail || "";
+  const replyLine = email.replyTo || "";
   const issues = [
     !email.subject.trim() ? "Subject is empty." : "",
+    !normalizeMarketingEmail(fromLine) ? "From email must be a full address, like hello@crowdsourcechoir.com." : "",
+    replyLine && !normalizeMarketingEmail(replyLine) ? "Reply-to must be a full email address." : "",
     !email.segmentId ? "No audience is selected." : "",
     settings && !settings.sendsEnabled ? "List sending is paused. A test can still be sent." : "",
     previewNote ?? "",
@@ -532,6 +537,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
           More
         </button>
       </header>
+      {email.stats.lastError ? <p className="mb-3 text-sm text-red-300">{email.stats.lastError}</p> : null}
       {moreOpen ? (
         <div className="mb-3 flex flex-wrap gap-3 text-sm">
           <button type="button" className="text-white/80" onClick={() => void duplicateThis()}>

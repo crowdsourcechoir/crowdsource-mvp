@@ -13,7 +13,7 @@ export default function MarketingAnalyticsClient() {
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? "Failed to load");
-        setEmails((data.emails ?? []).filter((e: MarketingEmail) => e.status === "sent"));
+        setEmails((data.emails ?? []).filter((e: MarketingEmail) => e.status === "sent" || e.status === "sending" || e.status === "partially_failed" || e.status === "failed"));
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load"));
   }, []);
@@ -62,10 +62,10 @@ export default function MarketingAnalyticsClient() {
                 <div>
                   <h3 className="text-sm font-semibold text-white">{email.subject || "(no subject)"}</h3>
                   <p className="mt-1 text-xs text-gray-500">
-                    {email.sentAt ? new Date(email.sentAt).toLocaleString() : "—"}
+                    {email.sentAt ? new Date(email.sentAt).toLocaleString() : email.status === "sending" ? "Still sending" : "—"}
                   </p>
                 </div>
-                <StatusPill tone="ok">sent</StatusPill>
+                <StatusPill tone={email.status === "sent" ? "ok" : email.status === "sending" ? "warn" : "off"}>{email.status}</StatusPill>
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <StatusPill tone="neutral">Sent {email.stats.sent}</StatusPill>

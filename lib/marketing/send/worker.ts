@@ -5,6 +5,7 @@ import { migrateEmailDocument } from "../document/migrate";
 import type { MailSender } from "../providers/types";
 import { resendSender } from "../providers/resend";
 import { siteUrl } from "../../site-url";
+import { blocksWholeSend, listFromProblem } from "./checks";
 import { liveUnsubscribeLink, messageForRecipient } from "./deliver";
 import { refreshSendStats } from "./stats";
 import type { PreparedSend } from "./prepare";
@@ -226,6 +227,51 @@ async function peopleById(ids: string[]): Promise<Map<string, { firstName: strin
   return map;
 }
 
+/** Stop a queue that cannot be mailed. If nobody was accepted, the campaign goes back to draft. */
+async function parkUnsentSend(sendId: string, reason: string): Promise<void> {
+  const db = marketingDb();
+  const now = new Date().toISOString();
+  const { count, error: countError } = await db
+    .from("email_deliveries")
+    .select("id", { count: "exact", head: true })
+    .eq("campaign_send_id", sendId)
+    .not("provider_message_id", "is", null);
+  raiseDb(countError);
+  const mailed = count ?? 0;
+  if (mailed === 0) {
+    const { error: deleteError } = await db.from("email_deliveries").delete().eq("campaign_send_id", sendId);
+    raiseDb(deleteError);
+    const { error } = await db
+      .from("campaign_sends")
+      .update({
+        status: "draft",
+        started_at: null,
+        completed_at: null,
+        stats: { queued: 0, sent: 0, failed: 0, remaining: 0, lastError: reason },
+        updated_at: now,
+      })
+      .eq("id", sendId);
+    raiseDb(error);
+    return;
+  }
+  const { error: cancelError } = await db
+    .from("email_deliveries")
+    .update({ status: "cancelled", last_error: reason, claim_token: null, updated_at: now })
+    .eq("campaign_send_id", sendId)
+    .is("provider_message_id", null);
+  raiseDb(cancelError);
+  const { error } = await db
+    .from("campaign_sends")
+    .update({
+      status: "partially_failed",
+      completed_at: now,
+      stats: { sent: mailed, remaining: 0, lastError: reason },
+      updated_at: now,
+    })
+    .eq("id", sendId);
+  raiseDb(error);
+}
+
 async function finishSend(sendId: string): Promise<WorkerResult> {
   const db = marketingDb();
   const send = await loadSend(sendId);
@@ -306,14 +352,25 @@ export async function runSendWorker(
   const sender = options?.sender ?? resendSender();
   const started = Date.now();
   let claimed = 0;
+  let halt = false;
   await reclaimSend(sendId);
 
   while (Date.now() - started < budgetMs) {
     const send = await loadSend(sendId);
     if (!send || send.status === "cancelled") break;
     if (send.status !== "sending") break;
+    const fromProblem = listFromProblem(send.from_email ?? "", send.reply_to);
+    if (fromProblem) {
+      await parkUnsentSend(sendId, fromProblem);
+      halt = true;
+      break;
+    }
     const prepared = await loadPrepared(send);
-    if (!prepared) break;
+    if (!prepared) {
+      await parkUnsentSend(sendId, "This send is missing a saved version. Nothing further was mailed.");
+      halt = true;
+      break;
+    }
 
     const batch = await claimQueued(sendId);
     if (batch.length === 0) break;
@@ -361,6 +418,11 @@ export async function runSendWorker(
       outcomes = await sender.sendBatch(messages);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Resend request failed";
+      if (blocksWholeSend(message)) {
+        await parkUnsentSend(sendId, `${message} Nothing further was mailed.`);
+        halt = true;
+        break;
+      }
       const rateLimited = isRateLimit(message);
       for (const item of outbound) {
         await patchDelivery(item.row.id, item.row.claim_token, rateLimited
@@ -405,7 +467,18 @@ export async function runSendWorker(
       });
     }
     const accepted = outcomes.filter((outcome) => outcome?.id).length;
+    const senderBlocked = accepted === 0 && outcomes.some((outcome) => blocksWholeSend(outcome?.error));
+    if (senderBlocked) {
+      await parkUnsentSend(sendId, `${outcomes.find((outcome) => outcome?.error)?.error || "Resend rejected the sender."} Nothing further was mailed.`);
+      halt = true;
+      break;
+    }
     if (rateLimited || accepted === 0) break;
+  }
+
+  if (halt) {
+    const snapshot = await deliverySnapshot(sendId);
+    return { claimed, sent: snapshot.sent, failed: snapshot.failed, remaining: 0 };
   }
 
   const snapshot = await finishSend(sendId);

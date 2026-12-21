@@ -76,9 +76,8 @@ export function checkListSend(input: {
   if (!input.unsubscribeSecret.trim()) {
     return { ok: false, error: "Set MARKETING_UNSUBSCRIBE_SECRET before mailing the list. Nothing was mailed." };
   }
-  if (!input.fromEmail.trim()) {
-    return { ok: false, error: "Set a from address in Settings → Marketing. Nothing was mailed." };
-  }
+  const fromProblem = listFromProblem(input.fromEmail, null);
+  if (fromProblem) return { ok: false, error: fromProblem };
   if (!input.physicalAddress.trim() || !input.companyName.trim()) {
     return { ok: false, error: "Add a company name and physical address in Settings → Marketing. Nothing was mailed." };
   }
@@ -86,6 +85,24 @@ export function checkListSend(input: {
     return { ok: false, error: "Choose a segment before mailing the list. Nothing was mailed." };
   }
   return { ok: true };
+}
+
+/** A list send needs a real From address. Reply-to may be empty; a non-empty one must also be an address. */
+export function listFromProblem(fromEmail: string, replyTo: string | null | undefined): string | null {
+  if (!normalizeMarketingEmail(fromEmail)) {
+    return "From email must be a full address, like hello@crowdsourcechoir.com. Nothing was mailed.";
+  }
+  const reply = replyTo?.trim() ?? "";
+  if (reply && !normalizeMarketingEmail(reply)) {
+    return "Reply-to must be a full email address. Nothing was mailed.";
+  }
+  return null;
+}
+
+/** Resend rejected the sender itself, so retrying the rest of the list will not help. */
+export function blocksWholeSend(error: string | null | undefined): boolean {
+  if (!error) return false;
+  return /from address|invalid `?from|not a valid email|sender domain|domain is not verified|not verified|reply-to|reply_to/i.test(error);
 }
 
 export function auditSendableHtml(html: string): string | null {

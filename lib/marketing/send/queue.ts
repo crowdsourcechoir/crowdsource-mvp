@@ -3,7 +3,7 @@ import { MarketingDbError, raiseDb } from "../db/errors";
 import { getMarketingSettings } from "../db/settings";
 import { resendConfigured } from "../providers/resend";
 import { loadAudience } from "./audience-load";
-import { auditSendableHtml, checkListSend } from "./checks";
+import { auditSendableHtml, checkListSend, listFromProblem } from "./checks";
 import { prepareSendVersion } from "./prepare";
 import { deliverySnapshot, runSendWorker, type WorkerResult } from "./worker";
 
@@ -85,6 +85,8 @@ export async function queueListSend(sendId: string, options?: { confirmPhrase?: 
     unsubscribeSecret: process.env.MARKETING_UNSUBSCRIBE_SECRET?.trim() ?? "",
   });
   if (!ready.ok) return { ok: false, error: ready.error, status: 409 };
+  const fromProblem = listFromProblem(prepared.fromEmail, prepared.replyTo);
+  if (fromProblem) return { ok: false, error: fromProblem, status: 409 };
   const htmlProblem = auditSendableHtml(prepared.html);
   if (htmlProblem) return { ok: false, error: htmlProblem, status: 422 };
 

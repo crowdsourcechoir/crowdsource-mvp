@@ -1,7 +1,7 @@
 // node --experimental-strip-types --import ./scripts/marketing/register-strip-types.mjs lib/marketing/send/delivery.test.ts
 import assert from "node:assert/strict";
 import { personMatchesSegment, sendablePeople, type AudiencePerson } from "./audience";
-import { auditSendableHtml, checkListSend, checkTestSend, chooseTestTransport } from "./checks";
+import { auditSendableHtml, blocksWholeSend, checkListSend, checkTestSend, chooseTestTransport, listFromProblem } from "./checks";
 import { listHeaders, messageForRecipient, testSubject, testUnsubscribeLink } from "./deliver";
 import type { PreparedSend } from "./prepare";
 import { liveUnsubscribeToken, testUnsubscribeToken, verifyUnsubscribeToken } from "../unsubscribe";
@@ -92,6 +92,12 @@ assert.equal(checkListSend({ ...listInput, confirmPhrase: "yes" }).ok, false);
 assert.equal(checkListSend({ ...listInput, segmentId: null }).ok, false);
 assert.equal(checkListSend({ ...listInput, unsubscribeSecret: "" }).ok, false);
 assert.equal(checkListSend({ ...listInput, physicalAddress: "  " }).ok, false);
+assert.equal(checkListSend({ ...listInput, fromEmail: "Sing" }).ok, false);
+assert.equal(listFromProblem("hello@crowdsourcechoir.com", null), null);
+assert.equal(listFromProblem("Sing", null)?.includes("full address"), true);
+assert.equal(listFromProblem("hello@crowdsourcechoir.com", "Sing")?.includes("Reply-to"), true);
+assert.equal(blocksWholeSend("Invalid from address"), true);
+assert.equal(blocksWholeSend("429 rate limit"), false);
 
 const person = (patch: Partial<AudiencePerson>): AudiencePerson => ({
   personId: "p",
