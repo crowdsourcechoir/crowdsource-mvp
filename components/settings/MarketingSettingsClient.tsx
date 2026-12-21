@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   FieldLabel,
   InlineNote,
@@ -12,6 +12,14 @@ import {
 } from "@/components/settings/ui";
 import type { MarketingSettings } from "@/lib/marketing/types";
 
+function snapshotOf(settings: MarketingSettings, resendHours: number | null): string {
+  return JSON.stringify({ settings, resendHours });
+}
+
+function hoursOf(value: unknown): number | null {
+  return value === 24 || value === 48 || value === 72 ? value : null;
+}
+
 export default function MarketingSettingsClient() {
   const [settings, setSettings] = useState<MarketingSettings | null>(null);
   const [resendHours, setResendHours] = useState<number | null>(null);
@@ -19,21 +27,33 @@ export default function MarketingSettingsClient() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const settingsRef = useRef(settings);
+  const resendRef = useRef(resendHours);
+  const savedKey = useRef("");
+  const ready = useRef(false);
+  settingsRef.current = settings;
+  resendRef.current = resendHours;
 
   useEffect(() => {
     fetch("/api/marketing/settings", { cache: "no-store" })
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? "Failed to load");
+        const hours = hoursOf(data.resendHours);
         setSettings(data.settings);
-        setResendHours(data.resendHours === 24 || data.resendHours === 48 || data.resendHours === 72 ? data.resendHours : null);
+        setResendHours(hours);
         setResendConfigured(Boolean(data.resendConfigured));
+        savedKey.current = snapshotOf(data.settings, hours);
+        ready.current = true;
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load"));
   }, []);
 
   async function save() {
-    if (!settings) return;
+    const current = settingsRef.current;
+    if (!current) return;
+    const hours = resendRef.current;
+    const startedKey = snapshotOf(current, hours);
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -41,19 +61,34 @@ export default function MarketingSettingsClient() {
       const res = await fetch("/api/marketing/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...settings, resendHours }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? "Save failed");
-        setSettings(data.settings);
-        setResendHours(data.resendHours === 24 || data.resendHours === 48 || data.resendHours === 72 ? data.resendHours : null);
-      setMessage("Saved");
+        cache: "no-store",
+        body: JSON.stringify({ ...current, resendHours: hours }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Save failed");
+      const nextHours = hoursOf(data.resendHours);
+      savedKey.current = snapshotOf(data.settings, nextHours);
+      if (snapshotOf(settingsRef.current ?? current, resendRef.current) !== startedKey) return;
+      setSettings(data.settings);
+      setResendHours(nextHours);
+      if (typeof data.warning === "string" && data.warning) setError(data.warning);
+      else setMessage("Saved");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
     } finally {
       setBusy(false);
     }
   }
+
+  useEffect(() => {
+    if (!ready.current || !settings) return;
+    const key = snapshotOf(settings, resendHours);
+    if (key === savedKey.current) return;
+    const handle = window.setTimeout(() => {
+      void save();
+    }, 700);
+    return () => window.clearTimeout(handle);
+  }, [settings, resendHours]);
 
   if (!settings) {
     return <p className="text-sm text-gray-400">{error || "Loading…"}</p>;
@@ -161,7 +196,7 @@ export default function MarketingSettingsClient() {
         </InlineNote>
       </SettingsPanel>
 
-      <SettingsButton variant="primary" disabled={busy} onClick={save}>
+      <SettingsButton variant="primary" disabled={busy} onClick={() => void save()}>
         Save settings
       </SettingsButton>
       {message ? <p className="text-sm text-[var(--csc-accent)]">{message}</p> : null}

@@ -3,6 +3,7 @@ import { withMarketingAuth } from "@/lib/marketing/auth";
 import { getCampaignBundle, updateCampaign } from "@/lib/marketing/db/campaigns";
 import { listSegments } from "@/lib/marketing/db/segments";
 import { getMarketingSettings } from "@/lib/marketing/db/settings";
+import { withSettingsIdentity } from "@/lib/marketing/settings-identity";
 import type { EmailBlock } from "@/lib/marketing/types";
 import type { EmailSection } from "@/lib/marketing/document/types";
 
@@ -14,7 +15,12 @@ export async function GET(_request: Request, ctx: { params: Promise<{ id: string
     const bundle = await getCampaignBundle(id);
     if (!bundle) return NextResponse.json({ error: "Not found" }, { status: 404 });
     const [segments, settings] = await Promise.all([listSegments(), getMarketingSettings()]);
-    return NextResponse.json({ ...bundle, segments, settings });
+    return NextResponse.json({
+      ...bundle,
+      emails: bundle.emails.map((email) => withSettingsIdentity(email, settings)),
+      segments,
+      settings,
+    });
   });
 }
 
@@ -43,6 +49,10 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
       logoWidth: typeof body.logoWidth === "number" ? body.logoWidth : undefined,
     });
     if (!updated) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    return NextResponse.json(updated);
+    const settings = await getMarketingSettings();
+    return NextResponse.json({
+      ...updated,
+      emails: updated.emails.map((email) => withSettingsIdentity(email, settings)),
+    });
   });
 }

@@ -5,6 +5,7 @@ import EmailEditor from "@/components/marketing/editor/EmailEditor";
 import { emailStructureKey } from "@/lib/marketing/editor/structure-key";
 import type { EmailSection } from "@/lib/marketing/document/types";
 import { DEFAULT_EMAIL_TOKENS, type EmailDesignTokens } from "@/lib/marketing/render/tokens";
+import { withSettingsIdentity } from "@/lib/marketing/settings-identity";
 import type { MarketingCampaign, MarketingEmail, MarketingSegment, MarketingSettings } from "@/lib/marketing/types";
 
 type EventOption = { id: string; title: string; slug: string; date: string; venue: string };
@@ -111,7 +112,9 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
     const nextSignatureHtml = typeof data.document?.signatureHtml === "string" ? data.document.signatureHtml : "";
     const nextShowLogo = data.document?.showLogo !== false;
     const nextLogoWidth = typeof data.document?.logoWidth === "number" ? data.document.logoWidth : 220;
-    const nextEmail = data.emails?.[0] ?? null;
+    const loadedSettings = (data.settings ?? null) as MarketingSettings | null;
+    const rawEmail = (data.emails?.[0] ?? null) as MarketingEmail | null;
+    const nextEmail = rawEmail ? withSettingsIdentity(rawEmail, loadedSettings) : null;
     setCampaign(data.campaign);
     setDocumentId(typeof data.documentId === "string" ? data.documentId : null);
     setDesignSystemId(typeof data.document?.designSystemId === "string" ? data.document.designSystemId : "");
@@ -122,7 +125,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
     setShowLogo(nextShowLogo);
     setLogoWidth(nextLogoWidth);
     setSegments(data.segments ?? []);
-    setSettings(data.settings ?? null);
+    setSettings(loadedSettings);
     fromEmailRef.current = nextEmail?.fromEmail || "";
     setTestTo((current) => current || fromEmailRef.current);
     savedKey.current = draftKey({
@@ -635,8 +638,8 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
         <Dialog title="Review and send" onClose={() => setReviewOpen(false)}>
           <dl className="space-y-2 text-sm">
             <Row label="Subject" value={email.subject || "No subject"} />
-            <Row label="From" value={`${email.fromName} <${email.fromEmail}>`} />
-            <Row label="Reply-to" value={email.replyTo || email.fromEmail || "Same as from"} />
+            <Row label="From" value={`${email.fromName || settings?.fromName || ""} <${email.fromEmail || settings?.fromEmail || ""}>`} />
+            <Row label="Reply-to" value={email.replyTo || email.fromEmail || settings?.replyTo || settings?.fromEmail || "Same as from"} />
             <Row label="Audience" value={segmentLabel} />
             <Row label="Recipients" value={typeof sendable === "number" ? String(sendable) : "Counted when sending"} />
           </dl>

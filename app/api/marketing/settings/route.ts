@@ -9,6 +9,8 @@ import { readWorkspaceSettings, writeWorkspaceSettings } from "@/lib/settings/st
 
 export const dynamic = "force-dynamic";
 
+const NO_STORE = { headers: { "Cache-Control": "private, no-store" } };
+
 export async function GET() {
   return withMarketingAuth(async () => {
     const [settings, totals, campaigns, workspace] = await Promise.all([
@@ -29,23 +31,25 @@ export async function GET() {
         campaigns: campaigns.campaigns.length,
         emailsSent: campaigns.emails.filter((email) => email.status === "sent").length,
       },
-    });
+    }, NO_STORE);
   });
 }
 
 export async function PATCH(request: Request) {
   return withMarketingAuth(async () => {
     const body = (await request.json().catch(() => null)) as (Partial<MarketingSettings> & { resendHours?: unknown }) | null;
-    if (!body) return NextResponse.json({ error: "Invalid body" }, { status: 400 });
+    if (!body) return NextResponse.json({ error: "Invalid body" }, { status: 400, ...NO_STORE });
     const settings = await updateMarketingSettings(body);
     let resendHours = resendHoursOf((await readWorkspaceSettings()).settings.marketingResendHours);
+    let warning: string | null = null;
     if (body.resendHours === null || body.resendHours === 24 || body.resendHours === 48 || body.resendHours === 72) {
       const written = await writeWorkspaceSettings({ marketingResendHours: body.resendHours });
       if (!written.persisted) {
-        return NextResponse.json({ error: written.error ?? "Could not save the resend delay." }, { status: 500 });
+        warning = written.error ?? "From identity saved. The resend delay could not be saved.";
+      } else {
+        resendHours = resendHoursOf(written.settings.marketingResendHours);
       }
-      resendHours = resendHoursOf(written.settings.marketingResendHours);
     }
-    return NextResponse.json({ settings, resendHours });
+    return NextResponse.json({ settings, resendHours, warning }, NO_STORE);
   });
 }

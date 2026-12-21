@@ -1,6 +1,7 @@
+import { mergeMarketingSettings } from "../settings-identity";
 import { DEFAULT_MARKETING_SETTINGS, type MarketingSettings } from "../types";
 import { marketingDb } from "./client";
-import { raiseDb } from "./errors";
+import { MarketingDbError, raiseDb } from "./errors";
 
 type SettingsRow = {
   sends_enabled: boolean;
@@ -47,19 +48,35 @@ export async function getMarketingSettings(): Promise<MarketingSettings> {
   return rowToSettings(data as SettingsRow);
 }
 
+async function fillEmptyDraftIdentity(settings: MarketingSettings): Promise<void> {
+  const db = marketingDb();
+  const { data, error } = await db
+    .from("campaign_sends")
+    .select("id, from_name, from_email, reply_to, status")
+    .in("status", ["draft", "ready"]);
+  raiseDb(error);
+  for (const row of (data ?? []) as Array<{
+    id: string;
+    from_name: string | null;
+    from_email: string | null;
+    reply_to: string | null;
+  }>) {
+    const patch: Record<string, unknown> = {};
+    if (!(row.from_email ?? "").trim() && settings.fromEmail.trim()) patch.from_email = settings.fromEmail.trim();
+    if (!(row.from_name ?? "").trim() && settings.fromName.trim()) patch.from_name = settings.fromName.trim();
+    if (!(row.reply_to ?? "").trim() && settings.replyTo) patch.reply_to = settings.replyTo;
+    if (!Object.keys(patch).length) continue;
+    patch.updated_at = new Date().toISOString();
+    const { error: updateError } = await db.from("campaign_sends").update(patch).eq("id", row.id);
+    raiseDb(updateError);
+  }
+}
+
 export async function updateMarketingSettings(patch: Partial<MarketingSettings>): Promise<MarketingSettings> {
   const current = await getMarketingSettings();
-  const next: MarketingSettings = {
-    sendsEnabled: typeof patch.sendsEnabled === "boolean" ? patch.sendsEnabled : current.sendsEnabled,
-    fromName: patch.fromName ?? current.fromName,
-    fromEmail: patch.fromEmail !== undefined ? patch.fromEmail.trim() : current.fromEmail,
-    replyTo: patch.replyTo !== undefined ? patch.replyTo : current.replyTo,
-    physicalAddress: patch.physicalAddress ?? current.physicalAddress,
-    companyName: patch.companyName ?? current.companyName,
-    ingestSecret: patch.ingestSecret !== undefined ? patch.ingestSecret : current.ingestSecret,
-  };
+  const next = mergeMarketingSettings(current, patch);
   const db = marketingDb();
-  const { error } = await db
+  const { data, error } = await db
     .from("marketing_settings")
     .update({
       sends_enabled: next.sendsEnabled,
@@ -71,7 +88,12 @@ export async function updateMarketingSettings(patch: Partial<MarketingSettings>)
       ingest_secret: next.ingestSecret,
       updated_at: new Date().toISOString(),
     })
-    .eq("singleton", true);
+    .eq("singleton", true)
+    .select("*")
+    .maybeSingle();
   raiseDb(error);
-  return next;
+  if (!data) throw new MarketingDbError("Marketing settings were not saved.", 500);
+  const saved = rowToSettings(data as SettingsRow);
+  await fillEmptyDraftIdentity(saved);
+  return saved;
 }
