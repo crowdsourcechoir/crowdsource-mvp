@@ -4,7 +4,18 @@ import { useEffect, useState } from "react";
 import { FieldLabel, SettingsButton, SettingsPanel, TextField } from "@/components/settings/ui";
 import { DEFAULT_EMAIL_TOKENS, type EmailDesignTokens } from "@/lib/marketing/render/tokens";
 
-const COLOR_KEYS = ["canvas", "surface", "ink", "muted", "brand", "brandInk", "link"] as const;
+const COLOR_KEYS = ["canvas", "surface", "ink", "muted", "brand", "brandInk", "link", "brandOnLight"] as const;
+
+const COLOR_LABELS: Record<(typeof COLOR_KEYS)[number], string> = {
+  canvas: "Canvas",
+  surface: "Surface",
+  ink: "Text",
+  muted: "Muted text",
+  brand: "Color on black",
+  brandInk: "Text on the button",
+  link: "Links on black",
+  brandOnLight: "Color on white",
+};
 
 export default function EmailDesignSettingsClient() {
   const [tokens, setTokens] = useState<EmailDesignTokens>(DEFAULT_EMAIL_TOKENS);
@@ -66,7 +77,7 @@ export default function EmailDesignSettingsClient() {
         <div className="grid gap-3 sm:grid-cols-2">
           {COLOR_KEYS.map((key) => (
             <div key={key}>
-              <FieldLabel>{key}</FieldLabel>
+              <FieldLabel>{COLOR_LABELS[key]}</FieldLabel>
               <div className="flex items-center gap-2">
                 <input
                   type="color"

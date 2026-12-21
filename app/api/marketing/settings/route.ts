@@ -3,19 +3,23 @@ import { withMarketingAuth } from "@/lib/marketing/auth";
 import { audienceTotals } from "@/lib/marketing/db/people";
 import { listCampaignsWithEmails } from "@/lib/marketing/db/campaigns";
 import { getMarketingSettings, updateMarketingSettings } from "@/lib/marketing/db/settings";
+import { resendHoursOf } from "@/lib/marketing/send/non-openers";
 import type { MarketingSettings } from "@/lib/marketing/types";
+import { readWorkspaceSettings, writeWorkspaceSettings } from "@/lib/settings/store";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   return withMarketingAuth(async () => {
-    const [settings, totals, campaigns] = await Promise.all([
+    const [settings, totals, campaigns, workspace] = await Promise.all([
       getMarketingSettings(),
       audienceTotals(),
       listCampaignsWithEmails(),
+      readWorkspaceSettings(),
     ]);
     return NextResponse.json({
       settings,
+      resendHours: resendHoursOf(workspace.settings.marketingResendHours),
       resendConfigured: Boolean(process.env.RESEND_API_KEY?.trim()),
       envSendsEnabled: process.env.MARKETING_SENDS_ENABLED !== "false",
       error: null,
@@ -31,9 +35,17 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   return withMarketingAuth(async () => {
-    const body = (await request.json().catch(() => null)) as Partial<MarketingSettings> | null;
+    const body = (await request.json().catch(() => null)) as (Partial<MarketingSettings> & { resendHours?: unknown }) | null;
     if (!body) return NextResponse.json({ error: "Invalid body" }, { status: 400 });
     const settings = await updateMarketingSettings(body);
-    return NextResponse.json({ settings });
+    let resendHours = resendHoursOf((await readWorkspaceSettings()).settings.marketingResendHours);
+    if (body.resendHours === null || body.resendHours === 24 || body.resendHours === 48 || body.resendHours === 72) {
+      const written = await writeWorkspaceSettings({ marketingResendHours: body.resendHours });
+      if (!written.persisted) {
+        return NextResponse.json({ error: written.error ?? "Could not save the resend delay." }, { status: 500 });
+      }
+      resendHours = resendHoursOf(written.settings.marketingResendHours);
+    }
+    return NextResponse.json({ settings, resendHours });
   });
 }

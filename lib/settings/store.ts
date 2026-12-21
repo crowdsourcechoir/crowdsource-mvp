@@ -44,6 +44,8 @@ export type WorkspaceSettings = {
   /** GA4 measurement id. Null means first-party analytics only. */
   gaMeasurementId: string | null;
   salesOffers: SalesOffersSettingsOverrides;
+  /** Hours after a list send before non-openers are mailed again. Null leaves resends off. */
+  marketingResendHours: number | null;
   updatedAt: string | null;
 };
 
@@ -59,6 +61,7 @@ export const EMPTY_WORKSPACE_SETTINGS: WorkspaceSettings = {
     partnershipMonthlyAmount: null,
     songGardenAmount: null,
   },
+  marketingResendHours: null,
   updatedAt: null,
 };
 
@@ -144,6 +147,9 @@ export function normalizeWorkspaceSettings(raw: unknown): WorkspaceSettings {
       partnershipMonthlyAmount: coerceNumber(salesOffers.partnershipMonthlyAmount, 0, 1_000_000),
       songGardenAmount: coerceNumber(salesOffers.songGardenAmount, 0, 1_000_000),
     },
+    marketingResendHours: source.marketingResendHours === 24 || source.marketingResendHours === 48 || source.marketingResendHours === 72
+      ? source.marketingResendHours
+      : null,
     updatedAt: typeof source.updatedAt === "string" ? source.updatedAt : null,
   };
 }
@@ -190,6 +196,7 @@ export async function writeWorkspaceSettings(
     songGarden: unknown;
     gaMeasurementId: string | null;
     salesOffers: Partial<SalesOffersSettingsOverrides>;
+    marketingResendHours: number | null;
     webPitches: WebPitchesState;
     clientSpaces: ClientSpacesState;
     showSlides: ShowSlidesState;
@@ -223,6 +230,9 @@ export async function writeWorkspaceSettings(
       ? measurementIdFrom(patch.gaMeasurementId)
       : current.settings.gaMeasurementId,
     salesOffers: { ...current.settings.salesOffers, ...(patch.salesOffers ?? {}) },
+    marketingResendHours: Object.prototype.hasOwnProperty.call(patch, "marketingResendHours")
+      ? patch.marketingResendHours
+      : current.settings.marketingResendHours,
     updatedAt: new Date().toISOString(),
   });
 

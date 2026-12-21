@@ -35,7 +35,7 @@ export default function MarketingAnalyticsClient() {
       <SettingsPanel
         eyebrow="Analytics"
         title="Send results"
-        description="Counts come from each recipient after Resend reports delivery, bounce, a recorded open, or a click."
+        description="Counts come from each recipient after Resend reports delivery, bounce, a recorded open, or a click. A recorded open means the inbox loaded the message. Settings → Marketing can resend to people with no recorded open after 24, 48, or 72 hours."
       >
         <StatGrid>
           <Stat label="Sent" value={totals.sent} />

@@ -5,6 +5,7 @@ import { escapeHtml } from "./html";
 import { renderSection } from "./blocks/render-section";
 import type { EventBlockData } from "./event-data";
 import type { EmailLink } from "./section";
+import { injectLightSchemeStyle, tokensForLightPreview } from "./light-scheme";
 import type { EmailDesignTokens } from "./tokens";
 
 export const MJML_RENDERER_VERSION = "mjml@4.18.0";
@@ -44,18 +45,23 @@ export function compileEmailDocument(input: {
   eventsBySectionId?: Record<string, EventBlockData | null>;
   /** Mark each section so the editor can select it on the compiled preview. Omitted from sends. */
   annotate?: boolean;
+  /** White inbox preview. Sends omit this and keep the black design, plus a light-scheme stylesheet. */
+  scheme?: "light" | "dark";
+  /** Editor previews omit the stylesheet so Black stays black on a light computer. */
+  includeLightScheme?: boolean;
 }): CompiledEmail {
   const errors: string[] = [];
   const warnings: string[] = [];
   const links: EmailLink[] = [];
   const textParts: string[] = [];
   const sections: string[] = [];
+  const tokens = input.scheme === "light" ? tokensForLightPreview(input.tokens) : input.tokens;
   const footer = input.document.sections.filter((section) => section.type === "footer");
   if (footer.length === 0) errors.push("document needs a footer");
 
   for (const section of input.document.sections) {
     const rendered = renderSection(section, {
-      tokens: input.tokens,
+      tokens,
       companyName: input.companyName,
       physicalAddress: input.physicalAddress,
       event: input.eventsBySectionId?.[section.id] ?? null,
@@ -74,7 +80,7 @@ export function compileEmailDocument(input: {
   const preview = escapeHtml(input.previewText ?? "");
   const showLogo = input.document.showLogo !== false;
   const logo = showLogo
-    ? choirLogoMjml(input.tokens.colors.canvas, { width: logoWidthOf(input.document.logoWidth), mark: input.annotate === true })
+    ? choirLogoMjml(tokens.colors.canvas, { width: logoWidthOf(input.document.logoWidth), mark: input.annotate === true })
     : "";
   if (showLogo) textParts.unshift("Crowdsource Choir");
   const mjml = `<mjml>
@@ -83,7 +89,7 @@ export function compileEmailDocument(input: {
     <mj-font name="Bebas Neue" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&amp;display=swap" />
     <mj-font name="Space Mono" href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&amp;display=swap" />
     <mj-attributes>
-      <mj-all font-family="${escapeHtml(input.tokens.fonts.body)}" />
+      <mj-all font-family="${escapeHtml(tokens.fonts.body)}" />
     </mj-attributes>
     <mj-style>
       .csc-btn a { text-transform: uppercase !important; letter-spacing: 0.14em !important; }
@@ -92,7 +98,7 @@ export function compileEmailDocument(input: {
       }
     </mj-style>
   </mj-head>
-  <mj-body background-color="${escapeHtml(input.tokens.colors.canvas)}" width="${input.tokens.emailWidth}px">
+  <mj-body background-color="${escapeHtml(tokens.colors.canvas)}" width="${tokens.emailWidth}px">
     ${logo}
     ${sections.join("\n")}
   </mj-body>
@@ -105,7 +111,8 @@ export function compileEmailDocument(input: {
   let html = "";
   try {
     const result = compileMjml(mjml, { validationLevel: "soft" });
-    html = result.html;
+    const withScheme = input.includeLightScheme ?? input.scheme !== "light";
+    html = withScheme ? injectLightSchemeStyle(result.html, input.tokens) : result.html;
     for (const issue of result.errors ?? []) {
       const message = issue.formattedMessage || issue.message;
       if (message) errors.push(message);

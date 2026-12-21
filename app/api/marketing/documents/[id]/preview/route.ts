@@ -6,6 +6,7 @@ import { getEventForMarketingBlock } from "@/lib/marketing/events-readonly";
 import { parseEmailDocument } from "@/lib/marketing/document/schema";
 import type { EmailDocument } from "@/lib/marketing/document/types";
 import { compileEmailDocument } from "@/lib/marketing/render/compile";
+import { applyLightScheme } from "@/lib/marketing/render/light-scheme";
 import type { EventBlockData } from "@/lib/marketing/render/event-data";
 import { personalizeEmail } from "@/lib/marketing/render/personalize";
 import { resolveEmailTokens } from "@/lib/marketing/render/tokens";
@@ -48,6 +49,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       showSignature?: unknown;
       showLogo?: unknown;
       logoWidth?: unknown;
+      scheme?: unknown;
     } | null;
     const document =
       body && Array.isArray(body.sections)
@@ -62,6 +64,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     const settings = await getMarketingSettings();
     const origin = baseUrl();
     const tokens = resolveEmailTokens(loaded.tokens);
+    const scheme = body?.scheme === "light" ? "light" : "dark";
     const compiled = compileEmailDocument({
       document,
       tokens,
@@ -70,6 +73,8 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       physicalAddress: settings.physicalAddress,
       eventsBySectionId: await resolveEvents(document, origin),
       annotate: body?.editor === true,
+      scheme,
+      includeLightScheme: false,
     });
     if (!compiled.ok) {
       return NextResponse.json({ html: "", text: compiled.text, errors: compiled.errors }, { status: 422 });
@@ -86,7 +91,8 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       loaded.document.personalization
     );
     const showSignature = typeof body?.showSignature === "boolean" ? body.showSignature : document.showSignature !== false;
-    const html = showSignature ? ensureEmailSignatureHtml(personalized.html) : personalized.html;
+    const signed = showSignature ? ensureEmailSignatureHtml(personalized.html) : personalized.html;
+    const html = scheme === "light" ? applyLightScheme(signed, tokens) : signed;
     const text = showSignature ? ensureEmailSignature(personalized.text) : personalized.text;
     return NextResponse.json({
       html: body?.editor === true ? markEditorSignature(html) : html,

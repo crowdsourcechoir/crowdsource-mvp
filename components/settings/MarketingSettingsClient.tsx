@@ -14,6 +14,7 @@ import type { MarketingSettings } from "@/lib/marketing/types";
 
 export default function MarketingSettingsClient() {
   const [settings, setSettings] = useState<MarketingSettings | null>(null);
+  const [resendHours, setResendHours] = useState<number | null>(null);
   const [resendConfigured, setResendConfigured] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -25,6 +26,7 @@ export default function MarketingSettingsClient() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? "Failed to load");
         setSettings(data.settings);
+        setResendHours(data.resendHours === 24 || data.resendHours === 48 || data.resendHours === 72 ? data.resendHours : null);
         setResendConfigured(Boolean(data.resendConfigured));
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load"));
@@ -39,11 +41,12 @@ export default function MarketingSettingsClient() {
       const res = await fetch("/api/marketing/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(settings),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Save failed");
-      setSettings(data.settings);
+          body: JSON.stringify({ ...settings, resendHours }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error ?? "Save failed");
+        setSettings(data.settings);
+        setResendHours(data.resendHours === 24 || data.resendHours === 48 || data.resendHours === 72 ? data.resendHours : null);
       setMessage("Saved");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
@@ -79,6 +82,23 @@ export default function MarketingSettingsClient() {
           checked={settings.sendsEnabled}
           onChange={(sendsEnabled) => setSettings({ ...settings, sendsEnabled })}
         />
+      </SettingsPanel>
+
+      <SettingsPanel
+        title="Resend to non-openers"
+        description="List sends record an open when the inbox loads the message. After the delay, people with no recorded open who are still subscribed get the same email again. Off leaves every send as a single mailing."
+      >
+        <FieldLabel>Wait before resending</FieldLabel>
+        <select
+          value={resendHours ?? ""}
+          onChange={(event) => setResendHours(event.target.value ? Number(event.target.value) : null)}
+          className="mt-1 w-full rounded-md border border-white/15 bg-black px-3 py-2 text-sm text-white"
+        >
+          <option value="">Off</option>
+          <option value="24">24 hours</option>
+          <option value="48">48 hours</option>
+          <option value="72">72 hours</option>
+        </select>
       </SettingsPanel>
 
       <SettingsPanel title="From identity">

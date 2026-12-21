@@ -194,6 +194,10 @@
       "schedule": "20 12 * * *"
     },
     {
+      "path": "/api/marketing/cron/resend-non-openers",
+      "schedule": "15 * * * *"
+    },
+    {
       "path": "/api/sales/cron/pipeline",
       "schedule": "*/20 * * * *"
     },

@@ -21,6 +21,8 @@ export type EmailDesignTokens = {
     brand: string;
     brandInk: string;
     link: string;
+    /** Accent when the inbox paints the email on white. Black keeps `brand` and `link`. */
+    brandOnLight: string;
   };
   spacing: { small: number; medium: number; large: number; xl: number };
   radii: { image: number; button: number; card: number };
@@ -60,6 +62,7 @@ export const DEFAULT_EMAIL_TOKENS: EmailDesignTokens = {
     brand: "#CFFF81",
     brandInk: "#000000",
     link: "#CFFF81",
+    brandOnLight: "#6D28D9",
   },
   spacing: { small: 16, medium: 32, large: 48, xl: 72 },
   radii: { image: 0, button: 999, card: 0 },
@@ -137,6 +140,7 @@ export function resolveEmailTokens(raw: unknown): EmailDesignTokens {
       brand: str(colors.brand, base.colors.brand),
       brandInk: str(colors.brandInk, base.colors.brandInk),
       link: str(colors.link, base.colors.link),
+      brandOnLight: str(colors.brandOnLight, base.colors.brandOnLight),
     },
     spacing: {
       small: num(spacing.small, base.spacing.small),

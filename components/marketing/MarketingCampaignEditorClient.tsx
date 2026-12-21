@@ -69,6 +69,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
   const [previewEpoch, setPreviewEpoch] = useState(0);
   const [mobile, setMobile] = useState(false);
   const [previewMode, setPreviewMode] = useState(false);
+  const [scheme, setScheme] = useState<"dark" | "light">("dark");
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
@@ -184,6 +185,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
           showSignature,
           showLogo,
           logoWidth,
+          scheme,
         }),
       })
         .then((res) => res.json())
@@ -200,7 +202,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
         .catch(() => undefined);
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [documentId, structureKey, previewEpoch, previewMode, email?.previewText, showSignature, showLogo, logoWidth]);
+  }, [documentId, structureKey, previewEpoch, previewMode, email?.previewText, showSignature, showLogo, logoWidth, scheme]);
 
   const currentKey = campaign && email
     ? draftKey({
@@ -476,6 +478,14 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
           </button>
           <button type="button" aria-pressed={mobile} className={`rounded px-2 py-1 ${mobile ? "bg-white/10 text-white" : "text-white/60"}`} onClick={() => setMobile(true)}>
             Mobile
+          </button>
+        </div>
+        <div className="flex rounded-md border border-white/15 p-0.5 text-sm">
+          <button type="button" aria-pressed={scheme === "dark"} className={`rounded px-2 py-1 ${scheme === "dark" ? "bg-white/10 text-white" : "text-white/60"}`} onClick={() => setScheme("dark")}>
+            Black
+          </button>
+          <button type="button" aria-pressed={scheme === "light"} className={`rounded px-2 py-1 ${scheme === "light" ? "bg-white/10 text-white" : "text-white/60"}`} onClick={() => setScheme("light")}>
+            White
           </button>
         </div>
         <button type="button" className="rounded-md px-2 py-1 text-sm text-white/80 hover:text-white" onClick={() => setPreviewMode((value) => !value)}>
