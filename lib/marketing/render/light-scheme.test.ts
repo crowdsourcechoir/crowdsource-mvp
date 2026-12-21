@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { applyLightScheme, lightSchemeStyle, tokensForLightPreview } from "./light-scheme";
+import { adaptDarkInk, applyLightScheme, lightSchemeStyle, tokensForLightPreview } from "./light-scheme";
 import { DEFAULT_EMAIL_TOKENS, resolveEmailTokens } from "./tokens";
 
 assert.equal(resolveEmailTokens({ colors: { canvas: "#000000" } }).colors.brandOnLight, "#6D28D9");
@@ -32,9 +32,17 @@ assert.match(css, /prefers-color-scheme: light/);
 assert.match(css, /#6D28D9/);
 assert.match(css, /csc-btn-ink/);
 assert.match(css, /#FF4FA3/);
-const ink = applyLightScheme('<p><span data-csc-color="#CFFF81" style="color:#CFFF81">Lime</span> <span data-csc-color="#000000" style="color:#000000">Black</span> <span data-csc-color="#FF4FA3" style="color:#FF4FA3">Pink</span></p>', DEFAULT_EMAIL_TOKENS);
+const ink = applyLightScheme('<p><span data-csc-color="#CFFF81" style="color:#CFFF81">Lime</span> <span data-csc-color="#000000" style="color:#000000">Black</span> <span data-csc-color="#ffffff" style="color:#ffffff">White</span> <span data-csc-color="#ffffff" data-csc-pin="1" style="color:#ffffff">Stay</span> <span data-csc-color="#FF4FA3" style="color:#FF4FA3">Pink</span></p>', DEFAULT_EMAIL_TOKENS);
 assert.match(ink, /data-csc-color="#CFFF81" style="color:#CFFF81"/);
-assert.match(ink, /color:#000000/);
+assert.match(ink, /data-csc-color="#000000" style="color:#000000"/);
+assert.match(ink, /data-csc-color="#ffffff" style="color:#18181b"/);
+assert.match(ink, /data-csc-pin="1" style="color:#ffffff"/);
 assert.match(ink, /color:#FF4FA3/);
+
+const flipped = adaptDarkInk('<span data-csc-color="#000000" style="color:#000000;background-color:#000000">Night</span><span data-csc-color="#000000" data-csc-pin="1" style="color:#000000">Stay</span>');
+assert.match(flipped, /data-csc-color="#000000" style="color:#ffffff;background-color:#000000"/);
+assert.match(flipped, /data-csc-pin="1" style="color:#000000"/);
+assert.match(css, /:not\(\[data-csc-color="#000000"\]\)/);
+assert.match(css, /\[data-csc-color="#000000"\]\[style\*="color:"\]:not\(\[data-csc-pin\]\)/);
 
 console.log("light scheme tests passed");

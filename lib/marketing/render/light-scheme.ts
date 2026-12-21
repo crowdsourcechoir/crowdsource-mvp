@@ -32,17 +32,32 @@ function replacePaint(html: string, from: string, to: string, properties: string
 const BUTTON_ANCHOR = /<a\b[^>]*style="[^"]*display:inline-block;background:[^"]*"[^>]*>/gi;
 const EXPLICIT_COLOR = /<([a-z]+)\b[^>]*\bdata-csc-color="[^"]*"[^>]*>/gi;
 
-/** Keep a chosen text color out of the white-preview remap, then put it back. */
+function keepsLiteralColor(tag: string): boolean {
+  if (/data-csc-pin=/i.test(tag)) return true;
+  const color = (/data-csc-color="([^"]+)"/i.exec(tag)?.[1] ?? "").toLowerCase();
+  return color !== "#ffffff" && color !== "#000000" && color !== "#fff" && color !== "#000";
+}
+
+/** Keep pinned colors, and colors other than black and white, out of the white-preview remap. */
 function protectExplicitColors(html: string): { html: string; colors: string[] } {
   const colors: string[] = [];
-  const next = html.replace(EXPLICIT_COLOR, (tag) =>
-    tag.replace(/#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b/g, (hex) => {
+  const next = html.replace(EXPLICIT_COLOR, (tag) => {
+    if (!keepsLiteralColor(tag)) return tag;
+    return tag.replace(/#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b/g, (hex) => {
       const index = colors.length;
       colors.push(hex);
       return `__CSC_INK_${index}__`;
-    })
-  );
+    });
+  });
   return { html: next, colors };
+}
+
+/** On black, unpinned black text turns white. The stored color stays on data-csc-color. */
+export function adaptDarkInk(html: string): string {
+  return html.replace(/<([a-z0-9]+)\b([^>]*\bdata-csc-color="#000000"[^>]*)>/gi, (tag, name: string, attrs: string) => {
+    if (/data-csc-pin=/i.test(attrs)) return tag;
+    return `<${name}${attrs.replace(/(^|[^-a-z])color\s*:\s*#000000/gi, "$1color:#ffffff")}>`;
+  });
 }
 
 function restoreExplicitColors(html: string, colors: string[]): string {
@@ -141,13 +156,18 @@ export function lightSchemeStyle(tokens: EmailDesignTokens): string {
 @media (prefers-color-scheme: light) {
   body, [style*="background-color:${canvas}"], [style*="background:${canvas}"], [bgcolor="${canvas}"] { background-color: ${LIGHT_CANVAS} !important; background: ${LIGHT_CANVAS} !important; }
   [style*="background-color:${surface}"], [style*="background:${surface}"], [bgcolor="${surface}"] { background-color: ${LIGHT_SURFACE} !important; background: ${LIGHT_SURFACE} !important; }
-  [style*="color:${ink}"]:not([style*="display:inline-block;background:"]) { color: ${LIGHT_INK} !important; }
+  [style*="color:${ink}"]:not([style*="display:inline-block;background:"]):not([data-csc-pin]):not([data-csc-color="#000000"]) { color: ${LIGHT_INK} !important; }
+  [data-csc-pin][data-csc-color="#ffffff"] { color: #ffffff !important; }
+  [data-csc-pin][data-csc-color="#000000"] { color: #000000 !important; }
   [style*="color:${muted}"] { color: ${LIGHT_MUTED} !important; }
   [style*="color:${brand}"], [style*="color:${link}"], [style*="border-top:solid 1px ${brand}"] { color: ${accent} !important; border-color: ${accent} !important; }
   [style*="background:${brand}"], [style*="background-color:${brand}"], [bgcolor="${brand}"] { background: ${accent} !important; background-color: ${accent} !important; }
   td.csc-btn:not(.csc-btn-ink) a[style*="background:${brand}"], td.csc-btn:not(.csc-btn-ink) a[style*="background-color:${brand}"] { color: #ffffff !important; }
   ${BUTTON_TEXT_COLORS.map((color) => `td.csc-btn-ink a[style*="color:${color.hex}"] { color: ${color.hex} !important; }`).join("\n  ")}
-  ${["#ffffff", "#a1a1aa", "#CFFF81", "#6D28D9", "#FF4FA3", "#000000"].map((color) => `[data-csc-color="${color}"] { color: ${color} !important; }`).join("\n  ")}
+  ${["#a1a1aa", "#CFFF81", "#6D28D9", "#FF4FA3"].map((color) => `[data-csc-color="${color}"] { color: ${color} !important; }`).join("\n  ")}
+  [data-csc-color="#ffffff"]:not([data-csc-pin]) { color: ${LIGHT_INK} !important; }
+  [data-csc-color="#000000"]:not([data-csc-pin]) { color: #000000 !important; }
+  [data-csc-color="#000000"][style*="color:"]:not([data-csc-pin]) { color: #000000 !important; }
 }
 </style>`;
 }

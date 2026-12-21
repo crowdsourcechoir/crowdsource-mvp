@@ -75,7 +75,9 @@
 @media (prefers-color-scheme: light) {
   body, [style*="background-color:#000000"], [style*="background:#000000"], [bgcolor="#000000"] { background-color: #ffffff !important; background: #ffffff !important; }
   [style*="background-color:#111111"], [style*="background:#111111"], [bgcolor="#111111"] { background-color: #f4f4f5 !important; background: #f4f4f5 !important; }
-  [style*="color:#ffffff"]:not([style*="display:inline-block;background:"]) { color: #18181b !important; }
+  [style*="color:#ffffff"]:not([style*="display:inline-block;background:"]):not([data-csc-pin]):not([data-csc-color="#000000"]) { color: #18181b !important; }
+  [data-csc-pin][data-csc-color="#ffffff"] { color: #ffffff !important; }
+  [data-csc-pin][data-csc-color="#000000"] { color: #000000 !important; }
   [style*="color:#a1a1aa"] { color: #3f3f46 !important; }
   [style*="color:#CFFF81"], [style*="color:#CFFF81"], [style*="border-top:solid 1px #CFFF81"] { color: #6D28D9 !important; border-color: #6D28D9 !important; }
   [style*="background:#CFFF81"], [style*="background-color:#CFFF81"], [bgcolor="#CFFF81"] { background: #6D28D9 !important; background-color: #6D28D9 !important; }
@@ -85,12 +87,13 @@
   td.csc-btn-ink a[style*="color:#FF4FA3"] { color: #FF4FA3 !important; }
   td.csc-btn-ink a[style*="color:#000000"] { color: #000000 !important; }
   td.csc-btn-ink a[style*="color:#ffffff"] { color: #ffffff !important; }
-  [data-csc-color="#ffffff"] { color: #ffffff !important; }
   [data-csc-color="#a1a1aa"] { color: #a1a1aa !important; }
   [data-csc-color="#CFFF81"] { color: #CFFF81 !important; }
   [data-csc-color="#6D28D9"] { color: #6D28D9 !important; }
   [data-csc-color="#FF4FA3"] { color: #FF4FA3 !important; }
-  [data-csc-color="#000000"] { color: #000000 !important; }
+  [data-csc-color="#ffffff"]:not([data-csc-pin]) { color: #18181b !important; }
+  [data-csc-color="#000000"]:not([data-csc-pin]) { color: #000000 !important; }
+  [data-csc-color="#000000"][style*="color:"]:not([data-csc-pin]) { color: #000000 !important; }
 }
 </style></head>
   <body style="word-spacing:normal;background-color:#000000;">

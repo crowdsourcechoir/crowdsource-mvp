@@ -130,6 +130,7 @@ export default function EmailEditor({
   previewHtml,
   mobile,
   previewMode,
+  scheme,
   showSignature,
   showLogo,
   logoWidth,
@@ -147,6 +148,7 @@ export default function EmailEditor({
   previewHtml: string;
   mobile: boolean;
   previewMode: boolean;
+  scheme: "light" | "dark";
   showSignature: boolean;
   showLogo: boolean;
   logoWidth: number;
@@ -171,6 +173,7 @@ export default function EmailEditor({
   const [styleRole, setStyleRole] = useState("");
   const [textLink, setTextLink] = useState("");
   const [linkDraft, setLinkDraft] = useState(false);
+  const [keepColor, setKeepColor] = useState(false);
   const [link, setLink] = useState<{ sectionId: string; field: string; href: string; label: string; x: number; y: number; width: number } | null>(null);
   const [buttonEdit, setButtonEdit] = useState<{ sectionId: string; field: string; href: string } | null>(null);
   const [imageEditor, setImageEditor] = useState<{ sectionId: string; index: number } | null>(null);
@@ -439,7 +442,7 @@ export default function EmailEditor({
   }
 
   function applyColor(value: string) {
-    tellFrame({ type: "command", name: "color", value: value === "default" ? "" : value });
+    tellFrame({ type: "command", name: "color", value: value === "default" ? "" : value, pin: keepColor && value !== "default" });
   }
 
   function shiftButton(direction: -1 | 1) {
@@ -495,7 +498,7 @@ export default function EmailEditor({
           <iframe
             ref={iframeRef}
             title="Email"
-            srcDoc={editorPreviewHtml(previewHtml, !previewMode)}
+            srcDoc={editorPreviewHtml(previewHtml, !previewMode, scheme)}
             sandbox="allow-scripts"
             className="block h-full w-full border-0 bg-black"
             onLoad={() => {
@@ -571,6 +574,12 @@ export default function EmailEditor({
                             colors={tokens.colors}
                             onStyle={applyStyle}
                             onColor={applyColor}
+                            keepColor={keepColor}
+                            onKeepColor={() => {
+                              const next = !keepColor;
+                              setKeepColor(next);
+                              tellFrame({ type: "command", name: "keep", pin: next });
+                            }}
                             headingEmpty={(() => {
                               const section = sections.find((item) => item.id === box.id);
                               return Boolean(section && "heading" in section.props && !String(section.props.heading ?? "").trim());
@@ -1056,8 +1065,10 @@ function TextTools({
   linkValue,
   colors,
   headingEmpty,
+  keepColor,
   onStyle,
   onColor,
+  onKeepColor,
   onHeading,
   onCommand,
   onToggleLink,
@@ -1069,8 +1080,10 @@ function TextTools({
   linkValue: string;
   colors: { ink: string; brand: string; muted: string };
   headingEmpty: boolean;
+  keepColor: boolean;
   onStyle: (role: string) => void;
   onColor: (value: string) => void;
+  onKeepColor: () => void;
   onHeading: () => void;
   onCommand: (name: string, href?: string) => void;
   onToggleLink: () => void;
@@ -1140,6 +1153,17 @@ function TextTools({
         <ToolbarButton label="Default color" onClick={() => onColor("default")}>
           Default
         </ToolbarButton>
+        <button
+          type="button"
+          aria-label="Keep color"
+          aria-pressed={keepColor}
+          title="Keep this color on black and white"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={onKeepColor}
+          className={`rounded-md px-2 py-1 ${keepColor ? "bg-white/15 text-white" : "text-white/80 hover:bg-white/10 hover:text-white"}`}
+        >
+          Keep
+        </button>
         <ToolbarButton label="Link" onClick={onToggleLink}>
           Link
         </ToolbarButton>

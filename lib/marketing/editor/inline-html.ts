@@ -1,7 +1,7 @@
 type Mark =
   | { type: "bold" | "italic" | "underline" }
   | { type: "link"; attrs: { href: string } }
-  | { type: "color"; attrs: { color: string } };
+  | { type: "color"; attrs: { color: string; pin?: boolean } };
 
 const PALETTE = ["#ffffff", "#a1a1aa", "#CFFF81", "#6D28D9", "#FF4FA3", "#000000"];
 
@@ -24,6 +24,10 @@ export function normalizeColor(value: string): string {
   return PALETTE.find((color) => color.toLowerCase() === hex) ?? "";
 }
 
+function pinAttrs(tag: string, color: string): { color: string; pin?: boolean } {
+  return /data-csc-pin=/i.test(tag) ? { color, pin: true } : { color };
+}
+
 function colorFromAttrs(attrs: string): string {
   const marked = /data-csc-color="([^"]*)"/i.exec(attrs)?.[1] ?? "";
   const styled = /(?:^|[^-a-z])color\s*:\s*([^;"']+)/i.exec(attrs)?.[1] ?? "";
@@ -35,12 +39,14 @@ function colorFromAttrs(attrs: string): string {
 function unwrapUnknown(html: string): string {
   let current = html.replace(/<font\b([^>]*)>([\s\S]*?)<\/font>/gi, (_full, attrs: string, inner: string) => {
     const color = colorFromAttrs(attrs);
-    return color ? `<span data-csc-color="${color}">${inner}</span>` : inner;
+    const pin = /data-csc-pin=/i.test(attrs) ? ' data-csc-pin="1"' : "";
+    return color ? `<span data-csc-color="${color}"${pin}>${inner}</span>` : inner;
   });
   for (let pass = 0; pass < 6; pass += 1) {
     const next = current.replace(/<span\b([^>]*)>([\s\S]*?)<\/span>/gi, (_full, attrs: string, inner: string) => {
       const color = colorFromAttrs(attrs);
-      return color ? `<span data-csc-color="${color}">${inner}</span>` : inner;
+      const pin = /data-csc-pin=/i.test(attrs) ? ' data-csc-pin="1"' : "";
+      return color ? `<span data-csc-color="${color}"${pin}>${inner}</span>` : inner;
     });
     if (next === current) break;
     current = next;
@@ -89,10 +95,10 @@ function marksFor(tags: string[]): Mark[] {
       const href = /href="([^"]*)"/i.exec(tag)?.[1] ?? "";
       if (href) marks.push({ type: "link", attrs: { href: decode(href) } });
       const color = colorFromAttrs(tag);
-      if (color) marks.push({ type: "color", attrs: { color } });
+      if (color) marks.push({ type: "color", attrs: pinAttrs(tag, color) });
     } else if (name.startsWith("span")) {
       const color = colorFromAttrs(tag);
-      if (color) marks.push({ type: "color", attrs: { color } });
+      if (color) marks.push({ type: "color", attrs: pinAttrs(tag, color) });
     }
   }
   return marks;
@@ -126,7 +132,7 @@ function paragraph(html: string, role?: string, blockAttrs?: string): Paragraph 
   if (blockColor) {
     content = content.map((node) => {
       if (node.marks?.some((mark) => mark.type === "color")) return node;
-      return { ...node, marks: [...(node.marks ?? []), { type: "color", attrs: { color: blockColor } }] };
+      return { ...node, marks: [...(node.marks ?? []), { type: "color", attrs: pinAttrs(blockAttrs ?? "", blockColor) }] };
     });
   }
   if (!style) return content.length ? { type: "paragraph", content } : { type: "paragraph" };

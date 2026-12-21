@@ -6,7 +6,7 @@ import { getEventForMarketingBlock } from "@/lib/marketing/events-readonly";
 import { parseEmailDocument } from "@/lib/marketing/document/schema";
 import type { EmailDocument } from "@/lib/marketing/document/types";
 import { compileEmailDocument } from "@/lib/marketing/render/compile";
-import { applyLightScheme } from "@/lib/marketing/render/light-scheme";
+import { adaptDarkInk, applyLightScheme } from "@/lib/marketing/render/light-scheme";
 import type { EventBlockData } from "@/lib/marketing/render/event-data";
 import { personalizeEmail } from "@/lib/marketing/render/personalize";
 import { resolveEmailTokens } from "@/lib/marketing/render/tokens";
@@ -92,7 +92,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     );
     const showSignature = typeof body?.showSignature === "boolean" ? body.showSignature : document.showSignature !== false;
     const signed = showSignature ? ensureEmailSignatureHtml(personalized.html) : personalized.html;
-    const html = scheme === "light" ? applyLightScheme(signed, tokens) : signed;
+    const html = scheme === "light" ? applyLightScheme(signed, tokens) : adaptDarkInk(signed);
     const text = showSignature ? ensureEmailSignature(personalized.text) : personalized.text;
     return NextResponse.json({
       html: body?.editor === true ? markEditorSignature(html) : html,

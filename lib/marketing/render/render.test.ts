@@ -503,4 +503,22 @@ const after = compile([
 assert.match(after.html, /Right under the button/);
 assert.match(after.html, /data-csc-color="#FF4FA3"/);
 
+const flipped = compile([
+  section("editorial_text", {
+    heading: "",
+    body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Night", marks: [{ type: "color", attrs: { color: "#000000" } }] }] }] },
+  }),
+  footer,
+]);
+assert.match(flipped.html, /data-csc-color="#000000"[^>]*color:#ffffff/);
+const kept = compile([
+  section("editorial_text", {
+    heading: "",
+    body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Stay", marks: [{ type: "color", attrs: { color: "#000000", pin: true } }] }] }] },
+  }),
+  footer,
+]);
+assert.match(kept.html, /data-csc-pin="1"/);
+assert.match(kept.html, /color:#000000/);
+
 console.log("marketing render tests ok");

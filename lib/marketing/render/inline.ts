@@ -7,7 +7,7 @@ import type { EmailDesignTokens } from "./tokens";
 type InlineMark =
   | { type: "bold" | "italic" | "underline" }
   | { type: "link"; attrs?: { href?: string } }
-  | { type: "color"; attrs?: { color?: string } };
+  | { type: "color"; attrs?: { color?: string; pin?: boolean } };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -24,13 +24,16 @@ function renderNode(node: unknown, linkColor: string, tokens?: EmailDesignTokens
     let html = escapePreservingTokens(typeof node.text === "string" ? node.text : "");
     const marks = Array.isArray(node.marks) ? (node.marks as InlineMark[]) : [];
     let paint = "";
+    let pinned = false;
     for (let index = marks.length - 1; index >= 0; index -= 1) {
       const mark = marks[index];
       if (mark?.type === "color" && mark.attrs?.color) {
         paint = mark.attrs.color;
+        pinned = mark.attrs.pin === true;
         break;
       }
     }
+    const pin = pinned ? ' data-csc-pin="1"' : "";
     for (const mark of marks) {
       if (!mark || typeof mark !== "object") continue;
       if (mark.type === "bold") html = `<strong>${html}</strong>`;
@@ -40,10 +43,10 @@ function renderNode(node: unknown, linkColor: string, tokens?: EmailDesignTokens
         const href = safeHref(mark.attrs?.href ?? "");
         const ink = paint || linkColor;
         html = href
-          ? `<a href="${escapeHtml(href)}"${paint ? ` data-csc-color="${escapeHtml(paint)}"` : ""} style="color:${escapeHtml(ink)};text-decoration:underline;">${html}</a>`
+          ? `<a href="${escapeHtml(href)}"${paint ? ` data-csc-color="${escapeHtml(paint)}"${pin}` : ""} style="color:${escapeHtml(ink)};text-decoration:underline;">${html}</a>`
           : html;
       } else if (mark.type === "color" && paint && !marks.some((item) => item?.type === "link")) {
-        html = `<span data-csc-color="${escapeHtml(paint)}" style="color:${escapeHtml(paint)}">${html}</span>`;
+        html = `<span data-csc-color="${escapeHtml(paint)}"${pin} style="color:${escapeHtml(paint)}">${html}</span>`;
       }
     }
     return html;

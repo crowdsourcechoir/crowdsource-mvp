@@ -200,6 +200,8 @@ const savedPink = applyFieldValue(hero, "title", '<span data-csc-color="#FF4FA3"
 assert.match(String(savedPink.props.title), /data-csc-color="#FF4FA3"/);
 const savedBlack = applyFieldValue(hero, "subtitle", '<span style="color: rgb(0, 0, 0)">Body</span>');
 assert.match(String(savedBlack.props.subtitle), /data-csc-color="#000000"/);
+const savedPin = applyFieldValue(hero, "subtitle", '<span data-csc-color="#000000" data-csc-pin="1">Body</span>');
+assert.match(String(savedPin.props.subtitle), /data-csc-pin="1"/);
 const savedColor = applyFieldValue(hero, "subtitle", '<span style="color: rgba(207, 255, 129, 1)">Website</span>');
 assert.match(String(savedColor.props.subtitle), /data-csc-color="#CFFF81"/);
 const colorView = compile([savedColor, footer], false);

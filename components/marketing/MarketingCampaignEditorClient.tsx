@@ -565,6 +565,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
         previewHtml={previewHtml}
         mobile={mobile}
         previewMode={previewMode}
+        scheme={scheme}
         showSignature={showSignature}
         showLogo={showLogo}
         logoWidth={logoWidth}

@@ -1,5 +1,6 @@
 const PREVIEW_BRIDGE_SOURCE = `(function () {
   var interactive = __INTERACTIVE__;
+  var scheme = __SCHEME__;
   var token = /(?:^|\\s)csc-sec-([A-Za-z0-9_-]+)/;
   var queued = 0;
   var lastField = null;
@@ -236,6 +237,7 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
     var color = node.getAttribute("data-csc-color") || "";
     if (!color && node.tagName === "FONT") color = node.getAttribute("color") || "";
     if (color) span.setAttribute("data-csc-color", color);
+    if (node.getAttribute("data-csc-pin")) span.setAttribute("data-csc-pin", "1");
     var style = node.getAttribute("style");
     if (style) span.setAttribute("style", style);
     return span;
@@ -253,7 +255,14 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
     if (after.childNodes.length) holder.insertBefore(after, parent.nextSibling);
     return parent;
   }
-  function paintPiece(piece, color) {
+  function shownColor(color, pin) {
+    if (pin || !color) return color;
+    var hex = String(color).toLowerCase();
+    if (scheme === "light" && (hex === "#ffffff" || hex === "#fff")) return "#18181b";
+    if (scheme !== "light" && (hex === "#000000" || hex === "#000")) return "#ffffff";
+    return color;
+  }
+  function paintPiece(piece, color, pin) {
     var parent = isolate(piece);
     if (!parent) return;
     if (isPaint(parent)) {
@@ -262,18 +271,21 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
         return;
       }
       parent.setAttribute("data-csc-color", color);
-      parent.setAttribute("style", "color:" + color);
+      if (pin) parent.setAttribute("data-csc-pin", "1");
+      else parent.removeAttribute("data-csc-pin");
+      parent.setAttribute("style", "color:" + shownColor(color, pin));
       parent.removeAttribute("color");
       return;
     }
     if (!color) return;
     var span = document.createElement("span");
     span.setAttribute("data-csc-color", color);
-    span.setAttribute("style", "color:" + color);
+    if (pin) span.setAttribute("data-csc-pin", "1");
+    span.setAttribute("style", "color:" + shownColor(color, pin));
     parent.insertBefore(span, piece);
     span.appendChild(piece);
   }
-  function paintColor(el, color) {
+  function paintColor(el, color, pin) {
     var sel = document.getSelection();
     if (!sel || !sel.rangeCount) return;
     var range = sel.getRangeAt(0);
@@ -304,7 +316,55 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
       var piece = node;
       if (end < piece.nodeValue.length) piece.splitText(end);
       if (start > 0) piece = piece.splitText(start);
-      paintPiece(piece, color);
+      paintPiece(piece, color, pin);
+    }
+  }
+  function paintColorOf(node) {
+    var parent = node && node.parentNode;
+    while (parent && parent !== document.body) {
+      if (isPaint(parent)) {
+        var marked = parent.getAttribute("data-csc-color") || "";
+        if (marked) return marked;
+        var styled = /(?:^|[^-a-z])color\\s*:\\s*(#[0-9a-fA-F]{3,6})/i.exec(parent.getAttribute("style") || "");
+        return styled ? styled[1] : "";
+      }
+      parent = parent.parentNode;
+    }
+    return "";
+  }
+  function pinSelection(el, pin) {
+    var sel = document.getSelection();
+    if (!sel || !sel.rangeCount) return;
+    var range = sel.getRangeAt(0);
+    if (!el.contains(range.commonAncestorContainer) && range.commonAncestorContainer !== el) return;
+    if (range.collapsed) {
+      range = document.createRange();
+      range.selectNodeContents(el);
+    }
+    var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+    var nodes = [];
+    var text;
+    while ((text = walker.nextNode())) {
+      if (!text.nodeValue) continue;
+      try {
+        if (!range.intersectsNode(text)) continue;
+      } catch (err) {
+        continue;
+      }
+      nodes.push(text);
+    }
+    for (var i = nodes.length - 1; i >= 0; i--) {
+      var node = nodes[i];
+      var start = node === range.startContainer ? range.startOffset : 0;
+      var end = node === range.endContainer ? range.endOffset : node.nodeValue.length;
+      if (start < 0) start = 0;
+      if (end > node.nodeValue.length) end = node.nodeValue.length;
+      if (start >= end) continue;
+      var piece = node;
+      if (end < piece.nodeValue.length) piece.splitText(end);
+      if (start > 0) piece = piece.splitText(start);
+      var color = paintColorOf(piece);
+      if (color) paintPiece(piece, color, pin);
     }
   }
   window.addEventListener("message", function (event) {
@@ -348,7 +408,8 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
       }
       else if (data.name === "link" && data.href) document.execCommand("createLink", false, data.href);
       else if (data.name === "unlink") document.execCommand("unlink");
-      else if (data.name === "color") paintColor(el, data.value || "");
+      else if (data.name === "color") paintColor(el, data.value || "", data.pin === true);
+      else if (data.name === "keep") pinSelection(el, data.pin === true);
       post(Object.assign({ type: "input" }, payload(el)));
     }
   });
@@ -363,9 +424,9 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
 })();`;
 
 /** Injects the editor bridge into compiled preview HTML. Sends stay free of it. */
-export function editorPreviewHtml(html: string, interactive = true): string {
+export function editorPreviewHtml(html: string, interactive = true, scheme: "light" | "dark" = "dark"): string {
   if (!html.trim()) return "";
-  const source = PREVIEW_BRIDGE_SOURCE.replace("__INTERACTIVE__", interactive ? "true" : "false");
+  const source = PREVIEW_BRIDGE_SOURCE.replace("__INTERACTIVE__", interactive ? "true" : "false").replace("__SCHEME__", JSON.stringify(scheme));
   const tag = `<script>${source}</script>`;
   const marker = "</body>";
   const at = html.lastIndexOf(marker);

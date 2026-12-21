@@ -5,7 +5,7 @@ import { escapeHtml } from "./html";
 import { renderSection } from "./blocks/render-section";
 import type { EventBlockData } from "./event-data";
 import type { EmailLink } from "./section";
-import { injectLightSchemeStyle, tokensForLightPreview } from "./light-scheme";
+import { adaptDarkInk, injectLightSchemeStyle, tokensForLightPreview } from "./light-scheme";
 import type { EmailDesignTokens } from "./tokens";
 
 function propText(section: EmailSection, key: string): string {
@@ -149,6 +149,7 @@ export function compileEmailDocument(input: {
     const result = compileMjml(mjml, { validationLevel: "soft" });
     const withScheme = input.includeLightScheme ?? input.scheme !== "light";
     html = withScheme ? injectLightSchemeStyle(result.html, input.tokens) : result.html;
+    if (input.scheme !== "light") html = adaptDarkInk(html);
     for (const issue of result.errors ?? []) {
       const message = issue.formattedMessage || issue.message;
       if (message) errors.push(message);
