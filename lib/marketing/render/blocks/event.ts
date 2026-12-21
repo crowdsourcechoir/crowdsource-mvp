@@ -1,6 +1,7 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens, safeHref } from "../html";
 import { renderRichString } from "../inline";
+import { storedButtonTextColor } from "../button-color";
 import { assembleParts, buttonAfter, editorButton, fieldInner, fieldLook, fieldRole, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, roleDecor, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
@@ -91,6 +92,7 @@ export function renderEvent(section: EmailSection, ctx: SectionContext): Rendere
     align: "left",
     tokens: ctx.tokens,
     padding: "16px 0 0 0",
+    textColor: storedButtonTextColor(section.props),
   });
   if (!href || button?.missingHref) warnings.push("event href must be http(s) or mailto");
   return {

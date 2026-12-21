@@ -5,7 +5,8 @@ import EmailImageField from "@/components/marketing/EmailImageField";
 import Inspector from "@/components/marketing/editor/Inspector";
 import { editorPreviewHtml } from "@/components/marketing/editor/preview-bridge";
 import { insertBlock, moveBlock } from "@/lib/marketing/editor/block-order";
-import { applyFieldValue, applyHref, hrefFieldFor, moveButton } from "@/lib/marketing/editor/fields";
+import { applyButtonTextColor, applyFieldValue, applyHref, hrefFieldFor, moveButton } from "@/lib/marketing/editor/fields";
+import { BUTTON_TEXT_COLORS, storedButtonTextColor } from "@/lib/marketing/render/button-color";
 import { duplicateSection, newSection, sectionLabel } from "@/lib/marketing/editor/sections";
 import type { EmailSection, ImageRef, SectionType } from "@/lib/marketing/document/types";
 import { LOGO_WIDTHS } from "@/lib/marketing/render/brand";
@@ -462,6 +463,15 @@ export default function EmailEditor({
     setButtonEdit({ ...buttonEdit, href: next });
   }
 
+  function applyButtonColor(color: string) {
+    if (!buttonEdit) return;
+    const section = sections.find((item) => item.id === buttonEdit.sectionId);
+    if (!section) return;
+    const next = applyButtonTextColor(section, color);
+    if (next === section) return;
+    onChange(sections.map((item) => (item.id === section.id ? next : item)));
+  }
+
   return (
     <div className="relative rounded-md bg-[#1c1c1c] py-6 pl-48 pr-6">
       <div
@@ -548,7 +558,9 @@ export default function EmailEditor({
                           <ButtonBar
                             key={`${buttonEdit.sectionId}:${buttonEdit.href}`}
                             href={buttonEdit.href}
+                            color={storedButtonTextColor(sections.find((section) => section.id === buttonEdit.sectionId)?.props ?? {})}
                             onHref={applyButtonHref}
+                            onColor={applyButtonColor}
                             onMove={shiftButton}
                           />
                         ) : format?.sectionId === box.id ? (
@@ -969,11 +981,15 @@ function SectionPicker({ onInsert }: { onInsert: (type: SectionType) => void }) 
 
 function ButtonBar({
   href,
+  color,
   onHref,
+  onColor,
   onMove,
 }: {
   href: string;
+  color: string | null;
   onHref: (href: string) => void;
+  onColor: (color: string) => void;
   onMove: (direction: -1 | 1) => void;
 }) {
   const [value, setValue] = useState(href);
@@ -1000,6 +1016,23 @@ function ButtonBar({
         }}
         className="w-full bg-transparent px-1 py-1 text-xs text-white outline-none"
       />
+      <div className="flex flex-wrap items-center gap-1 px-1 py-0.5" role="group" aria-label="Button text color">
+        {BUTTON_TEXT_COLORS.map((item) => {
+          const selected = color?.toLowerCase() === item.hex.toLowerCase();
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-label={item.label}
+              aria-pressed={selected}
+              title={item.label}
+              onClick={() => onColor(item.hex)}
+              className={`h-5 w-5 rounded-full border ${selected ? "border-white" : "border-white/30"}`}
+              style={{ background: item.hex }}
+            />
+          );
+        })}
+      </div>
       <div className="flex">
         <ToolbarButton label="Move button up" onClick={() => onMove(-1)}>
           Up

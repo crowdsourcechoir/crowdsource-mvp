@@ -1,3 +1,4 @@
+import { BUTTON_TEXT_COLORS } from "./button-color";
 import type { EmailDesignTokens } from "./tokens";
 
 const LIGHT_CANVAS = "#ffffff";
@@ -28,6 +29,40 @@ function replacePaint(html: string, from: string, to: string, properties: string
   return next;
 }
 
+const BUTTON_ANCHOR = /<a\b[^>]*style="[^"]*display:inline-block;background:[^"]*"[^>]*>/gi;
+
+/** Keep button label colors out of the white-preview remap, then put them back. */
+function protectButtonLabels(html: string): { html: string; colors: string[] } {
+  const colors: string[] = [];
+  const next = html.replace(BUTTON_ANCHOR, (tag) =>
+    tag.replace(/(^|[^-a-z])(color\s*:\s*)(#[0-9a-fA-F]{3,8})/, (_match, boundary: string, property: string, hex: string) => {
+      const index = colors.length;
+      colors.push(hex);
+      return `${boundary}${property}__CSC_BTN_${index}__`;
+    })
+  );
+  return { html: next, colors };
+}
+
+function restoreButtonLabels(html: string, colors: string[]): string {
+  let next = html;
+  colors.forEach((hex, index) => {
+    next = next.replace(`__CSC_BTN_${index}__`, hex);
+  });
+  return next;
+}
+
+/** Default black labels turn white on the light button. A chosen color stays. */
+function paintDefaultButtonLabels(html: string, accent: string): string {
+  const brand = escapeRegExp(accent);
+  return html.replace(/<td\b[^>]*\bclass="([^"]*\bcsc-btn\b[^"]*)"[^>]*>[\s\S]*?<\/table>\s*<\/td>/gi, (block, className: string) => {
+    if (!/\bcsc-btn\b/.test(className) || /\bcsc-btn-ink\b/.test(className)) return block;
+    return block
+      .replace(new RegExp(`(background(?:-color)?:\\s*${brand}[^"]*?)color:\\s*#000000`, "gi"), "$1color:#ffffff")
+      .replace(new RegExp(`(bgcolor="${brand}"[\\s\\S]*?color:)#000000`, "gi"), "$1#ffffff");
+  });
+}
+
 /** Tokens for the editor's white preview. The saved email stays on the black design. */
 export function tokensForLightPreview(tokens: EmailDesignTokens): EmailDesignTokens {
   return {
@@ -51,7 +86,8 @@ export function tokensForLightPreview(tokens: EmailDesignTokens): EmailDesignTok
  */
 export function applyLightScheme(html: string, tokens: EmailDesignTokens): string {
   const accent = tokens.colors.brandOnLight;
-  let next = html;
+  const protectedLabels = protectButtonLabels(html);
+  let next = protectedLabels.html;
   next = replaceHex(next, tokens.colors.brand, accent);
   next = replaceHex(next, tokens.colors.link, accent);
   next = replacePaint(next, tokens.colors.canvas, LIGHT_CANVAS, ["background-color", "background"]);
@@ -59,10 +95,8 @@ export function applyLightScheme(html: string, tokens: EmailDesignTokens): strin
   next = replacePaint(next, tokens.colors.ink, LIGHT_INK, ["color"]);
   next = replacePaint(next, tokens.colors.muted, LIGHT_MUTED, ["color"]);
   next = replacePaint(next, "#f4f4f5", LIGHT_INK, ["color"]);
-  const brand = escapeRegExp(accent);
-  next = next.replace(new RegExp(`(background(?:-color)?:\\s*${brand}[^"]*?)color:\\s*#000000`, "gi"), "$1color:#ffffff");
-  next = next.replace(new RegExp(`(bgcolor="${brand}"[\\s\\S]*?color:)#000000`, "gi"), "$1#ffffff");
-  return next;
+  next = restoreButtonLabels(next, protectedLabels.colors);
+  return paintDefaultButtonLabels(next, accent);
 }
 
 function hexSelector(hex: string): string {
@@ -83,11 +117,12 @@ export function lightSchemeStyle(tokens: EmailDesignTokens): string {
 @media (prefers-color-scheme: light) {
   body, [style*="background-color:${canvas}"], [style*="background:${canvas}"], [bgcolor="${canvas}"] { background-color: ${LIGHT_CANVAS} !important; background: ${LIGHT_CANVAS} !important; }
   [style*="background-color:${surface}"], [style*="background:${surface}"], [bgcolor="${surface}"] { background-color: ${LIGHT_SURFACE} !important; background: ${LIGHT_SURFACE} !important; }
-  [style*="color:${ink}"] { color: ${LIGHT_INK} !important; }
+  [style*="color:${ink}"]:not([style*="display:inline-block;background:"]) { color: ${LIGHT_INK} !important; }
   [style*="color:${muted}"] { color: ${LIGHT_MUTED} !important; }
   [style*="color:${brand}"], [style*="color:${link}"], [style*="border-top:solid 1px ${brand}"] { color: ${accent} !important; border-color: ${accent} !important; }
   [style*="background:${brand}"], [style*="background-color:${brand}"], [bgcolor="${brand}"] { background: ${accent} !important; background-color: ${accent} !important; }
-  a[style*="background:${brand}"], a[style*="background-color:${brand}"] { color: #ffffff !important; }
+  td.csc-btn:not(.csc-btn-ink) a[style*="background:${brand}"], td.csc-btn:not(.csc-btn-ink) a[style*="background-color:${brand}"] { color: #ffffff !important; }
+  ${BUTTON_TEXT_COLORS.map((color) => `td.csc-btn-ink a[style*="color:${color.hex}"] { color: ${color.hex} !important; }`).join("\n  ")}
 }
 </style>`;
 }

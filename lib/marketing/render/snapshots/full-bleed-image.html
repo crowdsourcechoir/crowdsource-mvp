@@ -73,11 +73,16 @@
 @media (prefers-color-scheme: light) {
   body, [style*="background-color:#000000"], [style*="background:#000000"], [bgcolor="#000000"] { background-color: #ffffff !important; background: #ffffff !important; }
   [style*="background-color:#111111"], [style*="background:#111111"], [bgcolor="#111111"] { background-color: #f4f4f5 !important; background: #f4f4f5 !important; }
-  [style*="color:#ffffff"] { color: #18181b !important; }
+  [style*="color:#ffffff"]:not([style*="display:inline-block;background:"]) { color: #18181b !important; }
   [style*="color:#a1a1aa"] { color: #3f3f46 !important; }
   [style*="color:#CFFF81"], [style*="color:#CFFF81"], [style*="border-top:solid 1px #CFFF81"] { color: #6D28D9 !important; border-color: #6D28D9 !important; }
   [style*="background:#CFFF81"], [style*="background-color:#CFFF81"], [bgcolor="#CFFF81"] { background: #6D28D9 !important; background-color: #6D28D9 !important; }
-  a[style*="background:#CFFF81"], a[style*="background-color:#CFFF81"] { color: #ffffff !important; }
+  td.csc-btn:not(.csc-btn-ink) a[style*="background:#CFFF81"], td.csc-btn:not(.csc-btn-ink) a[style*="background-color:#CFFF81"] { color: #ffffff !important; }
+  td.csc-btn-ink a[style*="color:#CFFF81"] { color: #CFFF81 !important; }
+  td.csc-btn-ink a[style*="color:#6D28D9"] { color: #6D28D9 !important; }
+  td.csc-btn-ink a[style*="color:#FF4FA3"] { color: #FF4FA3 !important; }
+  td.csc-btn-ink a[style*="color:#000000"] { color: #000000 !important; }
+  td.csc-btn-ink a[style*="color:#ffffff"] { color: #ffffff !important; }
 }
 </style></head>
   <body style="word-spacing:normal;background-color:#000000;">

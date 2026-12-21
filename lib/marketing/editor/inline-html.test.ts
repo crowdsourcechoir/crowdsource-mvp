@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { applyFieldValue, applyHref, moveButton } from "./fields";
+import { applyButtonTextColor, applyFieldValue, applyHref, moveButton } from "./fields";
 import { htmlToInlineDoc, htmlToPlain, stripEditorLeak } from "./inline-html";
 import { emailStructureKey } from "./structure-key";
 import { moveBlock } from "./block-order";
@@ -214,5 +214,19 @@ assert.equal(nested.includes("#CFFF81"), false);
 const bridge = editorPreviewHtml("<html><body></body></html>");
 assert.equal(bridge.includes("foreColor"), false);
 assert.match(bridge, /data-csc-color/);
+
+const buttonSection: EmailSection = {
+  id: "hero",
+  type: "hero",
+  spacing: "medium",
+  background: "canvas",
+  align: "left",
+  hideOnMobile: false,
+  props: { title: "Hi", ctaLabel: "Go", ctaHref: "https://example.com/go" },
+};
+const pinkButton = applyButtonTextColor(buttonSection, "#ff4fa3");
+assert.equal(pinkButton.props.buttonTextColor, "#FF4FA3");
+assert.notEqual(emailStructureKey([pinkButton]), emailStructureKey([buttonSection]));
+assert.equal(applyButtonTextColor(buttonSection, "#123456"), buttonSection);
 
 console.log("email editor field tests passed");

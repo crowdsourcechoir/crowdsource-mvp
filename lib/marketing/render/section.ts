@@ -1,6 +1,7 @@
 import type { EmailSection, ImageRatio, ImageRef } from "../document/types";
 import { escapeHtml, escapePreservingTokens, safeHref } from "./html";
 import type { EventBlockData } from "./event-data";
+import { normalizeButtonTextColor } from "./button-color";
 import type { EmailDesignTokens, EmailTypeStyle } from "./tokens";
 
 export type EmailLink = { url: string; label: string };
@@ -195,13 +196,16 @@ export function mjButton(input: {
   /** Already escaped editor markup. Sends omit this and escape `label`. */
   labelHtml?: string;
   extraClass?: string;
+  /** Chosen label color. Omitted keeps the default ink so existing sends stay the same. */
+  textColor?: string | null;
 }): string {
   const outline = input.outline === true;
   const background = outline ? "transparent" : input.tokens.colors.brand;
-  const color = outline ? input.tokens.colors.link : input.tokens.colors.brandInk;
+  const chosen = normalizeButtonTextColor(input.textColor);
+  const color = chosen ?? (outline ? input.tokens.colors.link : input.tokens.colors.brandInk);
   const border = outline ? ` border="1px solid ${input.tokens.colors.link}"` : "";
   const button = input.tokens.button;
-  const css = ["csc-btn", input.extraClass].filter(Boolean).join(" ");
+  const css = ["csc-btn", chosen ? "csc-btn-ink" : "", input.extraClass].filter(Boolean).join(" ");
   const inner = input.labelHtml ?? escapePreservingTokens(input.label);
   return `<mj-button css-class="${css}" align="${input.align}" href="${escapeHtml(input.href)}" background-color="${escapeHtml(background)}" color="${escapeHtml(color)}"${border} font-family="${escapeHtml(input.tokens.fonts.ui)}" font-size="${button.fontSize}px" font-weight="700" border-radius="${input.tokens.radii.button}px" inner-padding="${button.paddingY}px ${button.paddingX}px" padding="${input.padding ?? "0"}">${inner}</mj-button>`;
 }
@@ -245,6 +249,7 @@ export function editorButton(input: {
   tokens: EmailDesignTokens;
   padding?: string;
   outline?: boolean;
+  textColor?: string | null;
 }): { mjml: string; missingHref: boolean } | null {
   const label = input.label.trim();
   const href = input.href;
@@ -258,6 +263,7 @@ export function editorButton(input: {
           tokens: input.tokens,
           outline: input.outline,
           padding: input.padding,
+          textColor: input.textColor,
         }),
         missingHref: false,
       };
@@ -280,6 +286,7 @@ export function editorButton(input: {
       tokens: input.tokens,
       outline: input.outline,
       padding: input.padding,
+      textColor: input.textColor,
     }),
     missingHref: Boolean(label) && !href,
   };

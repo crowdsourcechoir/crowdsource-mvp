@@ -1,4 +1,5 @@
 import type { EmailSection } from "@/lib/marketing/document/types";
+import { normalizeButtonTextColor } from "@/lib/marketing/render/button-color";
 import { htmlToInlineDoc, htmlToPlain, stripEditorLeak } from "@/lib/marketing/editor/inline-html";
 import { inlineMarksToHtml } from "@/lib/marketing/render/inline";
 
@@ -115,6 +116,12 @@ export function applyFieldValue(section: EmailSection, field: string, raw: strin
 
 export function applyHref(section: EmailSection, field: string, href: string): EmailSection {
   return { ...section, props: { ...section.props, [field]: href.trim() } };
+}
+
+export function applyButtonTextColor(section: EmailSection, value: string): EmailSection {
+  const color = normalizeButtonTextColor(value);
+  if (!color || section.props.buttonTextColor === color) return section;
+  return { ...section, props: { ...section.props, buttonTextColor: color } };
 }
 
 const HREF_FOR_LABEL: Record<string, string> = {

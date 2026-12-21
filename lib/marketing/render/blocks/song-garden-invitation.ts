@@ -1,6 +1,7 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens, safeHref } from "../html";
 import { plainTextToHtml, renderRichString } from "../inline";
+import { storedButtonTextColor } from "../button-color";
 import { assembleParts, buttonAfter, editorButton, fieldInner, fieldLook, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, roleDecor, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
@@ -66,6 +67,7 @@ export function renderSongGardenInvitation(section: EmailSection, ctx: SectionCo
     align,
     tokens: ctx.tokens,
     padding: "16px 0 0 0",
+    textColor: storedButtonTextColor(section.props),
   });
   if (button?.missingHref) warnings.push("song garden button href must be http(s) or mailto");
   const links = [

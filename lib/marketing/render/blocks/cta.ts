@@ -1,5 +1,6 @@
 import type { EmailSection } from "../../document/types";
 import { safeHref } from "../html";
+import { storedButtonTextColor } from "../button-color";
 import { editorButton, propString, sectionColors, wrapSection, type RenderedSection, type SectionContext } from "../section";
 
 export function renderCta(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -18,6 +19,7 @@ export function renderCta(section: EmailSection, ctx: SectionContext): RenderedS
     align,
     tokens: ctx.tokens,
     outline,
+    textColor: storedButtonTextColor(section.props),
   });
   const inner = button?.mjml ?? "";
   if (!href || button?.missingHref) warnings.push("cta href must be http(s) or mailto");

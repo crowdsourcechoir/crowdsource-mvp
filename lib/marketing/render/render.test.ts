@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { EmailDocument, EmailSection, SectionType } from "../document/types";
 import { compileEmailDocument } from "./compile";
+import { applyLightScheme } from "./light-scheme";
 import { personalizeEmail } from "./personalize";
 import { DEFAULT_EMAIL_TOKENS, resolveEmailTokens } from "./tokens";
 
@@ -431,5 +432,50 @@ assert.equal(marked.html.includes("<script"), false);
 const plain = compile([section("hero", { title: "Hi" }), footer]);
 assert.equal(plain.html.includes("csc-edit"), false);
 assert.equal(plain.html.includes("data-csc-field"), false);
+
+const colored = compile([
+  section("hero", {
+    title: "Hi",
+    ctaLabel: "Go",
+    ctaHref: "https://example.com/go",
+    buttonTextColor: "#FF4FA3",
+  }),
+  footer,
+]);
+assert.equal(colored.ok, true, colored.errors.join("; "));
+assert.match(colored.html, /class="csc-btn csc-btn-ink"/);
+assert.match(colored.html, /color:#FF4FA3/);
+const plainButton = compile([
+  section("hero", { title: "Hi", ctaLabel: "Go", ctaHref: "https://example.com/go" }),
+  footer,
+]);
+assert.equal(plainButton.html.includes('class="csc-btn csc-btn-ink"'), false);
+assert.match(plainButton.html, /class="csc-btn"/);
+assert.match(plainButton.html, /background:#CFFF81;color:#000000/);
+
+function lightPreview(color?: string) {
+  const compiled = compileEmailDocument({
+    document: document([
+      section("hero", {
+        title: "Hi",
+        ctaLabel: "Go",
+        ctaHref: "https://example.com/go",
+        ...(color ? { buttonTextColor: color } : {}),
+      }),
+      footer,
+    ]),
+    tokens: DEFAULT_EMAIL_TOKENS,
+    companyName: "CSC",
+    physicalAddress: "Seattle",
+    scheme: "light",
+    includeLightScheme: false,
+  });
+  assert.equal(compiled.ok, true, compiled.errors.join("; "));
+  return applyLightScheme(compiled.html, DEFAULT_EMAIL_TOKENS);
+}
+assert.match(lightPreview(), /background:#6D28D9;color:#ffffff/);
+assert.match(lightPreview("#FF4FA3"), /background:#6D28D9;color:#FF4FA3/);
+assert.match(lightPreview("#000000"), /background:#6D28D9;color:#000000/);
+assert.match(lightPreview("#CFFF81"), /background:#6D28D9;color:#CFFF81/);
 
 console.log("marketing render tests ok");

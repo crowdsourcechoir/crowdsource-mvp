@@ -9,7 +9,7 @@ assert.equal(light.colors.brand, "#6D28D9");
 assert.equal(light.colors.link, "#6D28D9");
 
 const painted = applyLightScheme(
-  '<body style="background-color:#000000;"><p style="color:#ffffff;">Hello</p><a style="color:#CFFF81;">Site</a><a style="background:#CFFF81;color:#000000;">Go</a></body>',
+  '<body style="background-color:#000000;"><p style="color:#ffffff;">Hello</p><a style="color:#CFFF81;">Site</a><td class="csc-btn"><table><tr><td bgcolor="#CFFF81"><a style="display:inline-block;background:#CFFF81;color:#000000;">Go</a></td></tr></table></td></body>',
   DEFAULT_EMAIL_TOKENS
 );
 assert.match(painted, /background-color:#ffffff/);
@@ -18,8 +18,19 @@ assert.match(painted, /color:#6D28D9/);
 assert.match(painted, /background:#6D28D9;color:#ffffff/);
 assert.equal(painted.includes("#CFFF81"), false);
 
+const chosen = applyLightScheme(
+  '<td class="csc-btn csc-btn-ink"><table><tr><td bgcolor="#CFFF81"><a style="display:inline-block;background:#CFFF81;color:#FF4FA3;">Go</a></td></tr></table></td><td class="csc-btn csc-btn-ink"><table><tr><td bgcolor="#CFFF81"><a style="display:inline-block;background:#CFFF81;color:#000000;">Stay</a></td></tr></table></td><td class="csc-btn csc-btn-ink"><table><tr><td bgcolor="#CFFF81"><a style="display:inline-block;background:#CFFF81;color:#CFFF81;">Lime</a></td></tr></table></td><td class="csc-btn csc-btn-ink"><table><tr><td bgcolor="#6D28D9"><a style="display:inline-block;background:#6D28D9;color:#ffffff;">White</a></td></tr></table></td>',
+  DEFAULT_EMAIL_TOKENS
+);
+assert.match(chosen, /background:#6D28D9;color:#FF4FA3/);
+assert.match(chosen, /background:#6D28D9;color:#000000/);
+assert.match(chosen, /background:#6D28D9;color:#CFFF81/);
+assert.match(chosen, /background:#6D28D9;color:#ffffff/);
+
 const css = lightSchemeStyle(DEFAULT_EMAIL_TOKENS);
 assert.match(css, /prefers-color-scheme: light/);
 assert.match(css, /#6D28D9/);
+assert.match(css, /csc-btn-ink/);
+assert.match(css, /#FF4FA3/);
 
 console.log("light scheme tests passed");
