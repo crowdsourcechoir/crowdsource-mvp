@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { resolveHeadingMark } from "./heading-marks";
-import { humanTechWeekSlides, withHumanTechPhone } from "./human-tech-week";
+import { humanTechWeekSlides, withHumanTechDeck, withHumanTechPhone } from "./human-tech-week";
 
 const older = [
   "/pitch/library/conductor.jpg",
@@ -77,5 +77,62 @@ assert.equal(
   savedImage && "imageAlt" in savedImage ? savedImage.imageAlt : "",
   "Phone screen with a lime Song Garden kicker above the Human+Tech Week logo, showing a person recording a selfie video singing"
 );
+
+const enhancements = withHumanTechDeck([
+  {
+    id: "imagine",
+    image: "/pitch/library/stage-wide-company.jpg",
+    imageAlt: "Stage",
+    blocks: [
+      {
+        type: "heading2",
+        text: "Synchronized Audience Lighting",
+        image: "/pitch/library/human-tech-week-phone.jpg",
+        imageAlt: "Phone",
+      },
+      {
+        type: "heading2",
+        text: "Immersive Acoustics",
+        image: "/pitch/library/composing-the-anthem.jpg",
+      },
+      {
+        type: "heading2",
+        text: "Live Recording",
+        image: "/pitch/library/faces-mural-djembe.jpg",
+      },
+      {
+        type: "heading2",
+        text: "Next-day Anthem release",
+        image: "/pitch/library/let-it-live-on.jpg",
+      },
+      {
+        type: "heading2",
+        text: "Digital Streaming Release",
+        image: "/pitch/library/let-it-live-on.jpg",
+      },
+      {
+        type: "heading2",
+        text: "1. SOURCE — Invite the week.",
+        image: "/pitch/library/human-tech-week-phone.jpg",
+      },
+      {
+        type: "heading2",
+        text: "Live Recording",
+        image: "/uploads/custom-recording.jpg",
+        imageAlt: "A photo chosen in the editor",
+      },
+    ],
+  },
+]);
+const enhancementImages = (enhancements[0]?.blocks ?? []).map((block) => ("image" in block ? block.image : ""));
+assert.deepEqual(enhancementImages, [
+  "/pitch/library/htw-audience-lighting.jpg",
+  "/pitch/library/htw-immersive-acoustics.jpg",
+  "/pitch/library/htw-live-recording.jpg",
+  "/pitch/library/htw-next-day-release.jpg",
+  "/pitch/library/htw-streaming-release.jpg",
+  "/pitch/library/human-tech-week-phone.jpg",
+  "/uploads/custom-recording.jpg",
+]);
 
 console.log("human tech week pitch ok");

@@ -6,7 +6,7 @@ import {
   HUMAN_TECH_WEEK_NAME,
   HUMAN_TECH_WEEK_PROMPT,
   humanTechWeekSlides,
-  withHumanTechPhone,
+  withHumanTechDeck,
 } from "@/lib/pitches/human-tech-week";
 import { NAFSA_LA_NAME, NAFSA_LA_PROMPT, nafsaLaSlides } from "@/lib/pitches/nafsa-la";
 import { NAFSA_NAME, NAFSA_PROMPT, nafsaSlides } from "@/lib/pitches/nafsa";
@@ -1281,7 +1281,7 @@ export function listLoadedPitches(
     nafsaLaOverride?.slides && nafsaLaOverride.slides.length > 0
       ? cloneSlides(nafsaLaOverride.slides)
       : cloneSlides(nafsaLaSlides);
-  const humanTechDeck = withHumanTechPhone(
+  const humanTechDeck = withHumanTechDeck(
     humanTechOverride?.slides && humanTechOverride.slides.length > 0
       ? cloneSlides(humanTechOverride.slides)
       : cloneSlides(humanTechWeekSlides)

@@ -117,6 +117,36 @@ export const PHOTO_LIBRARY: readonly LibraryPhoto[] = [
     source: "story",
   },
   {
+    id: "htw-audience-lighting",
+    src: "/pitch/library/htw-audience-lighting.jpg",
+    alt: "A conference audience wearing LED lanyards that glow lime, magenta, and cyan in one synchronized wave",
+    source: "story",
+  },
+  {
+    id: "htw-immersive-acoustics",
+    src: "/pitch/library/htw-immersive-acoustics.jpg",
+    alt: "Four singers inside expanding rings of magenta and cyan light, with speakers on both sides",
+    source: "story",
+  },
+  {
+    id: "htw-live-recording",
+    src: "/pitch/library/htw-live-recording.jpg",
+    alt: "Cameras, stage microphones, and a multitrack recorder capturing a choir premiere in front of the faces mural",
+    source: "story",
+  },
+  {
+    id: "htw-next-day-release",
+    src: "/pitch/library/htw-next-day-release.jpg",
+    alt: "Two people watching the produced Anthem music video on a laptop the day after the premiere",
+    source: "story",
+  },
+  {
+    id: "htw-streaming-release",
+    src: "/pitch/library/htw-streaming-release.jpg",
+    alt: "A laptop and a phone showing the Crowdsource Choir Anthem ready to stream",
+    source: "story",
+  },
+  {
     id: "fan-chant-arena",
     src: "/fan-chant/arena.jpg",
     alt: "A packed arena under purple light, hands up, the screen still dark",

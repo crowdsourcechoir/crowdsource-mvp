@@ -43,6 +43,11 @@ assert.deepEqual(
     "composing-the-anthem",
     "anthem-undeniable-moment",
     "let-it-live-on",
+    "htw-audience-lighting",
+    "htw-immersive-acoustics",
+    "htw-live-recording",
+    "htw-next-day-release",
+    "htw-streaming-release",
   ],
 );
 

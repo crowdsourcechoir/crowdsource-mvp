@@ -1,5 +1,6 @@
-import type { PitchSlide } from "@/app/sobeca-song-garden/content";
+import type { CopyBlock, PitchSlide } from "@/app/sobeca-song-garden/content";
 import { libraryPhoto } from "@/lib/pitches/photo-library";
+import { plainPitchText } from "@/lib/pitches/rich-text";
 
 const PREVIOUS_PHONE_SRC = "/pitch/library/song-garden-phone-selfie.jpg";
 const PREVIOUS_PHONE_ALT =
@@ -14,6 +15,71 @@ export function withHumanTechPhone<T>(slides: T[]): T[] {
     .split(PREVIOUS_PHONE_ALT)
     .join(phone.alt);
   return JSON.parse(json) as T[];
+}
+
+const ENHANCEMENT_IMAGES = [
+  {
+    heading: "synchronized audience lighting",
+    previous: ["/pitch/library/human-tech-week-phone.jpg"],
+    photo: libraryPhoto("htw-audience-lighting"),
+  },
+  {
+    heading: "immersive acoustics",
+    previous: ["/pitch/library/composing-the-anthem.jpg"],
+    photo: libraryPhoto("htw-immersive-acoustics"),
+  },
+  {
+    heading: "live recording",
+    previous: ["/pitch/library/faces-mural-djembe.jpg"],
+    photo: libraryPhoto("htw-live-recording"),
+  },
+  {
+    heading: "next-day anthem release",
+    previous: ["/pitch/library/let-it-live-on.jpg"],
+    photo: libraryPhoto("htw-next-day-release"),
+  },
+  {
+    heading: "digital streaming release",
+    previous: ["/pitch/library/let-it-live-on.jpg"],
+    photo: libraryPhoto("htw-streaming-release"),
+  },
+] as const;
+
+function enhancementFor(text: string) {
+  const heading = plainPitchText(text).trim().toLowerCase();
+  return ENHANCEMENT_IMAGES.find((item) => item.heading === heading);
+}
+
+function withEnhancementImage(block: CopyBlock, previous: readonly string[], photo: { src: string; alt: string }): CopyBlock {
+  if (!("text" in block)) return block;
+  const current = block.image;
+  if (!current || (current !== photo.src && !previous.includes(current))) return block;
+  return { ...block, image: photo.src, imageAlt: photo.alt };
+}
+
+/**
+ * The saved "Imagine what else is possible" rows still point at reused library photos.
+ * Serve a frame made for each enhancement, and leave any photo chosen later in the editor.
+ */
+export function withHumanTechEnhancementImages(slides: PitchSlide[]): PitchSlide[] {
+  return slides.map((slide) => {
+    const blocks = slide.blocks.map((block, index) => {
+      if (!("text" in block)) return block;
+      const match = enhancementFor(block.text);
+      if (match) return withEnhancementImage(block, match.previous, match.photo);
+      const previous = slide.blocks[index - 1];
+      if (!previous || !("text" in previous)) return block;
+      const beside = enhancementFor(previous.text);
+      if (!beside || !block.image) return block;
+      return withEnhancementImage(block, beside.previous, beside.photo);
+    });
+    return { ...slide, blocks };
+  });
+}
+
+/** Phone mark first, then the enhancement frames on the saved Human+Tech Week deck. */
+export function withHumanTechDeck(slides: PitchSlide[]): PitchSlide[] {
+  return withHumanTechEnhancementImages(withHumanTechPhone(slides));
 }
 
 /** Anthem investment pitch for the Human+Tech Week 2027 grand opening. */
