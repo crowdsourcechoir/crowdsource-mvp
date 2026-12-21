@@ -137,6 +137,7 @@ export default function EmailEditor({
   onChange,
   onEdit,
   onShowSignature,
+  onSignatureHtml,
   onShowLogo,
   onLogoWidth,
   onUndo,
@@ -155,6 +156,7 @@ export default function EmailEditor({
   onChange: (sections: EmailSection[]) => void;
   onEdit: (key: string, sections: EmailSection[]) => void;
   onShowSignature: (show: boolean) => void;
+  onSignatureHtml: (html: string) => void;
   onShowLogo: (show: boolean) => void;
   onLogoWidth: (width: number) => void;
   onUndo: () => void;
@@ -295,13 +297,18 @@ export default function EmailEditor({
               width: typeof data.width === "number" ? data.width : 0,
             });
           } else setLink(null);
+          if (data.field === "unsubscribeLabel") setLink(null);
           setFormat(data.field === "image" ? null : { sectionId: data.sectionId, field: data.field });
           setStyleRole(data.style || "");
           setLinkDraft(false);
         }
       }
       if ((data.type === "input" || data.type === "commit") && data.field) {
-        const raw = data.rich || data.field === "body" || data.field === "text" || data.field === "bio" ? data.html || data.text || "" : data.text || "";
+        const raw = data.rich || data.field === "body" || data.field === "text" || data.field === "bio" || data.field === "unsubscribeLabel" || data.field === "companyName" || data.field === "physicalAddress" || data.field === "signature" ? data.html || data.text || "" : data.text || "";
+        if (data.field === "signature") {
+          onSignatureHtml(raw);
+          return;
+        }
         const next = sections.map((section) =>
           section.id === data.sectionId ? applyFieldStyle(applyFieldValue(section, data.field!, raw), data.field!, data.style) : section
         );
@@ -310,7 +317,7 @@ export default function EmailEditor({
     }
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [onEdit, onRedo, onUndo, sections]);
+  }, [onEdit, onRedo, onSignatureHtml, onUndo, sections]);
 
   useEffect(() => {
     function onPointerDown(event: PointerEvent) {

@@ -5,6 +5,8 @@ import {
   ensureEmailSignature,
   ensureEmailSignatureHtml,
   hasEmailSignature,
+  cleanSignatureHtml,
+  ensureMarketingSignatureHtml,
   markEditorSignature,
   stripEmailSignature,
 } from "./signature";
@@ -42,8 +44,18 @@ assert.match(html, />Crowdsource Choir<\/a>/);
 assert.ok(html.includes("</body>"));
 assert.equal(ensureEmailSignatureHtml(html), html);
 const marked = markEditorSignature(html);
-assert.match(marked, /class="csc-sec-signature"/);
+assert.match(marked, /csc-sec-signature/);
+assert.match(marked, /data-csc-field="signature"/);
 assert.match(marked, /Joel DeJong/);
 assert.equal(markEditorSignature("<p>Hi</p>"), "<p>Hi</p>");
+const custom = cleanSignatureHtml('We Are the Show<br><span data-csc-color="#FF4FA3" style="color:#FF4FA3">Stay pink</span><script>alert(1)</script>');
+assert.match(custom, /We Are the Show/);
+assert.match(custom, /data-csc-color="#FF4FA3"/);
+assert.equal(custom.includes("script"), false);
+const customSigned = ensureMarketingSignatureHtml("<html><body><p>Hi</p></body></html>", { color: "#f4f4f5", link: "#CFFF81" }, custom);
+assert.match(customSigned, /We Are the Show/);
+assert.match(customSigned, /color:#FF4FA3/);
+assert.match(customSigned, /data-csc-signature="1"/);
+assert.equal(customSigned.includes("Joel DeJong"), false);
 
 console.log("signature and website link tests passed");

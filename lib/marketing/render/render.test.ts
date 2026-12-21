@@ -521,4 +521,23 @@ const kept = compile([
 assert.match(kept.html, /data-csc-pin="1"/);
 assert.match(kept.html, /color:#000000/);
 
+const pinkUnsubscribe = compile([
+  section("footer", {
+    companyName: "CSC",
+    physicalAddress: "Seattle",
+    showUnsubscribe: true,
+    unsubscribeLabel: '<span data-csc-color="#FF4FA3">Unsubscribe</span>',
+  }),
+]);
+assert.match(pinkUnsubscribe.html, /href="\{\{unsubscribe_url\}\}" data-csc-color="#FF4FA3" style="color:#FF4FA3/);
+const blackUnsubscribe = compile([
+  section("footer", {
+    companyName: "CSC",
+    physicalAddress: "Seattle",
+    showUnsubscribe: true,
+    unsubscribeLabel: '<span data-csc-color="#000000">Unsubscribe</span>',
+  }),
+]);
+assert.match(blackUnsubscribe.html, /data-csc-color="#000000"[^>]*color:#ffffff/);
+
 console.log("marketing render tests ok");

@@ -1,4 +1,4 @@
-import { ensureEmailSignature, ensureEmailSignatureHtml } from "../../sales/outreach/signature";
+import { ensureMarketingSignature, ensureMarketingSignatureHtml } from "../../sales/outreach/signature";
 import { personalizeEmail } from "../render/personalize";
 import type { EmailDocument } from "../document/types";
 import type { OutboundEmail } from "../providers/types";
@@ -50,8 +50,8 @@ export function messageForRecipient(input: {
     from: formatFrom(input.prepared.fromName, input.prepared.fromEmail),
     replyTo: input.prepared.replyTo,
     subject: input.subject,
-    html: showSignature ? ensureEmailSignatureHtml(personalized.html) : personalized.html,
-    text: showSignature ? ensureEmailSignature(personalized.text) : personalized.text,
+    html: showSignature ? ensureMarketingSignatureHtml(personalized.html, undefined, input.prepared.document.signatureHtml) : personalized.html,
+    text: showSignature ? ensureMarketingSignature(personalized.text, input.prepared.document.signatureHtml) : personalized.text,
     headers: listHeaders(input.unsubscribe),
   };
 }

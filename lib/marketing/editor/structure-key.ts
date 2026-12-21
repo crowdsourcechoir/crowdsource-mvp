@@ -24,6 +24,7 @@ const COPY_KEYS = new Set([
   "bio",
   "companyName",
   "physicalAddress",
+  "unsubscribeLabel",
 ]);
 
 function structureProps(props: Record<string, unknown>): Record<string, unknown> {

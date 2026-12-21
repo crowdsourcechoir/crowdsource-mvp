@@ -50,6 +50,8 @@ export type EmailDocument = {
   };
   /** Omitted or true keeps Joel's signature. False removes it from this email only. */
   showSignature?: boolean;
+  /** Edited signature HTML for this email. Omitted keeps the default signature. */
+  signatureHtml?: string;
   /** Omitted or true keeps the wordmark. False removes it from this email only. */
   showLogo?: boolean;
   /** Wordmark width in pixels. Omitted uses 220. */

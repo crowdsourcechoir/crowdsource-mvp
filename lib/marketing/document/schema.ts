@@ -24,6 +24,7 @@ export const emailDocumentSchema = z.object({
     }),
   }),
   showSignature: z.boolean().optional(),
+  signatureHtml: z.string().optional(),
   showLogo: z.boolean().optional(),
   logoWidth: z.number().optional(),
   sections: z.array(sectionSchema),

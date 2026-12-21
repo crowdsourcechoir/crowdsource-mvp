@@ -93,11 +93,79 @@ export function emailSignatureHtml(tone?: SignatureTone): string {
   return `<p style="margin:${margin} 0 0;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45;color:${color};">${lines}</p>`;
 }
 
-/** Marks the appended signature so the email editor can select and delete it. Sends stay unmarked. */
+/** Keep signature edits to line breaks, links, and email text colors. */
+export function cleanSignatureHtml(raw: string): string {
+  let html = raw
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<\/?(?:script|style|iframe|object)[^>]*>/gi, "")
+    .replace(/<\/(?:p|div)>/gi, "<br>")
+    .replace(/<(?:p|div)\b[^>]*>/gi, "");
+  html = html.replace(/<(?!\/?(?:br|span|a|strong|b|em|i|u)\b)[^>]*>/gi, "");
+  html = html.replace(/<span\b([^>]*)>/gi, (_full, attrs: string) => {
+    const color = /data-csc-color="([^"]+)"/i.exec(attrs)?.[1] ?? "";
+    const pin = /data-csc-pin=/i.test(attrs) ? ' data-csc-pin="1"' : "";
+    return color ? `<span data-csc-color="${color}"${pin} style="color:${color}">` : "";
+  });
+  html = html.replace(/<a\b([^>]*)>/gi, (_full, attrs: string) => {
+    const href = /href="([^"]*)"/i.exec(attrs)?.[1] ?? "";
+    const color = /data-csc-color="([^"]+)"/i.exec(attrs)?.[1] ?? /(?:^|[^-a-z])color\s*:\s*([^;"']+)/i.exec(attrs)?.[1] ?? "";
+    if (!/^https?:\/\//i.test(href) && !/^mailto:/i.test(href)) return "";
+    const paint = color ? ` data-csc-color="${color}" style="color:${color};text-decoration:underline"` : ' style="text-decoration:underline"';
+    return `<a href="${href}"${paint}>`;
+  });
+  return html.replace(/(<br>\s*)+$/i, "").trim();
+}
+
+export function signaturePlainText(html: string): string {
+  return html
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&#39;/g, "'")
+    .replace(/&mdash;/g, "—")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** Campaign signature. A saved edit replaces the default block for this email only. */
+export function marketingSignatureHtml(tone?: SignatureTone, custom?: string): string {
+  const cleaned = custom?.trim() ? cleanSignatureHtml(custom) : "";
+  if (!cleaned) return emailSignatureHtml(tone);
+  const color = tone?.color ?? "#222222";
+  const margin = tone ? "16px" : "24px";
+  return `<p data-csc-signature="1" style="margin:${margin} 0 0;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.45;color:${color};">${cleaned}</p>`;
+}
+
+export function ensureMarketingSignatureHtml(html: string, tone?: SignatureTone, custom?: string): string {
+  const cleaned = custom?.trim() ? cleanSignatureHtml(custom) : "";
+  if (!cleaned) return ensureEmailSignatureHtml(html, tone);
+  const chosen = tone ?? (html ? signatureToneForHtml(html) : undefined);
+  const block = marketingSignatureHtml(chosen, cleaned);
+  if (!html) return block;
+  if (/data-csc-signature="1"/i.test(html) || hasEmailSignature(html)) {
+    return html.replace(/<p\b[^>]*(?:data-csc-signature="1"|American Songwriter)[\s\S]*?<\/p>/i, block);
+  }
+  if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, `${block}</body>`);
+  return `${html}${block}`;
+}
+
+export function ensureMarketingSignature(body: string, custom?: string): string {
+  const cleaned = custom?.trim() ? cleanSignatureHtml(custom) : "";
+  if (!cleaned) return ensureEmailSignature(body);
+  const plain = signaturePlainText(cleaned);
+  const stripped = stripEmailSignature(body ?? "");
+  if (stripped.includes(plain)) return stripped.replace(/\s+$/, "");
+  const base = stripped.replace(/\s+$/, "");
+  if (!base) return plain;
+  return `${base}\n\n${plain}`;
+}
+
+/** Marks the appended signature so the email editor can select, recolor, and delete it. Sends stay unmarked. */
 export function markEditorSignature(html: string): string {
   return html.replace(
-    /<p style="(margin:(?:16|24)px 0 0;font-family:Arial,Helvetica,sans-serif;)/,
-    '<p class="csc-sec-signature" style="$1'
+    /<p(?:\s+data-csc-signature="1")? style="(margin:(?:16|24)px 0 0;font-family:Arial,Helvetica,sans-serif;)/,
+    '<p class="csc-sec-signature csc-edit" data-csc-section="signature" data-csc-field="signature" data-csc-rich="1" style="$1'
   );
 }
 

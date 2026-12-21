@@ -44,6 +44,7 @@ function draftKey(input: {
   segmentId: string;
   sections: EmailSection[];
   showSignature: boolean;
+  signatureHtml: string;
   showLogo: boolean;
   logoWidth: number;
 }): string {
@@ -57,6 +58,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
   const [email, setEmail] = useState<MarketingEmail | null>(null);
   const [sections, setSections] = useState<EmailSection[]>([]);
   const [showSignature, setShowSignature] = useState(true);
+  const [signatureHtml, setSignatureHtml] = useState("");
   const [showLogo, setShowLogo] = useState(true);
   const [logoWidth, setLogoWidth] = useState(220);
   const [tokens, setTokens] = useState<EmailDesignTokens>(DEFAULT_EMAIL_TOKENS);
@@ -83,10 +85,11 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const previewRequest = useRef(0);
-  const past = useRef<{ sections: EmailSection[]; showSignature: boolean; showLogo: boolean; logoWidth: number }[]>([]);
-  const future = useRef<{ sections: EmailSection[]; showSignature: boolean; showLogo: boolean; logoWidth: number }[]>([]);
+  const past = useRef<{ sections: EmailSection[]; showSignature: boolean; signatureHtml: string; showLogo: boolean; logoWidth: number }[]>([]);
+  const future = useRef<{ sections: EmailSection[]; showSignature: boolean; signatureHtml: string; showLogo: boolean; logoWidth: number }[]>([]);
   const sectionsRef = useRef(sections);
   const showSignatureRef = useRef(showSignature);
+  const signatureHtmlRef = useRef(signatureHtml);
   const showLogoRef = useRef(showLogo);
   const logoWidthRef = useRef(logoWidth);
   const gesture = useRef<string | null>(null);
@@ -95,6 +98,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
   const ready = useRef(false);
   sectionsRef.current = sections;
   showSignatureRef.current = showSignature;
+  signatureHtmlRef.current = signatureHtml;
   showLogoRef.current = showLogo;
   logoWidthRef.current = logoWidth;
 
@@ -104,6 +108,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
     if (!res.ok) throw new Error(data.error ?? "Failed to load campaign");
     const nextSections = withEditableBody(Array.isArray(data.document?.sections) ? data.document.sections : []);
     const nextShowSignature = data.document?.showSignature !== false;
+    const nextSignatureHtml = typeof data.document?.signatureHtml === "string" ? data.document.signatureHtml : "";
     const nextShowLogo = data.document?.showLogo !== false;
     const nextLogoWidth = typeof data.document?.logoWidth === "number" ? data.document.logoWidth : 220;
     const nextEmail = data.emails?.[0] ?? null;
@@ -113,6 +118,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
     setEmail(nextEmail);
     setSections(nextSections);
     setShowSignature(nextShowSignature);
+    setSignatureHtml(nextSignatureHtml);
     setShowLogo(nextShowLogo);
     setLogoWidth(nextLogoWidth);
     setSegments(data.segments ?? []);
@@ -129,6 +135,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
       segmentId: nextEmail?.segmentId ?? "",
       sections: nextSections,
       showSignature: nextShowSignature,
+      signatureHtml: nextSignatureHtml,
       showLogo: nextShowLogo,
       logoWidth: nextLogoWidth,
     });
@@ -183,6 +190,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
           previewText: email?.previewText ?? "",
           editor: !previewMode,
           showSignature,
+          signatureHtml: signatureHtmlRef.current,
           showLogo,
           logoWidth,
           scheme,
@@ -215,6 +223,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
         segmentId: email.segmentId ?? "",
         sections,
         showSignature,
+        signatureHtml,
         showLogo,
         logoWidth,
       })
@@ -240,6 +249,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
             segmentId: email.segmentId,
             sections,
             showSignature,
+            signatureHtml,
             showLogo,
             logoWidth,
           }),
@@ -258,7 +268,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
         return null;
       }
     },
-    [campaign, campaignId, currentKey, documentId, email, sections, showSignature, showLogo, logoWidth]
+    [campaign, campaignId, currentKey, documentId, email, sections, showSignature, signatureHtml, showLogo, logoWidth]
   );
 
   useEffect(() => {
@@ -273,6 +283,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
     return {
       sections: sectionsRef.current,
       showSignature: showSignatureRef.current,
+      signatureHtml: signatureHtmlRef.current,
       showLogo: showLogoRef.current,
       logoWidth: logoWidthRef.current,
     };
@@ -289,6 +300,15 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
     remember();
     gesture.current = null;
     setShowSignature(next);
+  }
+
+  function editSignature(html: string) {
+    if (html === signatureHtmlRef.current) return;
+    if (gesture.current !== "signature") {
+      remember();
+      gesture.current = "signature";
+    }
+    setSignatureHtml(html);
   }
 
   function changeLogo(next: boolean) {
@@ -328,6 +348,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
     gesture.current = null;
     setSections(prev.sections);
     setShowSignature(prev.showSignature);
+    setSignatureHtml(prev.signatureHtml);
     setShowLogo(prev.showLogo);
     setLogoWidth(prev.logoWidth);
     setPreviewEpoch((epoch) => epoch + 1);
@@ -340,6 +361,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
     gesture.current = null;
     setSections(next.sections);
     setShowSignature(next.showSignature);
+    setSignatureHtml(next.signatureHtml);
     setShowLogo(next.showLogo);
     setLogoWidth(next.logoWidth);
     setPreviewEpoch((epoch) => epoch + 1);
@@ -572,6 +594,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
         onChange={commitSections}
         onEdit={editSections}
         onShowSignature={changeSignature}
+        onSignatureHtml={editSignature}
         onShowLogo={changeLogo}
         onLogoWidth={changeLogoWidth}
         onUndo={undo}

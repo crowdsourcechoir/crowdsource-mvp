@@ -47,6 +47,9 @@ const INLINE_FIELDS = new Set([
   "leftHeading",
   "rightHeading",
   "attribution",
+  "unsubscribeLabel",
+  "companyName",
+  "physicalAddress",
 ]);
 
 function hasFormatting(value: unknown): boolean {
@@ -104,14 +107,16 @@ export function applyFieldValue(section: EmailSection, field: string, raw: strin
       },
     };
   }
+  if (field === "unsubscribeLabel") {
+    const stored = storedInline(raw).replace(/<\/?a\b[^>]*>/gi, "");
+    const plain = htmlToPlain(stored);
+    return { ...section, props: { ...section.props, unsubscribeLabel: plain ? stored : "Unsubscribe", showUnsubscribe: true } };
+  }
+  if (field === "companyName" || field === "physicalAddress") {
+    return { ...section, props: { ...section.props, [field]: storedInline(raw), showUnsubscribe: true } };
+  }
   if (INLINE_FIELDS.has(field)) {
     return { ...section, props: { ...section.props, [field]: storedInline(raw) } };
-  }
-  if (field === "companyName") {
-    return { ...section, props: { ...section.props, companyName: value, showUnsubscribe: true } };
-  }
-  if (field === "physicalAddress") {
-    return { ...section, props: { ...section.props, physicalAddress: value, showUnsubscribe: true } };
   }
   return { ...section, props: { ...section.props, [field]: value } };
 }

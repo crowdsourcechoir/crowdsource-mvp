@@ -105,6 +105,38 @@ if (editorView.ok && delivered.ok) {
 }
 const renamedFooter = applyFieldValue(footer, "companyName", "Choir");
 assert.equal(renamedFooter.props.showUnsubscribe, true);
+const coloredFooter = applyFieldValue(footer, "physicalAddress", '<span data-csc-color="#FF4FA3">We Are the Show</span>');
+assert.match(String(coloredFooter.props.physicalAddress), /data-csc-color="#FF4FA3"/);
+assert.equal(coloredFooter.props.showUnsubscribe, true);
+const footerColorView = compile([coloredFooter], false);
+assert.equal(footerColorView.ok, true);
+if (footerColorView.ok) {
+  assert.match(footerColorView.html, /We Are the Show/);
+  assert.match(footerColorView.html, /data-csc-color="#FF4FA3"/);
+  assert.match(footerColorView.html, /color:#FF4FA3/);
+}
+const coloredUnsubscribe = applyFieldValue(footer, "unsubscribeLabel", '<span data-csc-color="#FF4FA3">Unsubscribe</span>');
+assert.match(String(coloredUnsubscribe.props.unsubscribeLabel), /data-csc-color="#FF4FA3"/);
+assert.equal(coloredUnsubscribe.props.showUnsubscribe, true);
+const emptiedUnsubscribe = applyFieldValue(footer, "unsubscribeLabel", "");
+assert.equal(emptiedUnsubscribe.props.unsubscribeLabel, "Unsubscribe");
+const linkedUnsubscribe = applyFieldValue(footer, "unsubscribeLabel", '<a href="https://example.com">Leave</a>');
+assert.equal(String(linkedUnsubscribe.props.unsubscribeLabel).includes("<a "), false);
+assert.match(String(linkedUnsubscribe.props.unsubscribeLabel), /Leave/);
+const unsubscribeView = compile([coloredUnsubscribe], false);
+assert.equal(unsubscribeView.ok, true);
+if (unsubscribeView.ok) {
+  assert.match(unsubscribeView.html, /data-csc-color="#FF4FA3"/);
+  assert.match(unsubscribeView.html, /color:#FF4FA3/);
+  assert.match(unsubscribeView.html, /\{\{unsubscribe_url\}\}/);
+  assert.equal(unsubscribeView.html.includes("https://example.com"), false);
+}
+const unsubscribeEditor = compile([coloredUnsubscribe], true);
+assert.equal(unsubscribeEditor.ok, true);
+if (unsubscribeEditor.ok) {
+  assert.match(unsubscribeEditor.html, /data-csc-field="unsubscribeLabel"/);
+  assert.match(unsubscribeEditor.html, /data-csc-rich="1"/);
+}
 const undone = moveBlock(ordered, "story", 2);
 assert.equal(undone.map((item) => item.id).join(","), "hero,story,footer");
 

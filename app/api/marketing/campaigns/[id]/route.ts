@@ -38,6 +38,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
       blocks: Array.isArray(body.blocks) ? (body.blocks as EmailBlock[]) : undefined,
       sections: Array.isArray(body.sections) ? (body.sections as EmailSection[]) : undefined,
       showSignature: typeof body.showSignature === "boolean" ? body.showSignature : undefined,
+      signatureHtml: typeof body.signatureHtml === "string" ? body.signatureHtml : undefined,
       showLogo: typeof body.showLogo === "boolean" ? body.showLogo : undefined,
       logoWidth: typeof body.logoWidth === "number" ? body.logoWidth : undefined,
     });

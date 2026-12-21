@@ -317,6 +317,7 @@ export async function updateCampaign(input: {
   blocks?: EmailBlock[];
   sections?: EmailSection[];
   showSignature?: boolean;
+  signatureHtml?: string;
   showLogo?: boolean;
   logoWidth?: number;
 }): Promise<{ campaign: MarketingCampaign; emails: MarketingEmail[]; document: EmailDocument | null; documentId: string } | null> {
@@ -350,6 +351,7 @@ export async function updateCampaign(input: {
           meta: { internalTitle: title },
           sections: input.sections,
           ...(input.showSignature !== undefined ? { showSignature: input.showSignature } : {}),
+          ...(input.signatureHtml !== undefined ? { signatureHtml: input.signatureHtml } : {}),
           ...(input.showLogo !== undefined ? { showLogo: input.showLogo } : {}),
           ...(input.logoWidth !== undefined ? { logoWidth: input.logoWidth } : {}),
         })
