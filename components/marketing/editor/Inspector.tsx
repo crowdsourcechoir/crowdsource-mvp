@@ -49,7 +49,7 @@ function nextImage(
   return {
     assetId: next.assetId,
     url: next.imageUrl,
-    alt: next.alt || image?.alt || "",
+    alt: next.alt ?? image?.alt ?? "",
     ratio: image?.ratio ?? "landscape",
     href: stored,
   };

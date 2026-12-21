@@ -1,5 +1,5 @@
 import type { EmailSection } from "../../document/types";
-import { imageHref, imagePrompt, imageRef, mjImage, photoClass, sectionColors, wrapSection, type RenderedSection, type SectionContext } from "../section";
+import { imageHref, imagePrompt, imageRef, inboxImageAlt, mjImage, photoClass, sectionColors, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 export function renderFullBleedImage(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -25,8 +25,8 @@ export function renderFullBleedImage(section: EmailSection, ctx: SectionContext)
   );
   return {
     mjml,
-    text: [image.alt, href].filter(Boolean).join("\n"),
-    links: href ? [{ url: href, label: image.alt || href }] : [],
+    text: [inboxImageAlt(image.alt, image.url), href].filter(Boolean).join("\n"),
+    links: href ? [{ url: href, label: inboxImageAlt(image.alt, image.url) || href }] : [],
     warnings,
   };
 }

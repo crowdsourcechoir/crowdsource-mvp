@@ -451,6 +451,16 @@ const plainButton = compile([
 ]);
 assert.equal(plainButton.html.includes('class="csc-btn csc-btn-ink"'), false);
 assert.match(plainButton.html, /class="csc-btn"/);
+const filenameAlt = compile([
+  section("full_bleed_image", {
+    image: { assetId: null, url: "https://cdn.example/header.jpg", alt: "2026 Wrapped-1", ratio: "landscape" },
+  }),
+  footer,
+]);
+assert.equal(filenameAlt.ok, true, filenameAlt.errors.join("; "));
+assert.match(filenameAlt.html, /alt=""/);
+assert.equal(filenameAlt.html.includes('alt="2026 Wrapped-1"'), false);
+assert.equal(filenameAlt.text.includes("2026 Wrapped-1"), false);
 assert.match(plainButton.html, /background:#CFFF81;color:#000000/);
 assert.match(plainButton.html, /<meta name="color-scheme" content="light only">/);
 assert.match(plainButton.html, /<meta name="supported-color-schemes" content="light only">/);

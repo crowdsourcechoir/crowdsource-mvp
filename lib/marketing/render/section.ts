@@ -62,6 +62,24 @@ export function imageHref(
   return null;
 }
 
+/** Uploaded files land with the filename as alt. Inbox previews print that name, so leave it out of the email. */
+export function inboxImageAlt(alt: string, src: string): string {
+  const trimmed = alt.trim();
+  if (!trimmed) return "";
+  if (/\.(avif|gif|jpe?g|png|svg|webp)$/i.test(trimmed)) return "";
+  if (/-\d+$/.test(trimmed)) return "";
+  const path = src.split("?")[0] ?? "";
+  let file = path.split("/").pop() ?? "";
+  try {
+    file = decodeURIComponent(file);
+  } catch {
+    file = path.split("/").pop() ?? "";
+  }
+  const stem = file.replace(/\.[^.]+$/, "");
+  if (stem && stem.toLowerCase() === trimmed.toLowerCase()) return "";
+  return trimmed;
+}
+
 export function mjImage(input: {
   src: string;
   alt: string;
@@ -74,7 +92,8 @@ export function mjImage(input: {
   const href = input.href ? ` href="${escapeHtml(input.href)}"` : "";
   const align = input.align ? ` align="${input.align}"` : "";
   const css = input.cssClass ? ` css-class="${escapeHtml(input.cssClass)}"` : "";
-  return `<mj-image src="${escapeHtml(input.src)}" alt="${escapeHtml(input.alt)}" width="${input.width}px" fluid-on-mobile="true"${href} padding="${input.padding ?? "0"}"${align}${css} />`;
+  const alt = inboxImageAlt(input.alt, input.src);
+  return `<mj-image src="${escapeHtml(input.src)}" alt="${escapeHtml(alt)}" width="${input.width}px" fluid-on-mobile="true"${href} padding="${input.padding ?? "0"}"${align}${css} />`;
 }
 
 export function photoClass(ctx: SectionContext, index?: number): string | undefined {

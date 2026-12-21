@@ -91,7 +91,7 @@ export default function EmailImageField({
       const asset = saved.asset as LibraryAsset;
       setAssets((current) => [asset, ...current.filter((item) => item.id !== asset.id)]);
       setOpen(true);
-      onChange({ imageUrl: asset.publicUrl, assetId: asset.id, alt: asset.alt });
+      onChange({ imageUrl: asset.publicUrl, assetId: asset.id, alt: "" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
     } finally {
@@ -139,7 +139,7 @@ export default function EmailImageField({
               key={asset.id}
               type="button"
               className="csc-list-row w-full text-left"
-              onClick={() => onChange({ imageUrl: asset.publicUrl, assetId: asset.id, alt: asset.alt })}
+              onClick={() => onChange({ imageUrl: asset.publicUrl, assetId: asset.id, alt: "" })}
             >
               <span className="flex items-center gap-3">
                 <img src={asset.publicUrl} alt="" className="h-12 w-12 object-cover" />

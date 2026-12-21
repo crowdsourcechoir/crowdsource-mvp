@@ -1261,7 +1261,7 @@ function ImageDialog({
             write({
               assetId: next.assetId,
               url: next.imageUrl,
-              alt: next.alt || image?.alt || "",
+              alt: next.alt ?? image?.alt ?? "",
               ratio: image?.ratio ?? "landscape",
               href: image?.href ?? null,
             });

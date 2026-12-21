@@ -1,6 +1,6 @@
 import type { EmailSection, ImageRef } from "../../document/types";
 import { safeHref } from "../html";
-import { mjImage, photoClass, sectionColors, wrapSection, type RenderedSection, type SectionContext } from "../section";
+import { inboxImageAlt, mjImage, photoClass, sectionColors, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 function imagesOf(props: Record<string, unknown>): ImageRef[] {
@@ -31,7 +31,7 @@ export function renderGallery(section: EmailSection, ctx: SectionContext): Rende
   const width = Math.floor(ctx.tokens.contentWidth / Math.max(images.length, 1));
   const links = images.flatMap((image) => {
     const href = image.href ? safeHref(image.href) : null;
-    return href ? [{ url: href, label: image.alt || href }] : [];
+    return href ? [{ url: href, label: inboxImageAlt(image.alt, image.url) || href }] : [];
   });
   const columns = images
     .map((image, index) => {
@@ -45,7 +45,7 @@ export function renderGallery(section: EmailSection, ctx: SectionContext): Rende
     text: images
       .map((image) => {
         const href = image.href ? safeHref(image.href) : null;
-        return [image.alt, href].filter(Boolean).join(": ");
+        return [inboxImageAlt(image.alt, image.url), href].filter(Boolean).join(": ");
       })
       .filter(Boolean)
       .join("\n"),
