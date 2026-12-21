@@ -1,4 +1,15 @@
 import type { CopyBlock } from "@/app/sobeca-song-garden/content";
+import { plainPitchText } from "@/lib/pitches/rich-text";
+
+/** Blank text is not a line of space. A divider, photo, or real sentence still counts. */
+export function pitchBlockCountsForSpace(block: CopyBlock): boolean {
+  if (block.type === "divider" || block.type === "table") return true;
+  if (block.type === "image" || block.type === "video") return Boolean(block.src.trim());
+  if (block.type === "list") return block.items.some((item) => item.trim());
+  if ("image" in block && block.image) return true;
+  if ("text" in block) return Boolean(plainPitchText(block.text).trim());
+  return true;
+}
 
 /**
  * Keep a description with the bullet above it, and leave a larger gap before the next bullet.

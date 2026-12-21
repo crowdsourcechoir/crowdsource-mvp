@@ -9,7 +9,7 @@ import { PitchText } from "@/components/pitch/PitchText";
 import { StageText } from "@/components/pitch/StageText";
 import { StageEditContext, stageFieldKey, type StageField, type StageSession } from "@/components/pitch/stage-edit";
 import { SlideBackground } from "@/components/pitch/SlideBackground";
-import { pitchFollowMargin } from "@/lib/pitches/block-space";
+import { pitchBlockCountsForSpace, pitchFollowMargin } from "@/lib/pitches/block-space";
 import { paragraphUsesHeadingMark, resolveHeadingMark } from "@/lib/pitches/heading-marks";
 import {
   PAGE_PHOTO_WIDTH_MAX,
@@ -833,7 +833,18 @@ function SlideCopy({
     while (cursor < indexes.length) {
       const blockIndex = indexes[cursor]!;
       const raw = slide.blocks[blockIndex];
-      const previous = cursor === 0 ? firstPrevious : slide.blocks[indexes[cursor - 1]!]?.type;
+      let previous = firstPrevious;
+      for (let back = cursor - 1; back >= 0; back -= 1) {
+        const earlierIndex = indexes[back]!;
+        const earlier = slide.blocks[earlierIndex];
+        if (!earlier || !steppedBlock(earlier, earlierIndex, visible) || !pitchBlockCountsForSpace(earlier)) continue;
+        previous = earlier.type;
+        break;
+      }
+      if (raw && !edit && !pitchBlockCountsForSpace(raw)) {
+        cursor += 1;
+        continue;
+      }
       const nextIndex = indexes[cursor + 1];
       const nextRaw = nextIndex === undefined ? undefined : slide.blocks[nextIndex];
       if (raw?.row && nextRaw?.row === raw.row && nextIndex !== undefined) {
