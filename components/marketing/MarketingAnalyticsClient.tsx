@@ -13,7 +13,7 @@ export default function MarketingAnalyticsClient() {
       .then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? "Failed to load");
-        setEmails((data.emails ?? []).filter((e: MarketingEmail) => e.status === "sent" || e.status === "sending" || e.status === "partially_failed" || e.status === "failed"));
+        setEmails((data.emails ?? []).filter((e: MarketingEmail) => e.status === "sent" || e.status === "sending"));
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load"));
   }, []);
