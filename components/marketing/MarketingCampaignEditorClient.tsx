@@ -539,6 +539,16 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
           </button>
         </div>
       ) : null}
+      <label className="mb-4 block">
+        <span className="csc-eyebrow">Subject</span>
+        <input
+          aria-label="Email subject"
+          value={email.subject}
+          placeholder="Add subject"
+          onChange={(event) => setEmail({ ...email, subject: event.target.value })}
+          className="mt-1 w-full border-b border-white/15 bg-transparent py-2 text-lg text-white outline-none placeholder:text-white/35 focus:border-[var(--csc-accent)]"
+        />
+      </label>
       <div className="mb-4">
         <button type="button" className="text-left text-sm text-white/70" onClick={() => setDetailsOpen((open) => !open)}>
           <span className="text-white/50">Message details</span>
@@ -552,7 +562,6 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
         </button>
         {detailsOpen ? (
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <Field label="Subject" value={email.subject} onChange={(value) => setEmail({ ...email, subject: value })} />
             <Field label="Preview text" value={email.previewText} onChange={(value) => setEmail({ ...email, previewText: value })} />
             <Field label="From name" value={email.fromName} onChange={(value) => setEmail({ ...email, fromName: value })} />
             <Field label="From email" value={email.fromEmail} onChange={(value) => setEmail({ ...email, fromEmail: value })} />
