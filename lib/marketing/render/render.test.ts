@@ -452,6 +452,9 @@ const plainButton = compile([
 assert.equal(plainButton.html.includes('class="csc-btn csc-btn-ink"'), false);
 assert.match(plainButton.html, /class="csc-btn"/);
 assert.match(plainButton.html, /background:#CFFF81;color:#000000/);
+assert.match(plainButton.html, /<meta name="color-scheme" content="light only">/);
+assert.match(plainButton.html, /<meta name="supported-color-schemes" content="light only">/);
+assert.match(plainButton.html, /:root \{ color-scheme: light dark; \}/);
 
 function lightPreview(color?: string) {
   const compiled = compileEmailDocument({

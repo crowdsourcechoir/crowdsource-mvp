@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { adaptDarkInk, applyLightScheme, lightSchemeStyle, tokensForLightPreview } from "./light-scheme";
+import { adaptDarkInk, applyLightScheme, darkSchemeStyle, lightSchemeStyle, paintInboxHtml, tokensForLightPreview } from "./light-scheme";
 import { DEFAULT_EMAIL_TOKENS, resolveEmailTokens } from "./tokens";
 
 assert.equal(resolveEmailTokens({ colors: { canvas: "#000000" } }).colors.brandOnLight, "#6D28D9");
@@ -28,7 +28,21 @@ assert.match(chosen, /background:#6D28D9;color:#CFFF81/);
 assert.match(chosen, /background:#6D28D9;color:#ffffff/);
 
 const css = lightSchemeStyle(DEFAULT_EMAIL_TOKENS);
+assert.match(css, /:root \{ color-scheme: light dark; \}/);
 assert.match(css, /prefers-color-scheme: light/);
+const darkCss = darkSchemeStyle(DEFAULT_EMAIL_TOKENS);
+assert.match(darkCss, /prefers-color-scheme: dark/);
+assert.match(darkCss, /#CFFF81/);
+const inbox = paintInboxHtml(
+  '<html><head></head><body style="background-color:#000000;"><p style="color:#ffffff;">Hello</p><a style="color:#CFFF81;">Site</a><td class="csc-btn"><table><tr><td bgcolor="#CFFF81"><a style="display:inline-block;background:#CFFF81;color:#000000;">Go</a></td></tr></table></td></body></html>',
+  DEFAULT_EMAIL_TOKENS
+);
+assert.match(inbox, /background-color:#ffffff/);
+assert.match(inbox, /color:#18181b/);
+assert.match(inbox, /background:#6D28D9;color:#ffffff/);
+assert.match(inbox, /name="color-scheme" content="light only"/);
+assert.match(inbox, /prefers-color-scheme: dark/);
+assert.equal(inbox.includes("background:#CFFF81"), false);
 assert.match(css, /#6D28D9/);
 assert.match(css, /csc-btn-ink/);
 assert.match(css, /#FF4FA3/);

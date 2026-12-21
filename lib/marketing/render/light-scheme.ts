@@ -100,7 +100,7 @@ function paintDefaultButtonLabels(html: string, accent: string): string {
   });
 }
 
-/** Tokens for the editor's white preview. The saved email stays on the black design. */
+/** Tokens for the white inbox version. Lime on black becomes the white-background accent. */
 export function tokensForLightPreview(tokens: EmailDesignTokens): EmailDesignTokens {
   return {
     ...tokens,
@@ -153,6 +153,7 @@ export function lightSchemeStyle(tokens: EmailDesignTokens): string {
   const link = hexSelector(tokens.colors.link);
   const accent = hexSelector(tokens.colors.brandOnLight);
   return `<style type="text/css">
+:root { color-scheme: light dark; }
 @media (prefers-color-scheme: light) {
   body, [style*="background-color:${canvas}"], [style*="background:${canvas}"], [bgcolor="${canvas}"] { background-color: ${LIGHT_CANVAS} !important; background: ${LIGHT_CANVAS} !important; }
   [style*="background-color:${surface}"], [style*="background:${surface}"], [bgcolor="${surface}"] { background-color: ${LIGHT_SURFACE} !important; background: ${LIGHT_SURFACE} !important; }
@@ -172,9 +173,62 @@ export function lightSchemeStyle(tokens: EmailDesignTokens): string {
 </style>`;
 }
 
+/** Gmail's phone app recolors mail unless the message opts out. Apple Mail still gets both schemes from the stylesheet. */
+const INBOX_COLOR_SCHEME =
+  '<meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only">';
+
+function injectInboxColorScheme(html: string): string {
+  if (html.includes('name="color-scheme"')) return html;
+  if (/<head\b[^>]*>/i.test(html)) return html.replace(/<head\b[^>]*>/i, (tag) => `${tag}${INBOX_COLOR_SCHEME}`);
+  return `${INBOX_COLOR_SCHEME}${html}`;
+}
+
 export function injectLightSchemeStyle(html: string, tokens: EmailDesignTokens): string {
+  const withScheme = injectInboxColorScheme(html);
   const style = lightSchemeStyle(tokens);
-  if (html.includes("prefers-color-scheme: light")) return html;
-  if (html.includes("</head>")) return html.replace("</head>", `${style}</head>`);
-  return `${style}${html}`;
+  if (withScheme.includes("prefers-color-scheme: light")) return withScheme;
+  if (withScheme.includes("</head>")) return withScheme.replace("</head>", `${style}</head>`);
+  return `${style}${withScheme}`;
+}
+
+/** Clients that honor a dark color scheme switch the white inbox email back to black and lime. */
+export function darkSchemeStyle(tokens: EmailDesignTokens): string {
+  const canvas = hexSelector(tokens.colors.canvas);
+  const surface = hexSelector(tokens.colors.surface);
+  const ink = hexSelector(tokens.colors.ink);
+  const muted = hexSelector(tokens.colors.muted);
+  const brand = hexSelector(tokens.colors.brand);
+  const accent = hexSelector(tokens.colors.brandOnLight);
+  const brandInk = hexSelector(tokens.colors.brandInk);
+  return `<style type="text/css">
+:root { color-scheme: light dark; }
+@media (prefers-color-scheme: dark) {
+  body, [style*="background-color:${LIGHT_CANVAS}"], [style*="background:${LIGHT_CANVAS}"], [bgcolor="${LIGHT_CANVAS}"] { background-color: ${canvas} !important; background: ${canvas} !important; }
+  [style*="background-color:${LIGHT_SURFACE}"], [style*="background:${LIGHT_SURFACE}"], [bgcolor="${LIGHT_SURFACE}"] { background-color: ${surface} !important; background: ${surface} !important; }
+  [style*="color:${LIGHT_INK}"]:not([data-csc-pin]) { color: ${ink} !important; }
+  [style*="color:${LIGHT_MUTED}"] { color: ${muted} !important; }
+  [style*="color:${accent}"], [style*="border-top:solid 1px ${accent}"] { color: ${brand} !important; border-color: ${brand} !important; }
+  [style*="background:${accent}"], [style*="background-color:${accent}"], [bgcolor="${accent}"] { background: ${brand} !important; background-color: ${brand} !important; }
+  td.csc-btn:not(.csc-btn-ink) a { color: ${brandInk} !important; }
+  ${BUTTON_TEXT_COLORS.map((color) => `td.csc-btn-ink a[style*="color:${color.hex}"] { color: ${color.hex} !important; }`).join("\n  ")}
+  ${["#a1a1aa", "#CFFF81", "#6D28D9", "#FF4FA3"].map((color) => `[data-csc-color="${color}"] { color: ${color} !important; }`).join("\n  ")}
+  [data-csc-pin][data-csc-color="#ffffff"] { color: #ffffff !important; }
+  [data-csc-pin][data-csc-color="#000000"] { color: #000000 !important; }
+  [data-csc-color="#000000"]:not([data-csc-pin]) { color: #ffffff !important; }
+  [data-csc-color="#ffffff"]:not([data-csc-pin]) { color: #ffffff !important; }
+  p[data-csc-signature="1"] { color: #f4f4f5 !important; }
+}
+</style>`;
+}
+
+/**
+ * Gmail ignores the light-scheme stylesheet and turns lime into dark green on white.
+ * Send the white inbox colors inline, and keep black for clients that can switch back.
+ */
+export function paintInboxHtml(html: string, tokens: EmailDesignTokens): string {
+  const light = injectInboxColorScheme(applyLightScheme(html, tokens));
+  const style = darkSchemeStyle(tokens);
+  if (light.includes("prefers-color-scheme: dark")) return light;
+  if (light.includes("</head>")) return light.replace("</head>", `${style}</head>`);
+  return `${style}${light}`;
 }

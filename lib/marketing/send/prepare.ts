@@ -6,6 +6,7 @@ import { getMarketingSettings } from "../db/settings";
 import { migrateEmailDocument } from "../document/migrate";
 import type { EmailDocument } from "../document/types";
 import { compileEmailDocument, MJML_RENDERER_VERSION } from "../render/compile";
+import { paintInboxHtml } from "../render/light-scheme";
 import type { EventBlockData } from "../render/event-data";
 import { resolveEmailTokens } from "../render/tokens";
 import { siteUrl } from "../../site-url";
@@ -80,22 +81,25 @@ export async function prepareSendVersion(sendId: string): Promise<PreparedSend> 
     const eventId = propString(section.props, "eventId");
     events[section.id] = eventId ? await getEventForMarketingBlock(eventId, origin) : null;
   }
+  const tokens = resolveEmailTokens((design as { tokens?: unknown } | null)?.tokens);
   const compiled = compileEmailDocument({
     document,
-    tokens: resolveEmailTokens((design as { tokens?: unknown } | null)?.tokens),
+    tokens,
     previewText: send.preview_text,
     companyName: settings.companyName,
     physicalAddress: settings.physicalAddress,
     eventsBySectionId: events,
+    includeLightScheme: false,
   });
   if (!compiled.ok) {
     throw new MarketingDbError(compiled.errors[0] || "The email did not compile.", 422);
   }
+  const html = paintInboxHtml(compiled.html, tokens);
   const versionId = await insertDocumentVersion({
     documentId,
     document,
     mjml: compiled.mjml,
-    html: compiled.html,
+    html,
     textPlain: compiled.text,
     rendererVersion: MJML_RENDERER_VERSION,
   });
@@ -123,7 +127,7 @@ export async function prepareSendVersion(sendId: string): Promise<PreparedSend> 
     documentId,
     versionId,
     document,
-    html: compiled.html,
+    html,
     text: compiled.text,
     subject: send.subject || "Crowdsource Choir",
     previewText: send.preview_text,
