@@ -268,7 +268,7 @@ function Block({
   const follow = bareTop ? "" : pitchFollowMargin(block.type, previous, footer, grouped);
   if (block.type === "title") {
     return (
-      <h1 className={`${display} w-full break-words text-5xl uppercase leading-[0.84] tracking-wide [overflow-wrap:anywhere] sm:text-8xl lg:text-9xl${weight(block)}`}>
+      <h1 className={`${display} ${follow} w-full break-words text-5xl uppercase leading-[0.84] tracking-wide [overflow-wrap:anywhere] sm:text-8xl lg:text-9xl${weight(block)}`}>
         <CopySlot text={block.text} field={{ kind: "text", blockIndex }} interactive={interactive} label={block.type} />
       </h1>
     );
@@ -276,7 +276,7 @@ function Block({
   if (block.type === "heading") {
     return (
       <h2
-        className={`${display} w-full break-words text-4xl uppercase leading-[0.86] tracking-wide [overflow-wrap:anywhere] ${
+        className={`${display} ${follow} w-full break-words text-4xl uppercase leading-[0.86] tracking-wide [overflow-wrap:anywhere] ${
           compactHeading ? "sm:text-6xl lg:text-7xl" : "sm:text-7xl lg:text-8xl"
         }${weight(block)}`}
       >

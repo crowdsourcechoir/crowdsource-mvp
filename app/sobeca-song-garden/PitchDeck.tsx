@@ -98,14 +98,14 @@ function Block({
   }
   if (block.type === "title") {
     return (
-      <h1 className={`${display} max-w-6xl text-6xl leading-[0.9] tracking-wide sm:text-8xl${weight(block)}`}>
+      <h1 className={`${display} ${follow} max-w-6xl text-6xl leading-[0.9] tracking-wide sm:text-8xl${weight(block)}`}>
         <PitchText text={block.text} />
       </h1>
     );
   }
   if (block.type === "heading") {
     return (
-      <h2 className={`${display} max-w-5xl text-5xl leading-[0.92] tracking-wide sm:text-7xl${weight(block)}`}>
+      <h2 className={`${display} ${follow} max-w-5xl text-5xl leading-[0.92] tracking-wide sm:text-7xl${weight(block)}`}>
         <PitchText text={block.text} />
       </h2>
     );

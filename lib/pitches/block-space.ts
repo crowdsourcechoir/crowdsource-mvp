@@ -11,6 +11,10 @@ export function pitchFollowMargin(
   grouped = false,
 ): string {
   if (footer && type === "paragraph") return "";
+  // A divider is only the line. The next block needs a break of space under it.
+  if (previous === "divider" && (type === "title" || type === "heading" || type === "heading2" || type === "heading3" || type === "paragraph")) {
+    return "mt-6 sm:mt-8";
+  }
   // The first line under a subhead, and every indented line after it, stay with that header.
   if (type === "paragraph" && (previous === "heading2" || grouped)) return "mt-2 sm:mt-3";
   if (type === "heading2" && (previous === "paragraph" || previous === "heading3")) return "mt-8 sm:mt-11";

@@ -9,5 +9,9 @@ assert.equal(pitchFollowMargin("paragraph", "heading2", true), "");
 assert.equal(pitchFollowMargin("paragraph", "paragraph", false, true), "mt-2 sm:mt-3");
 assert.equal(pitchFollowMargin("paragraph", "paragraph"), "mt-5");
 assert.equal(pitchFollowMargin("heading3", "heading2"), "mt-1");
+assert.equal(pitchFollowMargin("heading", "divider"), "mt-6 sm:mt-8");
+assert.equal(pitchFollowMargin("heading", "title"), "");
+assert.equal(pitchFollowMargin("paragraph", "divider"), "mt-6 sm:mt-8");
+assert.equal(pitchFollowMargin("heading2", "divider"), "mt-6 sm:mt-8");
 
 console.log("pitch block spacing ok");
