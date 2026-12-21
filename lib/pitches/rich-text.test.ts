@@ -30,6 +30,25 @@ assert.equal(
 assert.deepEqual(pitchTextParts("[Unsafe](javascript:alert(1))"), [
   { bold: false, text: "[Unsafe](javascript:alert(1))" },
 ]);
+assert.deepEqual(pitchTextParts("Joel DeJong\nsing@crowdsourcechoir.com\ncrowdsourcechoir.com"), [
+  { bold: false, text: "Joel DeJong\n" },
+  { bold: false, text: "sing@crowdsourcechoir.com", href: "mailto:sing@crowdsourcechoir.com" },
+  { bold: false, text: "\n" },
+  { bold: false, text: "crowdsourcechoir.com", href: "https://crowdsourcechoir.com" },
+]);
+assert.equal(
+  plainPitchText("Joel DeJong\nsing@crowdsourcechoir.com\ncrowdsourcechoir.com"),
+  "Joel DeJong\nsing@crowdsourcechoir.com\ncrowdsourcechoir.com"
+);
+assert.deepEqual(pitchTextParts("Write to sing@crowdsourcechoir.com."), [
+  { bold: false, text: "Write to " },
+  { bold: false, text: "sing@crowdsourcechoir.com", href: "mailto:sing@crowdsourcechoir.com" },
+  { bold: false, text: "." },
+]);
+assert.equal(
+  htmlToPitchText(pitchTextToHtml("sing@crowdsourcechoir.com")),
+  "[sing@crowdsourcechoir.com](mailto:sing@crowdsourcechoir.com)"
+);
 
 const samples = [
   "Stories. **Hopes.** Connections.",

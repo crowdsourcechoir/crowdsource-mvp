@@ -14,6 +14,44 @@ function safePitchHref(raw: string): string | null {
   return null;
 }
 
+const AUTO_LINK =
+  /([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})|((?:https?:\/\/|www\.)[^\s<>"']+)|(\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?:\/[^\s<>"']*)?)/gi;
+
+function splitTrail(raw: string): { core: string; trail: string } {
+  const match = /^(.*?)([.,;:!?)]*)$/.exec(raw);
+  return { core: match?.[1] || raw, trail: match?.[2] || "" };
+}
+
+function autoHref(raw: string): string | null {
+  if (raw.includes("@") && !raw.includes("/")) return safePitchHref(`mailto:${raw}`);
+  if (/^https:\/\//i.test(raw)) return safePitchHref(raw);
+  if (/^http:\/\//i.test(raw)) return safePitchHref(`https://${raw.slice("http://".length)}`);
+  if (/^www\./i.test(raw)) return safePitchHref(`https://${raw}`);
+  return safePitchHref(`https://${raw}`);
+}
+
+/** Turn a bare email or web address into a link. Marked links are left alone. */
+function autolinkPart(part: PitchTextPart): PitchTextPart[] {
+  if (part.href || !part.text) return [part];
+  const parts: PitchTextPart[] = [];
+  let last = 0;
+  AUTO_LINK.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = AUTO_LINK.exec(part.text))) {
+    const raw = match[0] ?? "";
+    const { core, trail } = splitTrail(raw);
+    const href = autoHref(core);
+    if (!href || !core) continue;
+    if (match.index > last) parts.push({ bold: part.bold, text: part.text.slice(last, match.index) });
+    parts.push({ bold: part.bold, text: core, href });
+    if (trail) parts.push({ bold: part.bold, text: trail });
+    last = match.index + raw.length;
+  }
+  if (last === 0) return [part];
+  if (last < part.text.length) parts.push({ bold: part.bold, text: part.text.slice(last) });
+  return parts;
+}
+
 function splitBoldRuns(text: string, href?: string): PitchTextPart[] {
   const parts: PitchTextPart[] = [];
   const pattern = /\*\*([^*]+)\*\*/g;
@@ -51,9 +89,9 @@ export function pitchTextParts(text: string): PitchTextPart[] {
     parts.push(...splitBoldRuns(label, href));
     last = index + match[0].length;
   }
-  if (last === 0) return splitBoldRuns(text);
+  if (last === 0) return splitBoldRuns(text).flatMap(autolinkPart);
   if (last < text.length) parts.push(...splitBoldRuns(text.slice(last)));
-  return parts;
+  return parts.flatMap(autolinkPart);
 }
 
 export function plainPitchText(text: string): string {

@@ -30,6 +30,8 @@ export function PitchText({ text }: { text: string }) {
           target={external ? "_blank" : undefined}
           rel={external ? "noreferrer" : undefined}
           className="text-[#CFFF81] underline decoration-[#CFFF81]/70 underline-offset-4 transition-opacity hover:opacity-85"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
         >
           {inner}
         </a>
