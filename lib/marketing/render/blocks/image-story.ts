@@ -1,8 +1,9 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens, safeHref } from "../html";
 import { inlineDocumentToHtml, inlineToPlainText, plainTextToHtml, renderRichString } from "../inline";
+import { renderAfterText } from "../after-text";
 import { storedButtonTextColor } from "../button-color";
-import { assembleParts, buttonAfter, editorButton, fieldInner, fieldLook, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, roleDecor, sectionColors, textTag, trackingAttr, type RenderedSection, type SectionContext } from "../section";
+import { assembleParts, buttonAfter, editorButton, fieldInner, fieldLook, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, roleDecor, sectionColors, sectionPadding, textTag, trackingAttr, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
 
 export function renderImageStory(section: EmailSection, ctx: SectionContext): RenderedSection {
@@ -77,14 +78,14 @@ export function renderImageStory(section: EmailSection, ctx: SectionContext): Re
     textColor: storedButtonTextColor(section.props),
   });
   if (button?.missingHref) warnings.push("image story button href must be http(s) or mailto");
-  const textMjml = `<mj-column width="${textColumn || ctx.tokens.contentWidth}px">${assembleParts(textParts, button?.mjml ?? "", buttonAfter(section.props))}</mj-column>`;
+  const after = renderAfterText(section, ctx, "left", colors.color);
+  const textMjml = `<mj-column width="${textColumn || ctx.tokens.contentWidth}px">${assembleParts(textParts, button?.mjml ?? "", buttonAfter(section.props))}${after.mjml}</mj-column>`;
   const direction = position === "right" ? "rtl" : "ltr";
   const hidden = section.hideOnMobile ? ' css-class="hide-on-mobile"' : "";
-  const pad = ctx.tokens.spacing[section.spacing];
-  const mjml = `<mj-section background-color="${colors.background}" padding="${pad}px 20px" direction="${direction}"${hidden}>${imageMjml}${textMjml}</mj-section>`;
+  const mjml = `<mj-section background-color="${colors.background}" padding="${sectionPadding(section, ctx.tokens, ctx)}" direction="${direction}"${hidden}>${imageMjml}${textMjml}</mj-section>`;
   return {
     mjml,
-    text: [heading, bodyText, photo, label && href ? `${label}: ${href}` : ""].filter(Boolean).join("\n"),
+    text: [heading, bodyText, photo, label && href ? `${label}: ${href}` : "", after.text].filter(Boolean).join("\n"),
     links: [...(photo ? [{ url: photo, label: image?.alt || photo }] : []), ...(href && label ? [{ url: href, label }] : [])],
     warnings,
   };

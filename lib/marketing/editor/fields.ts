@@ -32,7 +32,7 @@ export function cleanFieldText(value: string): string {
   return trimmed;
 }
 
-const RICH_FIELDS = new Set(["body"]);
+const RICH_FIELDS = new Set(["body", "afterText"]);
 const INLINE_FIELDS = new Set([
   "subtitle",
   "text",
@@ -91,14 +91,16 @@ export function moveButton(section: EmailSection, direction: -1 | 1): EmailSecti
 
 export function applyFieldValue(section: EmailSection, field: string, raw: string): EmailSection {
   const value = RICH_FIELDS.has(field) || INLINE_FIELDS.has(field) ? raw : cleanFieldText(raw);
-  if (field === "body") {
+  if (field === "body" || field === "afterText") {
     const plain = cleanFieldText(htmlToPlain(raw));
+    const doc = plain ? htmlToInlineDoc(raw) : { type: "doc", content: [{ type: "paragraph" }] };
+    if (field === "afterText") return { ...section, props: { ...section.props, afterText: doc } };
     return {
       ...section,
       props: {
         ...section.props,
         text: "",
-        body: plain ? htmlToInlineDoc(raw) : { type: "doc", content: [{ type: "paragraph" }] },
+        body: doc,
       },
     };
   }

@@ -51,7 +51,8 @@ export function renderEditorialText(section: EmailSection, ctx: SectionContext):
       section,
       ctx.tokens,
       `<mj-column width="${ctx.tokens.contentWidth}px">${parts.join("")}</mj-column>`,
-      colors
+      colors,
+      ctx
     ),
     text: [heading, bodyText].filter(Boolean).join("\n"),
     links: [],

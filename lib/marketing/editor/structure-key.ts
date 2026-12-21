@@ -7,6 +7,7 @@ const COPY_KEYS = new Set([
   "heading",
   "text",
   "body",
+  "afterText",
   "quote",
   "attribution",
   "leftHeading",

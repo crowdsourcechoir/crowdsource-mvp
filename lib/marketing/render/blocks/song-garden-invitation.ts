@@ -1,6 +1,7 @@
 import type { EmailSection } from "../../document/types";
 import { escapePreservingTokens, safeHref } from "../html";
 import { plainTextToHtml, renderRichString } from "../inline";
+import { renderAfterText } from "../after-text";
 import { storedButtonTextColor } from "../button-color";
 import { assembleParts, buttonAfter, editorButton, fieldInner, fieldLook, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, roleDecor, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
@@ -70,6 +71,7 @@ export function renderSongGardenInvitation(section: EmailSection, ctx: SectionCo
     textColor: storedButtonTextColor(section.props),
   });
   if (button?.missingHref) warnings.push("song garden button href must be http(s) or mailto");
+  const after = renderAfterText(section, ctx, align, colors.color);
   const links = [
     ...(photo ? [{ url: photo, label: image?.alt || photo }] : []),
     ...(href && label ? [{ url: href, label }] : []),
@@ -78,10 +80,11 @@ export function renderSongGardenInvitation(section: EmailSection, ctx: SectionCo
     mjml: wrapSection(
       section,
       ctx.tokens,
-      `<mj-column width="${ctx.tokens.contentWidth}px">${assembleParts(parts, button?.mjml ?? "", buttonAfter(section.props))}</mj-column>`,
-      colors
+      `<mj-column width="${ctx.tokens.contentWidth}px">${assembleParts(parts, button?.mjml ?? "", buttonAfter(section.props))}${after.mjml}</mj-column>`,
+      colors,
+      ctx
     ),
-    text: [heading, text, photo, label && href ? `${label}: ${href}` : ""].filter(Boolean).join("\n"),
+    text: [heading, text, photo, label && href ? `${label}: ${href}` : "", after.text].filter(Boolean).join("\n"),
     links,
     warnings,
   };

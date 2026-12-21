@@ -32,5 +32,9 @@ assert.match(css, /prefers-color-scheme: light/);
 assert.match(css, /#6D28D9/);
 assert.match(css, /csc-btn-ink/);
 assert.match(css, /#FF4FA3/);
+const ink = applyLightScheme('<p><span data-csc-color="#CFFF81" style="color:#CFFF81">Lime</span> <span data-csc-color="#000000" style="color:#000000">Black</span> <span data-csc-color="#FF4FA3" style="color:#FF4FA3">Pink</span></p>', DEFAULT_EMAIL_TOKENS);
+assert.match(ink, /data-csc-color="#CFFF81" style="color:#CFFF81"/);
+assert.match(ink, /color:#000000/);
+assert.match(ink, /color:#FF4FA3/);
 
 console.log("light scheme tests passed");

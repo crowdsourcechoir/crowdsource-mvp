@@ -478,4 +478,29 @@ assert.match(lightPreview("#FF4FA3"), /background:#6D28D9;color:#FF4FA3/);
 assert.match(lightPreview("#000000"), /background:#6D28D9;color:#000000/);
 assert.match(lightPreview("#CFFF81"), /background:#6D28D9;color:#CFFF81/);
 
+const tight = compileEmailDocument({
+  document: document([
+    section("hero", { subtitle: "Join us", ctaLabel: "View", ctaHref: "https://example.com/go" }),
+    section("editorial_text", { heading: "", body: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "After the button" }] }] } }),
+    footer,
+  ]),
+  tokens: DEFAULT_EMAIL_TOKENS,
+  companyName: "CSC",
+  physicalAddress: "Seattle",
+});
+assert.equal(tight.ok, true, tight.errors.join("; "));
+assert.match(tight.html, /padding:32px 20px 8px/);
+assert.match(tight.html, /padding:8px 20px 32px/);
+assert.equal(tight.html.includes("Add heading"), false);
+const after = compile([
+  section("hero", {
+    ctaLabel: "View",
+    ctaHref: "https://example.com/go",
+    afterText: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Right under the button", marks: [{ type: "color", attrs: { color: "#FF4FA3" } }] }] }] },
+  }),
+  footer,
+]);
+assert.match(after.html, /Right under the button/);
+assert.match(after.html, /data-csc-color="#FF4FA3"/);
+
 console.log("marketing render tests ok");

@@ -138,6 +138,8 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
     } else if (scrubLeak(el)) {
       post(Object.assign({ type: "input" }, payload(el)));
     }
+    var slot = el.closest ? el.closest("td") : null;
+    if (slot && slot.classList.contains("csc-heading-slot")) slot.classList.add("csc-open");
     el.focus();
   }
   if (interactive) {
@@ -189,6 +191,8 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
       if (!field.textContent.trim()) {
         field.classList.add("csc-placeholder");
         field.textContent = placeholderText(field);
+        var slot = field.closest ? field.closest("td") : null;
+        if (slot && slot.classList.contains("csc-heading-slot")) slot.classList.remove("csc-open");
       }
       post(Object.assign({ type: "commit" }, payload(field)));
     });
@@ -273,7 +277,11 @@ const PREVIEW_BRIDGE_SOURCE = `(function () {
     var sel = document.getSelection();
     if (!sel || !sel.rangeCount) return;
     var range = sel.getRangeAt(0);
-    if (range.collapsed || !el.contains(range.commonAncestorContainer)) return;
+    if (!el.contains(range.commonAncestorContainer) && range.commonAncestorContainer !== el) return;
+    if (range.collapsed) {
+      range = document.createRange();
+      range.selectNodeContents(el);
+    }
     var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
     var nodes = [];
     var text;

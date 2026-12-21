@@ -1,6 +1,7 @@
 import type { EmailSection } from "../../document/types";
 import { escapeHtml, escapePreservingTokens, safeHref } from "../html";
 import { renderRichString } from "../inline";
+import { renderAfterText } from "../after-text";
 import { storedButtonTextColor } from "../button-color";
 import { assembleParts, buttonAfter, editorButton, fieldInner, fieldLook, imageHref, imagePrompt, imageRef, mjImage, photoClass, propString, roleDecor, sectionColors, textTag, trackingAttr, wrapSection, type RenderedSection, type SectionContext } from "../section";
 import { imageWidth } from "../tokens";
@@ -94,15 +95,17 @@ export function renderHero(section: EmailSection, ctx: SectionContext): Rendered
     textColor: storedButtonTextColor(section.props),
   });
   if (button?.missingHref) warnings.push("hero button href must be http(s) or mailto");
+  const after = renderAfterText(section, ctx, align, colors.color);
   const mjml = wrapSection(
     section,
     ctx.tokens,
-    `<mj-column width="${ctx.tokens.contentWidth}px">${assembleParts(parts, button?.mjml ?? "", buttonAfter(section.props))}</mj-column>`,
-    colors
+    `<mj-column width="${ctx.tokens.contentWidth}px">${assembleParts(parts, button?.mjml ?? "", buttonAfter(section.props))}${after.mjml}</mj-column>`,
+    colors,
+    ctx
   );
   return {
     mjml,
-    text: [eyebrow, title, subtitle, photo, label && href ? `${label}: ${href}` : ""].filter(Boolean).join("\n"),
+    text: [eyebrow, title, subtitle, photo, label && href ? `${label}: ${href}` : "", after.text].filter(Boolean).join("\n"),
     links,
     warnings,
   };

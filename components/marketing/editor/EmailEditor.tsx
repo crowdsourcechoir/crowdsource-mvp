@@ -571,6 +571,11 @@ export default function EmailEditor({
                             colors={tokens.colors}
                             onStyle={applyStyle}
                             onColor={applyColor}
+                            headingEmpty={(() => {
+                              const section = sections.find((item) => item.id === box.id);
+                              return Boolean(section && "heading" in section.props && !String(section.props.heading ?? "").trim());
+                            })()}
+                            onHeading={() => tellFrame({ type: "focus", id: box.id, field: "heading" })}
                             onCommand={(name, href) => tellFrame(href ? { type: "command", name, href } : { type: "command", name })}
                             onToggleLink={() => setLinkDraft((open) => !open)}
                             onLinkValue={setTextLink}
@@ -1050,8 +1055,10 @@ function TextTools({
   linkOpen,
   linkValue,
   colors,
+  headingEmpty,
   onStyle,
   onColor,
+  onHeading,
   onCommand,
   onToggleLink,
   onLinkValue,
@@ -1061,8 +1068,10 @@ function TextTools({
   linkOpen: boolean;
   linkValue: string;
   colors: { ink: string; brand: string; muted: string };
+  headingEmpty: boolean;
   onStyle: (role: string) => void;
   onColor: (value: string) => void;
+  onHeading: () => void;
   onCommand: (name: string, href?: string) => void;
   onToggleLink: () => void;
   onLinkValue: (value: string) => void;
@@ -1102,16 +1111,32 @@ function TextTools({
           Italic
         </ToolbarButton>
       </div>
-      <div className="flex flex-wrap">
-        <ToolbarButton label="White" onClick={() => onColor(colors.ink)}>
-          White
-        </ToolbarButton>
-        <ToolbarButton label="Lime" onClick={() => onColor(colors.brand)}>
-          Lime
-        </ToolbarButton>
-        <ToolbarButton label="Muted" onClick={() => onColor(colors.muted)}>
-          Muted
-        </ToolbarButton>
+      {headingEmpty ? (
+        <div className="flex">
+          <ToolbarButton label="Add heading" onClick={onHeading}>
+            Heading
+          </ToolbarButton>
+        </div>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-1 px-1 py-0.5" role="group" aria-label="Text color">
+        {[
+          { label: "Lime", hex: "#CFFF81" },
+          { label: "Purple", hex: "#6D28D9" },
+          { label: "Pink", hex: "#FF4FA3" },
+          { label: "Black", hex: "#000000" },
+          { label: "White", hex: colors.ink },
+          { label: "Muted", hex: colors.muted },
+        ].map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            aria-label={item.label}
+            title={item.label}
+            onClick={() => onColor(item.hex)}
+            className="h-5 w-5 rounded-full border border-white/30"
+            style={{ background: item.hex }}
+          />
+        ))}
         <ToolbarButton label="Default color" onClick={() => onColor("default")}>
           Default
         </ToolbarButton>

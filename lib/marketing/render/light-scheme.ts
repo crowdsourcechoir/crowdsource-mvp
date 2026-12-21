@@ -30,6 +30,28 @@ function replacePaint(html: string, from: string, to: string, properties: string
 }
 
 const BUTTON_ANCHOR = /<a\b[^>]*style="[^"]*display:inline-block;background:[^"]*"[^>]*>/gi;
+const EXPLICIT_COLOR = /<([a-z]+)\b[^>]*\bdata-csc-color="[^"]*"[^>]*>/gi;
+
+/** Keep a chosen text color out of the white-preview remap, then put it back. */
+function protectExplicitColors(html: string): { html: string; colors: string[] } {
+  const colors: string[] = [];
+  const next = html.replace(EXPLICIT_COLOR, (tag) =>
+    tag.replace(/#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\b/g, (hex) => {
+      const index = colors.length;
+      colors.push(hex);
+      return `__CSC_INK_${index}__`;
+    })
+  );
+  return { html: next, colors };
+}
+
+function restoreExplicitColors(html: string, colors: string[]): string {
+  let next = html;
+  colors.forEach((hex, index) => {
+    next = next.replace(`__CSC_INK_${index}__`, hex);
+  });
+  return next;
+}
 
 /** Keep button label colors out of the white-preview remap, then put them back. */
 function protectButtonLabels(html: string): { html: string; colors: string[] } {
@@ -86,7 +108,8 @@ export function tokensForLightPreview(tokens: EmailDesignTokens): EmailDesignTok
  */
 export function applyLightScheme(html: string, tokens: EmailDesignTokens): string {
   const accent = tokens.colors.brandOnLight;
-  const protectedLabels = protectButtonLabels(html);
+  const protectedInk = protectExplicitColors(html);
+  const protectedLabels = protectButtonLabels(protectedInk.html);
   let next = protectedLabels.html;
   next = replaceHex(next, tokens.colors.brand, accent);
   next = replaceHex(next, tokens.colors.link, accent);
@@ -96,6 +119,7 @@ export function applyLightScheme(html: string, tokens: EmailDesignTokens): strin
   next = replacePaint(next, tokens.colors.muted, LIGHT_MUTED, ["color"]);
   next = replacePaint(next, "#f4f4f5", LIGHT_INK, ["color"]);
   next = restoreButtonLabels(next, protectedLabels.colors);
+  next = restoreExplicitColors(next, protectedInk.colors);
   return paintDefaultButtonLabels(next, accent);
 }
 
@@ -123,6 +147,7 @@ export function lightSchemeStyle(tokens: EmailDesignTokens): string {
   [style*="background:${brand}"], [style*="background-color:${brand}"], [bgcolor="${brand}"] { background: ${accent} !important; background-color: ${accent} !important; }
   td.csc-btn:not(.csc-btn-ink) a[style*="background:${brand}"], td.csc-btn:not(.csc-btn-ink) a[style*="background-color:${brand}"] { color: #ffffff !important; }
   ${BUTTON_TEXT_COLORS.map((color) => `td.csc-btn-ink a[style*="color:${color.hex}"] { color: ${color.hex} !important; }`).join("\n  ")}
+  ${["#ffffff", "#a1a1aa", "#CFFF81", "#6D28D9", "#FF4FA3", "#000000"].map((color) => `[data-csc-color="${color}"] { color: ${color} !important; }`).join("\n  ")}
 }
 </style>`;
 }

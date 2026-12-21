@@ -20,6 +20,10 @@ export type SectionContext = {
   event?: EventBlockData | null;
   /** Editor preview only. Sends leave this unset so empty fields stay out of the email. */
   editable?: boolean;
+  /** Pull this section closer to a button above it. */
+  tightTop?: boolean;
+  /** Pull the next headingless text section closer to a button. */
+  tightBottom?: boolean;
 };
 
 export function propString(props: Record<string, unknown>, key: string): string {
@@ -225,9 +229,10 @@ export function fieldInner(
   const href = options && "href" in options ? ` data-csc-href="${escapeHtml(options.href ?? "")}"` : "";
   const body = empty ? escapeHtml(placeholder) : html;
   const tag = options?.block ? "div" : "span";
+  const headingSlot = empty && (field === "heading" || field === "leftHeading" || field === "rightHeading");
   return {
     html: `<${tag} class="csc-edit${empty ? " csc-placeholder" : ""}" data-csc-section="${escapeHtml(sectionId)}" data-csc-field="${escapeHtml(field)}"${rich}${href} data-csc-placeholder="${escapeHtml(placeholder)}">${body}</${tag}>`,
-    cssClass: empty ? "csc-optional" : "",
+    cssClass: empty ? (headingSlot ? "csc-optional csc-heading-slot" : "csc-optional") : "",
   };
 }
 
@@ -314,8 +319,21 @@ export function imagePrompt(ctx: SectionContext, sectionId: string): string {
   return `<mj-text css-class="csc-optional" align="center" color="#a1a1aa" font-size="14px" padding="0 0 12px 0"><span class="csc-placeholder csc-image-prompt" data-csc-section="${escapeHtml(sectionId)}" data-csc-field="image" data-csc-placeholder="Add image">Add image</span></mj-text>`;
 }
 
-export function wrapSection(section: EmailSection, tokens: EmailDesignTokens, inner: string, colors: { background: string }): string {
+export function sectionPadding(section: EmailSection, tokens: EmailDesignTokens, ctx?: Pick<SectionContext, "tightTop" | "tightBottom">): string {
   const pad = tokens.spacing[section.spacing];
+  if (!ctx?.tightTop && !ctx?.tightBottom) return `${pad}px 20px`;
+  const top = ctx.tightTop ? 8 : pad;
+  const bottom = ctx.tightBottom ? 8 : pad;
+  return `${top}px 20px ${bottom}px`;
+}
+
+export function wrapSection(
+  section: EmailSection,
+  tokens: EmailDesignTokens,
+  inner: string,
+  colors: { background: string },
+  edges?: Pick<SectionContext, "tightTop" | "tightBottom">
+): string {
   const hidden = section.hideOnMobile ? ' css-class="hide-on-mobile"' : "";
-  return `<mj-section background-color="${colors.background}" padding="${pad}px 20px"${hidden}>${inner}</mj-section>`;
+  return `<mj-section background-color="${colors.background}" padding="${sectionPadding(section, tokens, edges)}"${hidden}>${inner}</mj-section>`;
 }

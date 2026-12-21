@@ -196,6 +196,10 @@ const coloredLink = htmlToInlineDoc('<p><a href="https://example.com" style="col
 const linkNode = paragraphNodes(coloredLink).find((node) => node.text === "Website");
 assert.equal(linkNode?.marks?.some((mark) => mark.type === "link"), true);
 assert.equal(linkNode?.marks?.some((mark) => mark.type === "color" && mark.attrs && "color" in mark.attrs && mark.attrs.color === "#ffffff"), true);
+const savedPink = applyFieldValue(hero, "title", '<span data-csc-color="#FF4FA3">Wrapped</span>');
+assert.match(String(savedPink.props.title), /data-csc-color="#FF4FA3"/);
+const savedBlack = applyFieldValue(hero, "subtitle", '<span style="color: rgb(0, 0, 0)">Body</span>');
+assert.match(String(savedBlack.props.subtitle), /data-csc-color="#000000"/);
 const savedColor = applyFieldValue(hero, "subtitle", '<span style="color: rgba(207, 255, 129, 1)">Website</span>');
 assert.match(String(savedColor.props.subtitle), /data-csc-color="#CFFF81"/);
 const colorView = compile([savedColor, footer], false);

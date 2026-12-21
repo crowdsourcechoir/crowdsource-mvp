@@ -40,7 +40,7 @@ function renderNode(node: unknown, linkColor: string, tokens?: EmailDesignTokens
         const href = safeHref(mark.attrs?.href ?? "");
         const ink = paint || linkColor;
         html = href
-          ? `<a href="${escapeHtml(href)}" style="color:${escapeHtml(ink)};text-decoration:underline;">${html}</a>`
+          ? `<a href="${escapeHtml(href)}"${paint ? ` data-csc-color="${escapeHtml(paint)}"` : ""} style="color:${escapeHtml(ink)};text-decoration:underline;">${html}</a>`
           : html;
       } else if (mark.type === "color" && paint && !marks.some((item) => item?.type === "link")) {
         html = `<span data-csc-color="${escapeHtml(paint)}" style="color:${escapeHtml(paint)}">${html}</span>`;

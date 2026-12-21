@@ -3,9 +3,9 @@ type Mark =
   | { type: "link"; attrs: { href: string } }
   | { type: "color"; attrs: { color: string } };
 
-const PALETTE = ["#ffffff", "#a1a1aa", "#CFFF81"];
+const PALETTE = ["#ffffff", "#a1a1aa", "#CFFF81", "#6D28D9", "#FF4FA3", "#000000"];
 
-/** Keep white, muted, and brand. Anything else is dropped so the email stays on the design system. */
+/** Keep the email text colors. Anything else is dropped. */
 export function normalizeColor(value: string): string {
   const raw = value.trim().toLowerCase().replace(/\s+/g, " ");
   const compact = raw.replace(/\s+/g, "");
@@ -91,7 +91,7 @@ function marksFor(tags: string[]): Mark[] {
       const color = colorFromAttrs(tag);
       if (color) marks.push({ type: "color", attrs: { color } });
     } else if (name.startsWith("span")) {
-      const color = normalizeColor(/data-csc-color="([^"]*)"/i.exec(tag)?.[1] ?? "");
+      const color = colorFromAttrs(tag);
       if (color) marks.push({ type: "color", attrs: { color } });
     }
   }
