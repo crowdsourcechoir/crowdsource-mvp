@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SettingsPanel, Stat, StatGrid, StatusPill } from "@/components/settings/ui";
+import { SettingsButton, SettingsPanel, Stat, StatGrid, StatusPill } from "@/components/settings/ui";
+import { rate } from "@/lib/marketing/send/engagement";
 import type { MarketingEmail } from "@/lib/marketing/types";
 
 export default function MarketingAnalyticsClient() {
@@ -35,15 +36,15 @@ export default function MarketingAnalyticsClient() {
       <SettingsPanel
         eyebrow="Analytics"
         title="Send results"
-        description="Counts come from each recipient after Resend reports delivery, bounce, a recorded open, or a click. A recorded open means the inbox loaded the message. Settings → Marketing can resend to people with no recorded open after 24, 48, or 72 hours."
+        description="Counts refresh from Resend when this page opens. Delivery rate is delivered divided by sent. Open and click rates use delivered recipients. A recorded open means the inbox loaded the message. Settings → Marketing can resend to people with no recorded open after 24, 48, or 72 hours."
       >
         <StatGrid>
           <Stat label="Sent" value={totals.sent} />
-          <Stat label="Delivered" value={totals.delivered} />
-          <Stat label="Bounced" value={totals.bounced} />
-          <Stat label="Recorded opens" value={totals.opened} hint="A privacy-limited signal, not proof the inbox showed the message" />
-          <Stat label="Clicked" value={totals.clicked} />
-          <Stat label="Unsubscribed" value={totals.unsubscribed} />
+          <Stat label="Delivered" value={`${totals.delivered} · ${rate(totals.delivered, totals.sent)}`} />
+          <Stat label="Bounced" value={`${totals.bounced} · ${rate(totals.bounced, totals.sent)}`} />
+          <Stat label="Recorded opens" value={`${totals.opened} · ${rate(totals.opened, totals.delivered || totals.sent)}`} hint="A privacy-limited signal, not proof the inbox showed the message" />
+          <Stat label="Clicked" value={`${totals.clicked} · ${rate(totals.clicked, totals.delivered || totals.sent)}`} />
+          <Stat label="Unsubscribed" value={`${totals.unsubscribed} · ${rate(totals.unsubscribed, totals.delivered || totals.sent)}`} />
         </StatGrid>
       </SettingsPanel>
 
@@ -67,12 +68,13 @@ export default function MarketingAnalyticsClient() {
                 </div>
                 <StatusPill tone={email.status === "sent" ? "ok" : email.status === "sending" ? "warn" : "off"}>{email.status}</StatusPill>
               </div>
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-3 flex flex-wrap items-center gap-2">
                 <StatusPill tone="neutral">Sent {email.stats.sent}</StatusPill>
-                <StatusPill tone="neutral">Delivered {email.stats.delivered}</StatusPill>
-                <StatusPill tone="off">Bounced {email.stats.bounced}</StatusPill>
-                <StatusPill tone="neutral">Recorded opens {email.stats.opened}</StatusPill>
-                <StatusPill tone="neutral">Clicked {email.stats.clicked}</StatusPill>
+                <StatusPill tone="neutral">Delivered {email.stats.delivered} · {rate(email.stats.delivered, email.stats.sent)}</StatusPill>
+                <StatusPill tone="off">Bounced {email.stats.bounced} · {rate(email.stats.bounced, email.stats.sent)}</StatusPill>
+                <StatusPill tone="neutral">Recorded opens {email.stats.opened} · {rate(email.stats.opened, email.stats.delivered || email.stats.sent)}</StatusPill>
+                <StatusPill tone="neutral">Clicked {email.stats.clicked} · {rate(email.stats.clicked, email.stats.delivered || email.stats.sent)}</StatusPill>
+                <SettingsButton href={`/admin/marketing/campaigns/${email.campaignId}/results`}>Results</SettingsButton>
               </div>
             </div>
           ))

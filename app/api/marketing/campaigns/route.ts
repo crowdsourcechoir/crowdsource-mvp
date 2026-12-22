@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { withMarketingAuth } from "@/lib/marketing/auth";
 import { createCampaign, listCampaignsWithEmails } from "@/lib/marketing/db/campaigns";
 import { refreshSendStatsFor } from "@/lib/marketing/send/stats";
+import { syncResendEngagement } from "@/lib/marketing/send/sync-resend";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 export async function GET(request: Request) {
   return withMarketingAuth(async () => {
@@ -13,6 +14,7 @@ export async function GET(request: Request) {
     const ids = payload.emails
       .filter((email) => email.status === "sent" || email.status === "sending")
       .map((email) => email.id);
+    await syncResendEngagement(ids);
     await refreshSendStatsFor(ids);
     return NextResponse.json(await listCampaignsWithEmails());
   });

@@ -6,7 +6,7 @@ import { legacyBlocksToDocument, documentToLegacyBlocks, migrateEmailDocument } 
 import { compileSegmentDefinition } from "./segments/compile";
 import { definitionToRules, rulesToDefinition } from "./segments/rules";
 import { inspectMailchimpCsv, parseMailchimpCsv, parseMailchimpTags } from "./ingest/mailchimp";
-import { engagementStats } from "./send/engagement";
+import { engagementStats, rate, statusFromResendEvent } from "./send/engagement";
 import type { EmailBlock } from "./types";
 
 const blocks: EmailBlock[] = [
@@ -151,6 +151,15 @@ const engagement = engagementStats(
   1
 );
 assert.deepEqual(engagement, { delivered: 2, bounced: 1, complained: 1, opened: 2, clicked: 1, unsubscribed: 2 });
+assert.equal(statusFromResendEvent("opened"), "delivered");
+assert.equal(statusFromResendEvent("clicked"), "delivered");
+assert.equal(statusFromResendEvent("bounced"), "bounced");
+assert.equal(statusFromResendEvent("failed"), "failed");
+assert.equal(statusFromResendEvent("canceled"), "failed");
+assert.equal(statusFromResendEvent(null), null);
+assert.equal(rate(339, 3399), "10%");
+assert.equal(rate(11, 3399), "0.3%");
+assert.equal(rate(0, 0), "—");
 
 assert.equal(decideRootAuth({ passwordConfigured: true, token: undefined, expected: "abc" }), "unauthorized");
 assert.equal(decideRootAuth({ passwordConfigured: false, token: undefined, expected: null }), "allow");
