@@ -1,7 +1,7 @@
 // node --experimental-strip-types --import ./scripts/marketing/register-strip-types.mjs lib/marketing/send/delivery.test.ts
 import assert from "node:assert/strict";
 import { personMatchesSegment, sendablePeople, type AudiencePerson } from "./audience";
-import { auditSendableHtml, blocksWholeSend, checkListSend, checkTestSend, chooseTestTransport, listFromProblem } from "./checks";
+import { auditSendableHtml, blocksWholeSend, checkListSend, checkTestSend, chooseTestTransport, listFromProblem, staleDomainError } from "./checks";
 import { listHeaders, messageForRecipient, testSubject, testUnsubscribeLink } from "./deliver";
 import type { PreparedSend } from "./prepare";
 import { liveUnsubscribeToken, testUnsubscribeToken, verifyUnsubscribeToken } from "../unsubscribe";
@@ -98,6 +98,11 @@ assert.equal(listFromProblem("Sing", null)?.includes("full address"), true);
 assert.equal(listFromProblem("hello@crowdsourcechoir.com", "Sing")?.includes("Reply-to"), true);
 assert.equal(blocksWholeSend("Invalid from address"), true);
 assert.equal(blocksWholeSend("429 rate limit"), false);
+const domainNotice = "The domain crowdsourcechoir.com is not verified. Please, add and verify your domain on https://resend.com/domains Nothing further was mailed.";
+assert.equal(staleDomainError({ lastError: domainNotice }), true);
+assert.equal(staleDomainError({ lastError: domainNotice, lastErrorAt: "2026-12-22T01:00:00.000Z" }), false);
+assert.equal(staleDomainError({ lastError: "From email must be a full address." }), false);
+assert.equal(staleDomainError(null), false);
 
 const person = (patch: Partial<AudiencePerson>): AudiencePerson => ({
   personId: "p",

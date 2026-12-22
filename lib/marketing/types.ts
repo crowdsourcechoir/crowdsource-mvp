@@ -126,6 +126,8 @@ export type MarketingEmailStats = {
   unsubscribed: number;
   remaining?: number;
   lastError?: string | null;
+  /** When the current lastError was recorded. Missing on notices saved before this field existed. */
+  lastErrorAt?: string | null;
 };
 
 export type RecipientStatus =

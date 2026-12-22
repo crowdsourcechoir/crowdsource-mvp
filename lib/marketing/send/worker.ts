@@ -247,7 +247,7 @@ async function parkUnsentSend(sendId: string, reason: string): Promise<void> {
         status: "draft",
         started_at: null,
         completed_at: null,
-        stats: { queued: 0, sent: 0, failed: 0, remaining: 0, lastError: reason },
+        stats: { queued: 0, sent: 0, failed: 0, remaining: 0, lastError: reason, lastErrorAt: now },
         updated_at: now,
       })
       .eq("id", sendId);
@@ -265,7 +265,7 @@ async function parkUnsentSend(sendId: string, reason: string): Promise<void> {
     .update({
       status: "partially_failed",
       completed_at: now,
-      stats: { sent: mailed, remaining: 0, lastError: reason },
+      stats: { sent: mailed, remaining: 0, lastError: reason, lastErrorAt: now },
       updated_at: now,
     })
     .eq("id", sendId);

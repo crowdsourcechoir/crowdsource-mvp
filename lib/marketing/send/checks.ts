@@ -105,6 +105,17 @@ export function blocksWholeSend(error: string | null | undefined): boolean {
   return /from address|invalid `?from|not a valid email|sender domain|domain is not verified|not verified|reply-to|reply_to/i.test(error);
 }
 
+/**
+ * Domain-not-verified notices saved before sends recorded lastErrorAt.
+ * Those are the failure from before crowdsourcechoir.com verified.
+ * A later failure includes lastErrorAt and stays visible.
+ */
+export function staleDomainError(stats: { lastError?: unknown; lastErrorAt?: unknown } | null | undefined): boolean {
+  if (!stats || typeof stats.lastError !== "string") return false;
+  if (typeof stats.lastErrorAt === "string" && stats.lastErrorAt.trim()) return false;
+  return /domain\s+\S+\s+is not verified/i.test(stats.lastError);
+}
+
 export function auditSendableHtml(html: string): string | null {
   if (/src=["']http:\/\//i.test(html)) {
     return "An image uses http://. Use an https image. Nothing was mailed.";

@@ -3,6 +3,7 @@ import { defaultEmailBlocks } from "../email/render";
 import { documentToLegacyBlocks, legacyBlocksToDocument, migrateEmailDocument } from "../document/migrate";
 import { parseEmailDocument } from "../document/schema";
 import type { EmailDocument, EmailSection } from "../document/types";
+import { staleDomainError } from "../send/checks";
 import { EMPTY_EMAIL_STATS, type CampaignStatus, type EmailBlock, type MarketingCampaign, type MarketingEmail, type MarketingEmailStatus } from "../types";
 import { marketingDb } from "./client";
 import { raiseDb } from "./errors";
@@ -60,6 +61,24 @@ function statsOf(raw: SendRow["stats"]): MarketingEmail["stats"] {
     remaining: typeof raw?.remaining === "number" ? raw.remaining : undefined,
     lastError: typeof raw?.lastError === "string" ? raw.lastError : null,
   };
+}
+
+/** Drop the saved "domain is not verified" notice from before the domain verified. */
+async function dropStaleDomainErrors(sends: SendRow[]): Promise<void> {
+  const stale = sends.filter((send) => staleDomainError(send.stats));
+  if (stale.length === 0) return;
+  const db = marketingDb();
+  const now = new Date().toISOString();
+  await Promise.all(
+    stale.map(async (send) => {
+      const stats = { ...(send.stats ?? {}) };
+      delete stats.lastError;
+      const { error } = await db.from("campaign_sends").update({ stats, updated_at: now }).eq("id", send.id);
+      raiseDb(error);
+      send.stats = stats;
+      send.updated_at = now;
+    })
+  );
 }
 
 function toCampaign(row: CampaignRow): MarketingCampaign {
@@ -133,11 +152,13 @@ export async function listCampaignsWithEmails(): Promise<{ campaigns: MarketingC
   ]);
   raiseDb(sendError);
   raiseDb(docError);
+  const sendRows = (sends ?? []) as SendRow[];
+  await dropStaleDomainErrors(sendRows);
   const documents = new Map(((docs ?? []) as DocumentRow[]).map((doc) => [doc.id, doc]));
   const docByCampaign = new Map(campaigns.map((campaign) => [campaign.id, documents.get(campaign.document_id)]));
   return {
     campaigns: campaigns.map(toCampaign),
-    emails: ((sends ?? []) as SendRow[]).map((send) => toEmail(send, docByCampaign.get(send.campaign_id))),
+    emails: sendRows.map((send) => toEmail(send, docByCampaign.get(send.campaign_id))),
   };
 }
 
@@ -158,12 +179,14 @@ export async function getCampaignBundle(id: string): Promise<{
   ]);
   raiseDb(sendError);
   raiseDb(docError);
+  const sendRows = (sends ?? []) as SendRow[];
+  await dropStaleDomainErrors(sendRows);
   const document = (doc as DocumentRow | null) ?? undefined;
   return {
     campaign: toCampaign(campaign),
     documentId: campaign.document_id,
     document: document ? migrateEmailDocument(document.working_document) : null,
-    emails: ((sends ?? []) as SendRow[]).map((send) => toEmail(send, document)),
+    emails: sendRows.map((send) => toEmail(send, document)),
   };
 }
 
