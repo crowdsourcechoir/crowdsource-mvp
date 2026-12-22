@@ -202,8 +202,12 @@ export function PitchMediaLibrary({
         ) : null}
 
         <div className="mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
-          {videosOnly && shownVideos.length === 0 ? (
-            <p className="text-sm text-white/55">Upload a video or paste a link. Videos already on a pitch show up here.</p>
+          {(videosOnly || filter === "videos") && shownVideos.length === 0 ? (
+            <p className="text-sm text-white/55">
+              {videosOnly
+                ? "Upload a video or paste a link. Videos already on a pitch show up here."
+                : "No videos match that search."}
+            </p>
           ) : null}
           {shownVideos.length > 0 ? (
             <div>

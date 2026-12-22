@@ -1585,15 +1585,19 @@ export default function PitchEditor({
         delete cleared.imageAlt;
         delete cleared.imageSide;
         delete cleared.imageWidth;
+        delete cleared.imageVideo;
         return updateBlock(current, blockIndex, cleared);
       }
-      return updateBlock(current, blockIndex, {
+      const next = {
         ...existing,
         image: nextMedia.src,
         ...(nextMedia.alt ? { imageAlt: nextMedia.alt } : { imageAlt: undefined }),
         ...(nextMedia.side === "right" ? { imageSide: "right" as const } : { imageSide: undefined }),
         ...(nextMedia.width ? { imageWidth: nextMedia.width } : { imageWidth: undefined }),
-      });
+      };
+      if (nextMedia.video) next.imageVideo = true;
+      else delete next.imageVideo;
+      return updateBlock(current, blockIndex, next);
     });
   }
 
@@ -1627,6 +1631,7 @@ export default function PitchEditor({
       alt: block.imageAlt,
       ...(block.imageSide === "right" ? { side: "right" as const } : {}),
       ...(block.imageWidth ? { width: block.imageWidth } : {}),
+      ...(block.imageVideo ? { video: true } : {}),
     };
   }
 
@@ -2990,9 +2995,23 @@ export default function PitchEditor({
                       const block = deck.find((item) => item.id === mediaTarget.slideId)?.blocks[mediaTarget.blockIndex];
                       return block?.type === "video" ? block.src : undefined;
                     })()
-                  : undefined
+                  : mediaTarget.kind === "block" || mediaTarget.kind === "list-item"
+                    ? (() => {
+                        const media =
+                          mediaTarget.kind === "list-item"
+                            ? currentListMedia(mediaTarget.slideId, mediaTarget.blockIndex, mediaTarget.itemIndex)
+                            : currentBlockMedia(mediaTarget.slideId, mediaTarget.blockIndex);
+                        return media?.video ? media.src : undefined;
+                      })()
+                    : undefined
             }
-            allowVideo={mediaTarget.kind === "slide" || mediaTarget.kind === "video" || mediaTarget.kind === "new-video"}
+            allowVideo={
+              mediaTarget.kind === "slide" ||
+              mediaTarget.kind === "video" ||
+              mediaTarget.kind === "new-video" ||
+              mediaTarget.kind === "block" ||
+              mediaTarget.kind === "list-item"
+            }
             videosOnly={mediaTarget.kind === "video" || mediaTarget.kind === "new-video"}
             uploading={Boolean(uploadingId) || Boolean(uploadingInlineKey)}
             statusMessage={mediaUploadStatus}
@@ -3036,11 +3055,9 @@ export default function PitchEditor({
                 patchSlide(target.slideId, (current) => {
                   const existing = current.blocks[target.blockIndex];
                   if (!existing || !("text" in existing)) return current;
-                  return updateBlock(current, target.blockIndex, {
-                    ...existing,
-                    image: photo.src,
-                    imageAlt: photo.alt,
-                  });
+                  const next = { ...existing, image: photo.src, imageAlt: photo.alt };
+                  delete next.imageVideo;
+                  return updateBlock(current, target.blockIndex, next);
                 });
                 return;
               }
@@ -3099,6 +3116,28 @@ export default function PitchEditor({
                     alt: video.label,
                     ...(existing.width ? { width: existing.width } : {}),
                   });
+                });
+                return;
+              }
+              if (target.kind === "block") {
+                const current = currentBlockMedia(target.slideId, target.blockIndex);
+                applyBlockPhoto(target.slideId, target.blockIndex, {
+                  src: video.src,
+                  alt: video.label,
+                  video: true,
+                  ...(current?.side === "right" ? { side: "right" as const } : {}),
+                  ...(current?.width ? { width: current.width } : {}),
+                });
+                return;
+              }
+              if (target.kind === "list-item") {
+                const current = currentListMedia(target.slideId, target.blockIndex, target.itemIndex);
+                applyListPhoto(target.slideId, target.blockIndex, target.itemIndex, {
+                  src: video.src,
+                  alt: video.label,
+                  video: true,
+                  ...(current?.side === "right" ? { side: "right" as const } : {}),
+                  ...(current?.width ? { width: current.width } : {}),
                 });
                 return;
               }
@@ -3201,11 +3240,9 @@ export default function PitchEditor({
                   patchSlide(slide.id, (current) => {
                     const existing = current.blocks[target.blockIndex];
                     if (!existing || !("text" in existing)) return current;
-                    return updateBlock(current, target.blockIndex, {
-                      ...existing,
-                      image: url,
-                      imageAlt: alt,
-                    });
+                    const next = { ...existing, image: url, imageAlt: alt };
+                    delete next.imageVideo;
+                    return updateBlock(current, target.blockIndex, next);
                   });
                   return;
                 }
@@ -3232,6 +3269,41 @@ export default function PitchEditor({
               if (target.kind === "slide") {
                 rememberHistory();
                 void replaceMedia(slide, file, "video");
+                return;
+              }
+              if (target.kind === "block" || target.kind === "list-item") {
+                const key =
+                  target.kind === "block"
+                    ? `${slide.id}-${target.blockIndex}-inline`
+                    : `${slide.id}-${target.blockIndex}-item-${target.itemIndex}`;
+                void uploadInlinePhoto(
+                  slide.id,
+                  key,
+                  file,
+                  (url, alt) => {
+                    rememberHistory();
+                    if (target.kind === "block") {
+                      const current = currentBlockMedia(slide.id, target.blockIndex);
+                      applyBlockPhoto(slide.id, target.blockIndex, {
+                        src: url,
+                        alt,
+                        video: true,
+                        ...(current?.side === "right" ? { side: "right" as const } : {}),
+                        ...(current?.width ? { width: current.width } : {}),
+                      });
+                      return;
+                    }
+                    const current = currentListMedia(slide.id, target.blockIndex, target.itemIndex);
+                    applyListPhoto(slide.id, target.blockIndex, target.itemIndex, {
+                      src: url,
+                      alt,
+                      video: true,
+                      ...(current?.side === "right" ? { side: "right" as const } : {}),
+                      ...(current?.width ? { width: current.width } : {}),
+                    });
+                  },
+                  "video"
+                );
                 return;
               }
               if (target.kind !== "new-video" && target.kind !== "video") return;

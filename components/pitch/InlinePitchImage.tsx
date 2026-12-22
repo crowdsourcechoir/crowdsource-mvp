@@ -11,6 +11,7 @@ export function InlinePitchImage({
   src,
   alt,
   width,
+  video = false,
   className = "",
   side = "left",
   onOpen,
@@ -22,6 +23,8 @@ export function InlinePitchImage({
   alt: string;
   /** Percent of the text row. Omitted photos use the standard size. */
   width?: number;
+  /** Play the source as a looping video inside the same frame. */
+  video?: boolean;
   className?: string;
   side?: "left" | "right";
   onOpen?: () => void;
@@ -35,8 +38,21 @@ export function InlinePitchImage({
       className={`relative block aspect-video shrink-0 overflow-hidden rounded-sm border border-white/25 bg-black/75 shadow-[0_10px_28px_rgba(0,0,0,0.55)] ${className}`}
       style={{ width: `${resolved}%` }}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt={alt} className="h-full w-full object-cover" />
+      {video ? (
+        <video
+          src={src}
+          className="h-full w-full object-cover"
+          muted
+          playsInline
+          loop
+          autoPlay
+          preload="metadata"
+          aria-label={alt || "Video"}
+        />
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt={alt} className="h-full w-full object-cover" />
+      )}
       {onOpen ? (
         <button
           type="button"
@@ -90,6 +106,7 @@ export function InlineMediaRow({
   alt = "",
   side = "left",
   width,
+  video = false,
   follow = "",
   children,
   onOpen,
@@ -101,6 +118,7 @@ export function InlineMediaRow({
   alt?: string;
   side?: InlineMediaSide;
   width?: number;
+  video?: boolean;
   follow?: string;
   children: ReactNode;
   onOpen?: () => void;
@@ -113,6 +131,7 @@ export function InlineMediaRow({
       src={src}
       alt={alt}
       width={width}
+      video={video}
       side={side}
       onOpen={onOpen}
       onResize={onResize}

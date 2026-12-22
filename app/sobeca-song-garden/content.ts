@@ -9,6 +9,8 @@ export type ListItemMedia = {
   side?: InlineMediaSide;
   /** Photo width as a percent of the text row. Omitted photos use the standard size. */
   width?: number;
+  /** The supporting frame plays this source as a looping video. */
+  video?: boolean;
 };
 
 type PitchText = {
@@ -20,6 +22,8 @@ type PitchText = {
   imageSide?: InlineMediaSide;
   /** Photo width as a percent of the text row. Omitted photos use the standard size. */
   imageWidth?: number;
+  /** The supporting frame plays `image` as a looping video. */
+  imageVideo?: boolean;
 };
 
 export type CopyBlock = (

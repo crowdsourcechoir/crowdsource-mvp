@@ -924,6 +924,7 @@ const inlineSlides = acceptSlides([
         imageAlt: "Chant Garden studio",
         imageSide: "right",
         imageWidth: 36,
+        imageVideo: true,
       },
       {
         type: "paragraph",
@@ -934,7 +935,7 @@ const inlineSlides = acceptSlides([
         type: "list",
         items: ["Fans submit their chants", "We compose the chant", "The undeniable moment"],
         itemMedia: [
-          { src: "/pitch/library/chant-garden-phone-selfie.jpg", alt: "Selfie chant", width: 24 },
+          { src: "https://cdn.example/crowd.mp4", alt: "Crowd roar", width: 24, video: true },
           null,
           { src: "/pitch/library/fan-chant-in-game-moment.jpg", alt: "In-game moment", side: "right", width: 90 },
         ],
@@ -949,10 +950,12 @@ assert.equal(inlineHeading3 && "imageSide" in inlineHeading3 ? inlineHeading3.im
 const inlineHeading2 = inlineSlides?.[0]?.blocks[1];
 assert.equal(inlineHeading2 && "imageSide" in inlineHeading2 ? inlineHeading2.imageSide : undefined, "right");
 assert.equal(inlineHeading2 && "imageWidth" in inlineHeading2 ? inlineHeading2.imageWidth : undefined, 36);
+assert.equal(inlineHeading2 && "imageVideo" in inlineHeading2 ? inlineHeading2.imageVideo : undefined, true);
 const unsafeInline = inlineSlides?.[0]?.blocks[2];
 assert.equal(unsafeInline && "image" in unsafeInline ? unsafeInline.image : undefined, undefined);
 const inlineList = inlineSlides?.[0]?.blocks[3];
-assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[0]?.src : "", "/pitch/library/chant-garden-phone-selfie.jpg");
+assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[0]?.src : "", "https://cdn.example/crowd.mp4");
+assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[0]?.video : undefined, true);
 assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[1] : "bad", null);
 assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[2]?.side : undefined, "right");
 assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[0]?.width : "kept", undefined);

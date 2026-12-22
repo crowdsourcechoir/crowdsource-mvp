@@ -356,6 +356,7 @@ function isValidInlineMediaEntry(entry: unknown): boolean {
   if (media.alt !== undefined && (typeof media.alt !== "string" || media.alt.length > 300)) return false;
   if (media.side !== undefined && media.side !== "left" && media.side !== "right") return false;
   if (media.width !== undefined && (typeof media.width !== "number" || !Number.isFinite(media.width))) return false;
+  if (media.video !== undefined && typeof media.video !== "boolean") return false;
   return true;
 }
 
@@ -442,6 +443,7 @@ function isBlock(value: unknown): value is CopyBlock {
   if (block.imageWidth !== undefined && (typeof block.imageWidth !== "number" || !Number.isFinite(block.imageWidth))) {
     return false;
   }
+  if (block.imageVideo !== undefined && typeof block.imageVideo !== "boolean") return false;
   return true;
 }
 
@@ -490,7 +492,8 @@ function sanitizeInlineMediaFields(block: {
   imageAlt?: unknown;
   imageSide?: unknown;
   imageWidth?: unknown;
-}): { image?: string; imageAlt?: string; imageSide?: InlineMediaSide; imageWidth?: number } {
+  imageVideo?: unknown;
+}): { image?: string; imageAlt?: string; imageSide?: InlineMediaSide; imageWidth?: number; imageVideo?: true } {
   const src = safeImage(block.image, "");
   if (!src) return {};
   const alt = clip(block.imageAlt, 300) ?? undefined;
@@ -501,6 +504,7 @@ function sanitizeInlineMediaFields(block: {
     ...(alt ? { imageAlt: alt } : {}),
     ...(side ? { imageSide: side } : {}),
     ...(imageWidth ? { imageWidth } : {}),
+    ...(block.imageVideo === true ? { imageVideo: true as const } : {}),
   };
 }
 
@@ -525,6 +529,7 @@ function sanitizeListItemMedia(
       ...(alt ? { alt } : {}),
       ...(side ? { side } : {}),
       ...(width ? { width } : {}),
+      ...(candidate.video === true ? { video: true as const } : {}),
     };
   });
   return anyValid ? normalized : undefined;

@@ -251,11 +251,12 @@ function Block({
         alt={block.imageAlt ?? ""}
         side={block.imageSide}
         width={block.imageWidth}
+        video={block.imageVideo === true}
         follow={outerFollow}
         {...photoEditing(session, { kind: "block", blockIndex })}
       >
         <Block
-          block={{ ...block, image: undefined, imageAlt: undefined, imageSide: undefined, imageWidth: undefined }}
+          block={{ ...block, image: undefined, imageAlt: undefined, imageSide: undefined, imageWidth: undefined, imageVideo: undefined }}
           display={display}
           footer={footer}
           previous={previous}
@@ -588,6 +589,7 @@ function Block({
               src={media.src}
               alt={media.alt ?? ""}
               width={media.width}
+              video={media.video === true}
               side={media.side}
               {...photoEditing(session, { kind: "list-item", blockIndex, itemIndex: index })}
             />
@@ -933,11 +935,12 @@ function SlideCopy({
                   alt={raw.imageAlt ?? ""}
                   side={raw.imageSide}
                   width={raw.imageWidth}
+                  video={raw.imageVideo === true}
                   follow={groupFollow}
                   {...photoEditing(edit, { kind: "block", blockIndex })}
                 >
                   <Block
-                    block={{ ...shownHeading, image: undefined, imageAlt: undefined, imageSide: undefined }}
+                    block={{ ...shownHeading, image: undefined, imageAlt: undefined, imageSide: undefined, imageVideo: undefined }}
                     display={display}
                     previous={previous}
                     noFollow
