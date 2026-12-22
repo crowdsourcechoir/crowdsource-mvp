@@ -8,10 +8,12 @@ type SlideBackgroundProps = {
   className?: string;
   /** Decorative outgoing slide — hide alt text. */
   decorative?: boolean;
+  /** Fires when the photo or video can be shown. Until then the stage stays black. */
+  onReady?: () => void;
 };
 
 /** Full-bleed slide media: looping video when set, otherwise the graded photo. */
-export function SlideBackground({ slide, className = "h-full w-full", decorative = false }: SlideBackgroundProps) {
+export function SlideBackground({ slide, className = "h-full w-full", decorative = false, onReady }: SlideBackgroundProps) {
   const alt = decorative ? "" : slide.imageAlt;
   const grade = useMediaGrade({
     overlay: slide.photoOverlay,
@@ -35,13 +37,17 @@ export function SlideBackground({ slide, className = "h-full w-full", decorative
           className="absolute inset-0 h-full w-full object-cover"
           style={grade.style}
           src={slide.video}
-          poster={slide.image}
           muted
           playsInline
           autoPlay
           loop
           preload="metadata"
           aria-hidden={decorative ? true : undefined}
+          onLoadedData={onReady}
+          onError={onReady}
+          ref={(node) => {
+            if (node && node.readyState >= 2) onReady?.();
+          }}
         />
       </div>
     );
@@ -55,6 +61,7 @@ export function SlideBackground({ slide, className = "h-full w-full", decorative
       amount={slide.photoOverlayAmount ?? 1}
       color={slide.photoOverlayColor}
       className={className}
+      onLoad={onReady}
     />
   );
 }

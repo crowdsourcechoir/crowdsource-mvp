@@ -65,17 +65,28 @@ export function GradedPhoto({
   color,
   className = "",
   imgClassName = "",
+  onLoad,
 }: {
   src: string;
   alt: string;
   className?: string;
   imgClassName?: string;
+  onLoad?: () => void;
 } & GradeOptions) {
   const grade = useMediaGrade({ overlay, amount, color });
   return (
     <span className={`relative block overflow-hidden ${className}`}>
       {grade.svg}
-      <img src={src} alt={alt} className={`h-full w-full object-cover ${imgClassName}`} style={grade.style} />
+      <img
+        src={src}
+        alt={alt}
+        className={`h-full w-full object-cover ${imgClassName}`}
+        style={grade.style}
+        onLoad={onLoad}
+        ref={(node) => {
+          if (node?.complete && node.naturalWidth > 0) onLoad?.();
+        }}
+      />
     </span>
   );
 }

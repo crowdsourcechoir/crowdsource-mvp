@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useRef, type ReactNode } from "react";
+import { useContext, useRef, useState, type ReactNode } from "react";
 import type { CopyBlock, ListItemMedia, PitchSlide } from "@/app/sobeca-song-garden/content";
 import { HeadingMark } from "@/components/pitch/HeadingMark";
 import { InlineMediaRow, InlinePitchImage } from "@/components/pitch/InlinePitchImage";
@@ -32,11 +32,11 @@ export const SLIDE_OVERLAYS = ["#CFFF81", "#FF2D95", "#C026D3"] as const;
 // Injected as HTML so the browser's CSS parser cannot hydrate-mismatch the text node.
 export const DECK_CSS = `
 @keyframes photo-in-next {
-  from { opacity: 0.35; transform: scale(1.18) translate3d(4%, 1%, 0); }
+  from { opacity: 0; transform: scale(1.08) translate3d(2%, 0, 0); }
   to { opacity: 1; transform: scale(1.05) translate3d(0, 0, 0); }
 }
 @keyframes photo-in-prev {
-  from { opacity: 0.35; transform: scale(1.18) translate3d(-4%, 1%, 0); }
+  from { opacity: 0; transform: scale(1.08) translate3d(-2%, 0, 0); }
   to { opacity: 1; transform: scale(1.05) translate3d(0, 0, 0); }
 }
 @keyframes copy-in {
@@ -49,19 +49,16 @@ export const DECK_CSS = `
 @keyframes photo-out-prev {
   to { opacity: 0; transform: scale(1.02) translate3d(6%, 0, 0); }
 }
-@keyframes wash-in {
-  from { opacity: 0; }
-  to { opacity: var(--wash); }
-}
 @keyframes rule-in {
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
 }
-.slide-photo { animation: photo-in-next 1.25s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.slide-photo.is-shown { opacity: 1; }
+.slide-photo.is-ready { animation: photo-in-next 0.85s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .slide-out { animation: photo-out-next 0.8s cubic-bezier(0.4, 0, 0.2, 1) both; }
 [data-direction="prev"] .slide-out { animation-name: photo-out-prev; }
-[data-direction="prev"] .slide-photo { animation-name: photo-in-prev; }
-.slide-wash { animation: wash-in 0.9s ease both; }
+[data-direction="prev"] .slide-photo.is-ready { animation-name: photo-in-prev; }
+.deck-still .slide-photo.is-shown { opacity: 1; }
 .slide-line { animation: copy-in 0.95s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .slide-rule { transform-origin: left center; animation: rule-in 0.8s 0.28s cubic-bezier(0.16, 1, 0.3, 1) both; }
 @keyframes punch-in {
@@ -72,14 +69,23 @@ export const DECK_CSS = `
 .deck-still .punch-in { animation: none; }
 .deck-still .slide-photo,
 .deck-still .slide-out,
-.deck-still .slide-wash,
 .deck-still .slide-line,
 .deck-still .slide-rule { animation: none; }
 [data-stage-field][data-empty=""]:before { content: attr(data-placeholder); opacity: 0.4; }
 @media (prefers-reduced-motion: reduce) {
-  .slide-photo, .slide-out, .slide-wash, .slide-line, .slide-rule, .punch-in { animation: none; }
+  .slide-photo, .slide-out, .slide-line, .slide-rule, .punch-in { animation: none; }
+  .slide-photo.is-shown { opacity: 1; }
 }
 `;
+
+function IncomingSlidePhoto({ slide, motion }: { slide: PitchSlide; motion: boolean }) {
+  const [ready, setReady] = useState(false);
+  return (
+    <div className={`slide-photo absolute inset-0 ${ready ? "is-shown" : ""} ${ready && motion ? "is-ready" : ""}`}>
+      <SlideBackground slide={slide} className="h-full w-full" onReady={() => setReady(true)} />
+    </div>
+  );
+}
 
 function weight(block: { bold?: boolean }): string {
   return block.bold ? " font-bold" : "";
@@ -1101,9 +1107,7 @@ export function PitchSlideStage({
       <style dangerouslySetInnerHTML={{ __html: DECK_CSS }} />
 
       <div className="sticky top-0 -mb-[100dvh] h-[100dvh] overflow-hidden">
-        <div key={`${slide.id}-photo`} className="slide-photo absolute inset-0">
-          <SlideBackground slide={slide} className="h-full w-full" />
-        </div>
+        <IncomingSlidePhoto key={`${slide.id}-${slide.image}-${slide.video ?? ""}`} slide={slide} motion={motion} />
         {outgoingSlide ? (
           <div className="slide-out absolute inset-0">
             <SlideBackground slide={outgoingSlide} className="h-full w-full" decorative />

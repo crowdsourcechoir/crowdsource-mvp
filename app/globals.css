@@ -20,6 +20,11 @@ body {
   background: var(--csc-shell-bg, #000000);
 }
 
+/* Pitch pages stay black until the slide photo is ready. The entrance animation reveals it. */
+[data-pitch-page] .slide-photo {
+  opacity: 0;
+}
+
 body {
   min-height: 100dvh;
   overscroll-behavior-y: none;
