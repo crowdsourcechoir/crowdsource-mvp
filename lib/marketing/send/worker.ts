@@ -272,6 +272,29 @@ async function parkUnsentSend(sendId: string, reason: string): Promise<void> {
   raiseDb(error);
 }
 
+/** Keep the campaign row current while a long send is still running. */
+async function writeSendProgress(sendId: string): Promise<void> {
+  const db = marketingDb();
+  const snapshot = await deliverySnapshot(sendId);
+  const { data, error } = await db.from("campaign_sends").select("stats").eq("id", sendId).maybeSingle();
+  raiseDb(error);
+  const stats = ((data as { stats: Record<string, unknown> | null } | null)?.stats ?? {}) as Record<string, unknown>;
+  const { error: updateError } = await db
+    .from("campaign_sends")
+    .update({
+      stats: {
+        ...stats,
+        queued: snapshot.queued,
+        sent: snapshot.sent,
+        failed: snapshot.failed,
+        remaining: snapshot.remaining,
+      },
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", sendId);
+  raiseDb(updateError);
+}
+
 async function finishSend(sendId: string): Promise<WorkerResult> {
   const db = marketingDb();
   const send = await loadSend(sendId);
@@ -473,6 +496,7 @@ export async function runSendWorker(
       halt = true;
       break;
     }
+    await writeSendProgress(sendId);
     if (rateLimited || accepted === 0) break;
   }
 

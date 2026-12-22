@@ -8,6 +8,7 @@ import {
   type SubscriptionStatus,
   type SuppressionReason,
 } from "../consent";
+import { audienceSearch } from "../audience-search";
 import { normalizeMarketingEmail } from "../ids";
 import type { AcquisitionSource, MarketingPerson, MarketingStatus } from "../types";
 import { marketingDb } from "./client";
@@ -361,7 +362,9 @@ export async function upsertPerson(input: UpsertPersonInput): Promise<UpsertPers
   };
 }
 
-const PEOPLE_PAGE = 1000;
+const PEOPLE_PAGE = 200;
+const STATUS_PAGE = 100;
+const SEARCH_IDS = 300;
 
 async function loadPersonRows(max: number | null): Promise<PersonRow[]> {
   const db = marketingDb();
@@ -383,30 +386,100 @@ async function loadPersonRows(max: number | null): Promise<PersonRow[]> {
   return rows;
 }
 
+async function loadPeopleByIds(ids: string[]): Promise<PersonRow[]> {
+  if (!ids.length) return [];
+  const db = marketingDb();
+  const rows: PersonRow[] = [];
+  for (let index = 0; index < ids.length; index += 100) {
+    const slice = ids.slice(index, index + 100);
+    const { data, error } = await db.from("people").select(PERSON_SELECT).in("id", slice);
+    raiseDb(error);
+    rows.push(...((data ?? []) as PersonRow[]));
+  }
+  rows.sort((left, right) => right.created_at.localeCompare(left.created_at));
+  return rows;
+}
+
+async function idsIlike(column: "normalized_email" | "display_name" | "city", pattern: string): Promise<string[]> {
+  const db = marketingDb();
+  const { data, error } = await db.from("people").select("id").ilike(column, pattern).limit(SEARCH_IDS);
+  raiseDb(error);
+  return ((data ?? []) as { id: string }[]).map((row) => row.id);
+}
+
+async function searchPeople(q: string, status: MarketingStatus | undefined): Promise<MarketingPerson[]> {
+  const db = marketingDb();
+  const { exactEmail, pattern } = audienceSearch(q);
+  const ids = new Set<string>();
+  if (exactEmail) {
+    const { data, error } = await db.from("people").select("id").eq("normalized_email", exactEmail).maybeSingle();
+    raiseDb(error);
+    if (data?.id) ids.add(String(data.id));
+  }
+  if (!exactEmail || ids.size === 0) {
+    for (const column of ["normalized_email", "display_name", "city"] as const) {
+      for (const id of await idsIlike(column, pattern)) ids.add(id);
+    }
+    const { data: tags, error: tagError } = await db.from("person_tags").select("person_id").ilike("tag", pattern).limit(SEARCH_IDS);
+    raiseDb(tagError);
+    for (const row of (tags ?? []) as { person_id: string }[]) ids.add(row.person_id);
+  }
+  const people: MarketingPerson[] = [];
+  const idList = Array.from(ids);
+  for (let index = 0; index < idList.length; index += 100) {
+    const rows = await loadPeopleByIds(idList.slice(index, index + 100));
+    for (const person of rows.map(rowToMarketingPerson)) {
+      if (status && person.status !== status) continue;
+      people.push(person);
+    }
+  }
+  people.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+  return people;
+}
+
+async function peopleWithStatus(status: MarketingStatus, cap: number | null): Promise<MarketingPerson[]> {
+  const db = marketingDb();
+  const wanted = cap ?? 5000;
+  const found: MarketingPerson[] = [];
+  for (let from = 0; found.length < wanted; from += STATUS_PAGE) {
+    const { data, error } = await db
+      .from("people")
+      .select(PERSON_SELECT)
+      .order("created_at", { ascending: false })
+      .range(from, from + STATUS_PAGE - 1);
+    raiseDb(error);
+    const rows = (data ?? []) as PersonRow[];
+    if (!rows.length) break;
+    for (const person of rows.map(rowToMarketingPerson)) {
+      if (person.status !== status) continue;
+      found.push(person);
+      if (found.length >= wanted) break;
+    }
+    if (rows.length < STATUS_PAGE) break;
+  }
+  return found;
+}
+
 export async function listPeople(opts?: {
   q?: string;
   status?: MarketingStatus;
   /** Null lists every match. Omitted means 500. */
   limit?: number | null;
 }): Promise<{ people: MarketingPerson[]; matched: number }> {
-  const needsScan = Boolean(opts?.q?.trim() || opts?.status);
   const cap = opts && "limit" in opts ? opts.limit : 500;
-  const rows = await loadPersonRows(needsScan ? null : cap ?? null);
-  let people = rows.map(rowToMarketingPerson);
-  if (opts?.status) people = people.filter((person) => person.status === opts.status);
-  if (opts?.q?.trim()) {
-    const q = opts.q.trim().toLowerCase();
-    people = people.filter(
-      (person) =>
-        person.email.toLowerCase().includes(q) ||
-        (person.displayName ?? "").toLowerCase().includes(q) ||
-        (person.city ?? "").toLowerCase().includes(q) ||
-        person.tags.some((tag) => tag.toLowerCase().includes(q))
-    );
+  const q = opts?.q?.trim() ?? "";
+  if (q) {
+    const people = await searchPeople(q, opts?.status);
+    const matched = people.length;
+    return { people: typeof cap === "number" ? people.slice(0, cap) : people, matched };
   }
-  const matched = people.length;
-  if (typeof cap === "number") people = people.slice(0, cap);
-  return { people, matched };
+  if (opts?.status) {
+    const people = await peopleWithStatus(opts.status, cap ?? null);
+    return { people, matched: people.length };
+  }
+  const rows = await loadPersonRows(cap ?? null);
+  const people = rows.map(rowToMarketingPerson);
+  return { people, matched: people.length };
 }
 
 export async function countExistingEmails(emails: string[]): Promise<number> {

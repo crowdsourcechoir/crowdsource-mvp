@@ -30,6 +30,7 @@ type SendRow = {
   reply_to: string | null;
   segment_id: string | null;
   scheduled_for: string | null;
+  started_at: string | null;
   stats: Partial<MarketingEmail["stats"]> | null;
   completed_at: string | null;
   created_at: string;
@@ -114,6 +115,7 @@ function toEmail(send: SendRow, document: DocumentRow | undefined): MarketingEma
     status: sendStatus(send.status),
     scheduledFor: send.scheduled_for,
     sentAt: send.status === "sent" || send.status === "partially_failed" ? send.completed_at : null,
+    startedAt: send.started_at,
     stats: statsOf(send.stats),
     createdAt: send.created_at,
     updatedAt: send.updated_at,

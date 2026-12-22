@@ -32,21 +32,34 @@ export default function MarketingAudienceClient() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
     const res = await fetch(
       `/api/marketing/audience?q=${encodeURIComponent(q)}&limit=${pageSize}${status ? `&status=${status}` : ""}`,
-      { cache: "no-store" }
+      { cache: "no-store", signal }
     );
     const data = await res.json();
+    if (signal?.aborted) return;
     if (!res.ok) throw new Error(data.error ?? "Failed to load audience");
     setPeople(data.people ?? []);
     setTotals(data.totals ?? null);
     setMatched(typeof data.matched === "number" ? data.matched : (data.people ?? []).length);
+    setError(null);
   }, [q, pageSize, status]);
 
   useEffect(() => {
-    load().catch((err) => setError(err instanceof Error ? err.message : "Failed to load"));
-  }, [load]);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      load(controller.signal).catch((err) => {
+        if (controller.signal.aborted) return;
+        if (err instanceof Error && err.name === "AbortError") return;
+        setError(err instanceof Error ? err.message : "Failed to load");
+      });
+    }, q.trim() ? 300 : 0);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [load, q]);
 
   async function exportList() {
     setBusy(true);

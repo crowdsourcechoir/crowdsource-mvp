@@ -110,6 +110,7 @@ export type MarketingEmail = {
   status: MarketingEmailStatus;
   scheduledFor: string | null;
   sentAt: string | null;
+  startedAt?: string | null;
   stats: MarketingEmailStats;
   createdAt: string;
   updatedAt: string;

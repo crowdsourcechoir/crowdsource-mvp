@@ -33,7 +33,15 @@ export async function GET(request: Request) {
       });
     }
     const totals = await audienceTotals();
-    const matched = q?.trim() || status ? listed.matched : totals.all;
+    const statusCount =
+      status === "subscribed"
+        ? totals.subscribed
+        : status === "unsubscribed"
+          ? totals.unsubscribed
+          : status === "cleaned"
+            ? totals.cleaned
+            : null;
+    const matched = q?.trim() ? listed.matched : status && statusCount !== null ? statusCount : totals.all;
     return NextResponse.json({ people: listed.people, totals, matched });
   });
 }

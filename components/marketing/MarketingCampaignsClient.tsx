@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { SettingsButton, SettingsPanel, StatusPill } from "@/components/settings/ui";
+import { formatSendPace } from "@/lib/marketing/send/pace";
 import type { MarketingCampaign, MarketingEmail } from "@/lib/marketing/types";
 
 async function parseJson(res: Response): Promise<{
@@ -51,6 +52,15 @@ export default function MarketingCampaignsClient() {
       .then((data) => setTemplates(Array.isArray(data.templates) ? data.templates : []))
       .catch(() => setTemplates([]));
   }, [load]);
+
+  const sending = emails.some((email) => email.status === "sending");
+  useEffect(() => {
+    if (!sending) return;
+    const timer = window.setInterval(() => {
+      load().catch(() => undefined);
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, [sending, load]);
 
   async function duplicateCampaign(id: string) {
     setBusy(true);
@@ -137,6 +147,7 @@ export default function MarketingCampaignsClient() {
         ) : (
           campaigns.map((campaign) => {
             const email = emails.find((e) => e.campaignId === campaign.id);
+            const pace = email ? formatSendPace(email.stats.sent, email.stats.remaining, email.startedAt) : null;
             return (
               <div
                 key={campaign.id}
@@ -148,6 +159,7 @@ export default function MarketingCampaignsClient() {
                   {email?.status === "sending" ? (
                     <p className="mt-1 text-xs text-white/70">
                       {email.stats.sent} sent{typeof email.stats.remaining === "number" ? ` · ${email.stats.remaining} left` : ""}
+                      {pace ? ` · ${pace}` : ""}
                     </p>
                   ) : null}
                   {email?.stats.lastError ? <p className="mt-1 text-xs text-red-300">{email.stats.lastError}</p> : null}
