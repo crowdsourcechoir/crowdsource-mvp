@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useRef, useState, type ReactNode } from "react";
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { CopyBlock, ListItemMedia, PitchSlide } from "@/app/sobeca-song-garden/content";
 import { HeadingMark } from "@/components/pitch/HeadingMark";
 import { InlineMediaRow, InlinePitchImage } from "@/components/pitch/InlinePitchImage";
@@ -1080,6 +1080,21 @@ export function PitchSlideStage({
 }) {
   const activeLogo = logo ?? CROWDSOURCE_CHOIR_LOGO;
   const coBranded = activeLogo.coBrandCrowdsourceChoir && activeLogo.id !== CROWDSOURCE_CHOIR_LOGO.id;
+  const scaleRoot = useRef<HTMLDivElement>(null);
+  const [scaledHeight, setScaledHeight] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (contentScale === 1) {
+      setScaledHeight(null);
+      return;
+    }
+    const node = scaleRoot.current;
+    if (!node) return;
+    const update = () => setScaledHeight(node.scrollHeight);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [contentScale, slide, arrived, revealed]);
 
   const pinned = pinnedLine(slide);
   const punchText = punchCopy(slide.blocks, slide.bottom)?.text ?? null;
@@ -1160,7 +1175,20 @@ export function PitchSlideStage({
       >
         <div
           className="flex w-full min-w-0 flex-1 flex-col"
-          style={contentScale === 1 ? undefined : { zoom: contentScale }}
+          style={
+            contentScale === 1
+              ? undefined
+              : { height: scaledHeight ? Math.round(scaledHeight * contentScale) : undefined }
+          }
+        >
+        <div
+          ref={scaleRoot}
+          className="flex w-full min-w-0 flex-col"
+          style={
+            contentScale === 1
+              ? undefined
+              : { transform: `scale(${contentScale})`, transformOrigin: "top center" }
+          }
         >
         <div className="mb-6 flex items-center justify-between gap-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1245,6 +1273,7 @@ export function PitchSlideStage({
       ) : (
         pager
       )}
+        </div>
         </div>
       </div>
     </div>
