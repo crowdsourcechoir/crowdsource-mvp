@@ -38,7 +38,7 @@ export default function MarketingCampaignsClient() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/marketing/campaigns", { cache: "no-store" });
+    const res = await fetch("/api/marketing/campaigns?refreshStats=1", { cache: "no-store" });
     const data = await parseJson(res);
     if (!res.ok) throw new Error(data.error ?? "Failed to load campaigns");
     setCampaigns(data.campaigns ?? []);
@@ -148,6 +148,7 @@ export default function MarketingCampaignsClient() {
           campaigns.map((campaign) => {
             const email = emails.find((e) => e.campaignId === campaign.id);
             const pace = email ? formatSendPace(email.stats.sent, email.stats.remaining, email.startedAt) : null;
+            const showResults = Boolean(email && (email.status === "sending" || email.status === "sent" || email.stats.sent > 0 || email.stats.failed > 0));
             return (
               <div
                 key={campaign.id}
@@ -156,12 +157,16 @@ export default function MarketingCampaignsClient() {
                 <Link href={`/admin/marketing/campaigns/${campaign.id}`} className="min-w-0 flex-1">
                   <h3 className="text-sm font-semibold text-white">{campaign.name}</h3>
                   <p className="mt-1 text-xs text-gray-500">{email?.subject || "No subject yet"}</p>
-                  {email?.status === "sending" ? (
+                  {showResults && email ? (
                     <p className="mt-1 text-xs text-white/70">
                       {email.stats.sent} sent
+                      {` · ${email.stats.delivered} delivered`}
+                      {` · ${email.stats.bounced} bounced`}
                       {email.stats.failed > 0 ? ` · ${email.stats.failed} failed` : ""}
-                      {typeof email.stats.remaining === "number" ? ` · ${email.stats.remaining} left` : ""}
-                      {pace ? ` · ${pace}` : ""}
+                      {typeof email.stats.remaining === "number" && email.stats.remaining > 0 ? ` · ${email.stats.remaining} left` : ""}
+                      {email.stats.opened > 0 ? ` · ${email.stats.opened} opened` : ""}
+                      {email.stats.clicked > 0 ? ` · ${email.stats.clicked} clicked` : ""}
+                      {pace && email.status === "sending" ? ` · ${pace}` : ""}
                     </p>
                   ) : null}
                   {email?.stats.lastError ? <p className="mt-1 text-xs text-red-300">{email.stats.lastError}</p> : null}
@@ -169,6 +174,11 @@ export default function MarketingCampaignsClient() {
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusPill tone="neutral">{campaign.status}</StatusPill>
                   {email ? <StatusPill tone={email.status === "sent" ? "ok" : "neutral"}>{email.status}</StatusPill> : null}
+                  {showResults ? (
+                    <SettingsButton href={`/admin/marketing/campaigns/${campaign.id}/results`} title="See send results">
+                      Results
+                    </SettingsButton>
+                  ) : null}
                   <SettingsButton disabled={busy} title="New draft with this email" onClick={() => duplicateCampaign(campaign.id)}>
                     Duplicate
                   </SettingsButton>

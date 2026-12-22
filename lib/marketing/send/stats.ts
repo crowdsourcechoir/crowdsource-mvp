@@ -69,11 +69,20 @@ export async function refreshSendStatsFor(sendIds: string[]): Promise<void> {
     for (const row of deliveries) bySend.get(row.campaign_send_id)?.push(row);
     const now = new Date().toISOString();
     for (const send of (sendResult.data ?? []) as { id: string; stats: Record<string, unknown> | null }[]) {
-      const engagement = engagementStats(bySend.get(send.id) ?? [], unsubscribes.get(send.id) ?? 0);
+      const rows = bySend.get(send.id) ?? [];
+      const engagement = engagementStats(rows, unsubscribes.get(send.id) ?? 0);
+      let sent = 0;
+      let failed = 0;
+      let remaining = 0;
+      for (const row of rows) {
+        if (row.status === "sent" || row.status === "delivered" || row.status === "delayed" || row.status === "bounced" || row.status === "complained") sent += 1;
+        else if (row.status === "failed") failed += 1;
+        else if (row.status === "queued" || row.status === "sending") remaining += 1;
+      }
       const { error } = await db
         .from("campaign_sends")
         .update({
-          stats: { ...(send.stats ?? {}), ...engagement },
+          stats: { ...(send.stats ?? {}), ...engagement, queued: rows.length, sent, failed, remaining },
           updated_at: now,
         })
         .eq("id", send.id);
