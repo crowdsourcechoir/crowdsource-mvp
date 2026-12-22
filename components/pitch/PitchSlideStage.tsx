@@ -1183,7 +1183,7 @@ export function PitchSlideStage({
         >
         <div
           ref={scaleRoot}
-          className="flex w-full min-w-0 flex-col"
+          className="flex min-h-full w-full min-w-0 flex-1 flex-col"
           style={
             contentScale === 1
               ? undefined
