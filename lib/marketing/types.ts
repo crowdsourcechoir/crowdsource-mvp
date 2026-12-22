@@ -119,6 +119,7 @@ export type MarketingEmail = {
 export type MarketingEmailStats = {
   queued: number;
   sent: number;
+  failed: number;
   delivered: number;
   bounced: number;
   complained: number;
@@ -194,6 +195,7 @@ export type MarketingStore = {
 export const EMPTY_EMAIL_STATS: MarketingEmailStats = {
   queued: 0,
   sent: 0,
+  failed: 0,
   delivered: 0,
   bounced: 0,
   complained: 0,

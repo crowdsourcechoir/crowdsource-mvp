@@ -48,9 +48,12 @@ export function resendSender(): MailSender {
       if (result.error) {
         return messages.map(() => ({ id: null, error: result.error?.message || "Resend rejected the batch" }));
       }
-      const body = result.data as { data?: { id: string }[]; errors?: { index: number; message: string }[] } | null;
-      const ids = body?.data ?? [];
-      const failures = new Map((body?.errors ?? []).map((item) => [item.index, item.message]));
+      const body = result.data as
+        | { id: string }[]
+        | { data?: { id: string }[]; errors?: { index: number; message: string }[] }
+        | null;
+      const ids = Array.isArray(body) ? body : (body?.data ?? []);
+      const failures = new Map((Array.isArray(body) ? [] : (body?.errors ?? [])).map((item) => [item.index, item.message]));
       return messages.map((_message, index) => {
         const failed = failures.get(index);
         if (failed) return { id: null, error: failed };

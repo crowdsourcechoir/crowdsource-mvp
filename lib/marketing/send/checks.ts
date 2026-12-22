@@ -116,6 +116,20 @@ export function staleDomainError(stats: { lastError?: unknown; lastErrorAt?: unk
   return /domain\s+\S+\s+is not verified/i.test(stats.lastError);
 }
 
+/** A failure that can be tried again without burning the rest of the list. */
+export function transientSendError(error: string | null | undefined): boolean {
+  if (!error) return false;
+  return /429|rate limit|too many requests|timeout|temporar|quota|rejected the message|rejected the batch|network|econnreset|fetch failed|\b50[023]\b|try again/i.test(
+    error
+  );
+}
+
+/** Resend will not accept more mail until the quota window resets. */
+export function quotaExceeded(error: string | null | undefined): boolean {
+  if (!error) return false;
+  return /quota|daily limit|monthly limit/i.test(error);
+}
+
 export function auditSendableHtml(html: string): string | null {
   if (/src=["']http:\/\//i.test(html)) {
     return "An image uses http://. Use an https image. Nothing was mailed.";

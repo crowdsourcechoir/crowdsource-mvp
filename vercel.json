@@ -191,7 +191,7 @@
     },
     {
       "path": "/api/marketing/cron/send",
-      "schedule": "*/5 * * * *"
+      "schedule": "* * * * *"
     },
     {
       "path": "/api/marketing/cron/resend-non-openers",

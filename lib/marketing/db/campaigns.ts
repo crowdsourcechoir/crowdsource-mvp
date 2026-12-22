@@ -53,6 +53,7 @@ function statsOf(raw: SendRow["stats"]): MarketingEmail["stats"] {
   return {
     queued: raw?.queued ?? EMPTY_EMAIL_STATS.queued,
     sent: raw?.sent ?? EMPTY_EMAIL_STATS.sent,
+    failed: raw?.failed ?? EMPTY_EMAIL_STATS.failed,
     delivered: raw?.delivered ?? EMPTY_EMAIL_STATS.delivered,
     bounced: raw?.bounced ?? EMPTY_EMAIL_STATS.bounced,
     complained: raw?.complained ?? EMPTY_EMAIL_STATS.complained,

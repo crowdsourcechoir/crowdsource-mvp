@@ -1,7 +1,7 @@
 // node --experimental-strip-types --import ./scripts/marketing/register-strip-types.mjs lib/marketing/send/delivery.test.ts
 import assert from "node:assert/strict";
 import { personMatchesSegment, sendablePeople, type AudiencePerson } from "./audience";
-import { auditSendableHtml, blocksWholeSend, checkListSend, checkTestSend, chooseTestTransport, listFromProblem, staleDomainError } from "./checks";
+import { auditSendableHtml, blocksWholeSend, checkListSend, checkTestSend, chooseTestTransport, listFromProblem, quotaExceeded, staleDomainError, transientSendError } from "./checks";
 import { listHeaders, messageForRecipient, testSubject, testUnsubscribeLink } from "./deliver";
 import type { PreparedSend } from "./prepare";
 import { liveUnsubscribeToken, testUnsubscribeToken, verifyUnsubscribeToken } from "../unsubscribe";
@@ -103,6 +103,11 @@ assert.equal(staleDomainError({ lastError: domainNotice }), true);
 assert.equal(staleDomainError({ lastError: domainNotice, lastErrorAt: "2026-12-22T01:00:00.000Z" }), false);
 assert.equal(staleDomainError({ lastError: "From email must be a full address." }), false);
 assert.equal(staleDomainError(null), false);
+assert.equal(transientSendError("429 rate limit"), true);
+assert.equal(transientSendError("Resend rejected the message"), true);
+assert.equal(transientSendError("Missing subscription"), false);
+assert.equal(quotaExceeded("You have reached your daily email quota"), true);
+assert.equal(quotaExceeded("Invalid from address"), false);
 
 const person = (patch: Partial<AudiencePerson>): AudiencePerson => ({
   personId: "p",

@@ -145,7 +145,7 @@ export async function startListSend(input: {
     alreadyConfirmed: input.alreadyConfirmed,
   });
   if (!queued.ok) return queued;
-  const worker: WorkerResult = await runSendWorker(input.sendId, { budgetMs: input.budgetMs ?? 20_000, chain: true });
+  const worker: WorkerResult = await runSendWorker(input.sendId, { budgetMs: input.budgetMs ?? 240_000, chain: true });
   return {
     ok: true,
     queued: queued.queued,

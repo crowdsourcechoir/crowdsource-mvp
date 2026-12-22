@@ -5,7 +5,7 @@ import { migrateEmailDocument } from "../document/migrate";
 import type { MailSender } from "../providers/types";
 import { resendSender } from "../providers/resend";
 import { siteUrl } from "../../site-url";
-import { blocksWholeSend, listFromProblem } from "./checks";
+import { blocksWholeSend, listFromProblem, quotaExceeded, transientSendError } from "./checks";
 import { liveUnsubscribeLink, messageForRecipient } from "./deliver";
 import { refreshSendStats } from "./stats";
 import type { PreparedSend } from "./prepare";
@@ -39,12 +39,6 @@ export type WorkerResult = {
   failed: number;
   remaining: number;
 };
-
-function chunks<T>(items: T[], size: number): T[][] {
-  const out: T[][] = [];
-  for (let index = 0; index < items.length; index += size) out.push(items.slice(index, index + size));
-  return out;
-}
 
 function isRateLimit(error: string | null | undefined): boolean {
   if (!error) return false;
@@ -159,40 +153,101 @@ async function claimQueued(sendId: string): Promise<DeliveryRow[]> {
     .limit(BATCH);
   raiseDb(error);
   const rows = (data ?? []) as DeliveryRow[];
+  if (!rows.length) return [];
   const now = new Date().toISOString();
   const token = crypto.randomUUID();
-  const claimed: DeliveryRow[] = [];
-  for (const group of chunks(rows, 20)) {
-    const updated = await Promise.all(
-      group.map(async (row) => {
-        const nextAttempt = row.attempt_count + 1;
-        const { data: saved, error: updateError } = await db
-          .from("email_deliveries")
-          .update({
-            status: "sending",
-            claim_token: token,
-            claimed_at: now,
-            attempt_count: nextAttempt,
-            updated_at: now,
-          })
-          .eq("id", row.id)
-          .eq("status", "queued")
-          .select("id");
-        raiseDb(updateError);
-        if (!saved?.length) return null;
-        return { ...row, attempt_count: nextAttempt, claim_token: token };
-      })
-    );
-    for (const row of updated) if (row) claimed.push(row);
-  }
-  return claimed;
+  const { data: saved, error: updateError } = await db
+    .from("email_deliveries")
+    .update({
+      status: "sending",
+      claim_token: token,
+      claimed_at: now,
+      updated_at: now,
+    })
+    .in(
+      "id",
+      rows.map((row) => row.id)
+    )
+    .eq("status", "queued")
+    .select("id, person_id, to_email, attempt_count, provider_message_id");
+  raiseDb(updateError);
+  return ((saved ?? []) as DeliveryRow[]).map((row) => ({ ...row, claim_token: token }));
 }
 
-async function patchDelivery(id: string, claimToken: string | null | undefined, patch: Record<string, unknown>): Promise<void> {
+async function patchClaimed(token: string, ids: string[], patch: Record<string, unknown>): Promise<void> {
+  if (!ids.length) return;
   const db = marketingDb();
-  let query = db.from("email_deliveries").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);
-  if (claimToken) query = query.eq("claim_token", claimToken);
-  const { error } = await query;
+  const { error } = await db
+    .from("email_deliveries")
+    .update({ ...patch, updated_at: new Date().toISOString() })
+    .in("id", ids)
+    .eq("claim_token", token);
+  raiseDb(error);
+}
+
+async function markSent(sendId: string, rows: { row: DeliveryRow; providerId: string }[]): Promise<void> {
+  if (!rows.length) return;
+  const db = marketingDb();
+  const now = new Date().toISOString();
+  const { error } = await db.from("email_deliveries").upsert(
+    rows.map(({ row, providerId }) => ({
+      id: row.id,
+      campaign_send_id: sendId,
+      person_id: row.person_id,
+      to_email: row.to_email,
+      status: "sent",
+      provider: "resend",
+      provider_message_id: providerId,
+      sent_at: now,
+      last_error: null,
+      claim_token: null,
+      attempt_count: row.attempt_count,
+      updated_at: now,
+    })),
+    { onConflict: "id" }
+  );
+  raiseDb(error);
+}
+
+/** Put retryable failures back in the queue so a stalled send can continue. */
+async function requeueTransientFailures(sendId: string): Promise<void> {
+  const db = marketingDb();
+  const { data, error } = await db
+    .from("email_deliveries")
+    .select("id, last_error")
+    .eq("campaign_send_id", sendId)
+    .eq("status", "failed")
+    .is("provider_message_id", null)
+    .limit(500);
+  raiseDb(error);
+  const ids = ((data ?? []) as { id: string; last_error: string | null }[])
+    .filter((row) => transientSendError(row.last_error))
+    .map((row) => row.id);
+  if (!ids.length) return;
+  const { error: updateError } = await db
+    .from("email_deliveries")
+    .update({
+      status: "queued",
+      claim_token: null,
+      claimed_at: null,
+      attempt_count: 0,
+      updated_at: new Date().toISOString(),
+    })
+    .in("id", ids);
+  raiseDb(updateError);
+}
+
+async function noteSendError(sendId: string, reason: string): Promise<void> {
+  const db = marketingDb();
+  const send = await loadSend(sendId);
+  const now = new Date().toISOString();
+  const { error } = await db
+    .from("campaign_sends")
+    .update({
+      stats: { ...(send?.stats ?? {}), lastError: reason, lastErrorAt: now },
+      updated_at: now,
+    })
+    .eq("id", sendId);
   raiseDb(error);
 }
 
@@ -376,7 +431,9 @@ export async function runSendWorker(
   const started = Date.now();
   let claimed = 0;
   let halt = false;
+  let pauseChain = false;
   await reclaimSend(sendId);
+  await requeueTransientFailures(sendId);
 
   while (Date.now() - started < budgetMs) {
     const send = await loadSend(sendId);
@@ -402,18 +459,19 @@ export async function runSendWorker(
     const outbound: { row: DeliveryRow; priorAttempt: number; message: ReturnType<typeof messageForRecipient> }[] = [];
 
     for (const row of batch) {
-      const priorAttempt = row.attempt_count - 1;
+      const priorAttempt = row.attempt_count;
+      row.attempt_count += 1;
       if (row.provider_message_id) {
-        await patchDelivery(row.id, row.claim_token, { status: "sent", sent_at: new Date().toISOString(), last_error: null });
+        await markSent(sendId, [{ row, providerId: row.provider_message_id }]);
         continue;
       }
       if (row.attempt_count > MAX_ATTEMPTS) {
-        await patchDelivery(row.id, row.claim_token, { status: "failed", last_error: "Too many attempts" });
+        await patchClaimed(row.claim_token ?? "", [row.id], { status: "failed", last_error: "Too many attempts", attempt_count: row.attempt_count });
         continue;
       }
       const person = people.get(row.person_id);
       if (!person?.subscriptionId) {
-        await patchDelivery(row.id, row.claim_token, { status: "failed", last_error: "Missing subscription" });
+        await patchClaimed(row.claim_token ?? "", [row.id], { status: "failed", last_error: "Missing subscription", attempt_count: row.attempt_count });
         continue;
       }
       const message = messageForRecipient({
@@ -427,7 +485,11 @@ export async function runSendWorker(
         idempotencyKey: `delivery:${row.id}`,
       });
       if (message.html.includes("{{")) {
-        await patchDelivery(row.id, row.claim_token, { status: "failed", last_error: "Unresolved personalization token" });
+        await patchClaimed(row.claim_token ?? "", [row.id], {
+          status: "failed",
+          last_error: "Unresolved personalization token",
+          attempt_count: row.attempt_count,
+        });
         continue;
       }
       outbound.push({ row, priorAttempt, message });
@@ -446,58 +508,88 @@ export async function runSendWorker(
         halt = true;
         break;
       }
+      const token = outbound[0]?.row.claim_token ?? "";
+      const ids = outbound.map((item) => item.row.id);
+      if (quotaExceeded(message)) {
+        await patchClaimed(token, ids, { status: "queued", claim_token: null, claimed_at: null, last_error: message });
+        await noteSendError(sendId, `${message} The rest of the list is still queued.`);
+        pauseChain = true;
+        break;
+      }
       const rateLimited = isRateLimit(message);
-      for (const item of outbound) {
-        await patchDelivery(item.row.id, item.row.claim_token, rateLimited
-          ? { status: "queued", claim_token: null, claimed_at: null, attempt_count: item.priorAttempt, last_error: message }
-          : { status: item.row.attempt_count >= MAX_ATTEMPTS ? "failed" : "queued", claim_token: null, claimed_at: null, last_error: message });
+      await patchClaimed(token, ids, {
+        status: "queued",
+        claim_token: null,
+        claimed_at: null,
+        last_error: message,
+      });
+      if (rateLimited) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        continue;
       }
       break;
     }
 
+    const token = outbound[0]?.row.claim_token ?? "";
+    const sentRows: { row: DeliveryRow; providerId: string }[] = [];
+    const retryIds: string[] = [];
+    const failedIds: string[] = [];
     let rateLimited = false;
+    let batchError = "";
     for (let index = 0; index < outbound.length; index += 1) {
       const item = outbound[index];
       const outcome = outcomes[index];
       if (!item) continue;
       if (outcome?.id) {
-        await patchDelivery(item.row.id, item.row.claim_token, {
-          status: "sent",
-          provider_message_id: outcome.id,
-          sent_at: new Date().toISOString(),
-          last_error: null,
-        });
+        sentRows.push({ row: item.row, providerId: outcome.id });
         continue;
       }
       const error = outcome?.error || "Resend rejected the message";
-      if (isRateLimit(error)) {
+      batchError = error;
+      if (isRateLimit(error) || quotaExceeded(error)) {
         rateLimited = true;
-        await patchDelivery(item.row.id, item.row.claim_token, {
-          status: "queued",
-          claim_token: null,
-          claimed_at: null,
-          attempt_count: item.priorAttempt,
-          last_error: error,
-        });
+        retryIds.push(item.row.id);
         continue;
       }
-      const giveUp = item.row.attempt_count >= MAX_ATTEMPTS;
-      await patchDelivery(item.row.id, item.row.claim_token, {
-        status: giveUp ? "failed" : "queued",
-        claim_token: null,
-        claimed_at: null,
-        last_error: error,
-      });
+      if (item.row.attempt_count >= MAX_ATTEMPTS && !transientSendError(error)) failedIds.push(item.row.id);
+      else retryIds.push(item.row.id);
     }
-    const accepted = outcomes.filter((outcome) => outcome?.id).length;
+    await markSent(sendId, sentRows);
+    await patchClaimed(token, retryIds, { status: "queued", claim_token: null, claimed_at: null, last_error: batchError || null });
+    await patchClaimed(token, failedIds, { status: "failed", last_error: batchError || "Resend rejected the message" });
+    const counted = outbound.filter((item) => !(rateLimited && retryIds.includes(item.row.id)));
+    const byAttempt = new Map<number, string[]>();
+    for (const item of counted) {
+      const ids = byAttempt.get(item.row.attempt_count) ?? [];
+      ids.push(item.row.id);
+      byAttempt.set(item.row.attempt_count, ids);
+    }
+    for (const [attempt, ids] of Array.from(byAttempt.entries())) {
+      const db = marketingDb();
+      const { error: attemptError } = await db
+        .from("email_deliveries")
+        .update({ attempt_count: attempt, updated_at: new Date().toISOString() })
+        .in("id", ids);
+      raiseDb(attemptError);
+    }
+    const accepted = sentRows.length;
     const senderBlocked = accepted === 0 && outcomes.some((outcome) => blocksWholeSend(outcome?.error));
     if (senderBlocked) {
       await parkUnsentSend(sendId, `${outcomes.find((outcome) => outcome?.error)?.error || "Resend rejected the sender."} Nothing further was mailed.`);
       halt = true;
       break;
     }
+    if (accepted === 0 && quotaExceeded(batchError)) {
+      await noteSendError(sendId, `${batchError} The rest of the list is still queued.`);
+      pauseChain = true;
+      break;
+    }
     await writeSendProgress(sendId);
-    if (rateLimited || accepted === 0) break;
+    if (rateLimited) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      continue;
+    }
+    if (accepted === 0) break;
   }
 
   if (halt) {
@@ -506,6 +598,6 @@ export async function runSendWorker(
   }
 
   const snapshot = await finishSend(sendId);
-  if (options?.chain && snapshot.remaining > 0) scheduleContinuation(sendId, (options.hops ?? 0) + 1);
+  if (options?.chain && !pauseChain && snapshot.remaining > 0) scheduleContinuation(sendId, (options.hops ?? 0) + 1);
   return { ...snapshot, claimed };
 }

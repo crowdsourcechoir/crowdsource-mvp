@@ -158,7 +158,9 @@ export default function MarketingCampaignsClient() {
                   <p className="mt-1 text-xs text-gray-500">{email?.subject || "No subject yet"}</p>
                   {email?.status === "sending" ? (
                     <p className="mt-1 text-xs text-white/70">
-                      {email.stats.sent} sent{typeof email.stats.remaining === "number" ? ` · ${email.stats.remaining} left` : ""}
+                      {email.stats.sent} sent
+                      {email.stats.failed > 0 ? ` · ${email.stats.failed} failed` : ""}
+                      {typeof email.stats.remaining === "number" ? ` · ${email.stats.remaining} left` : ""}
                       {pace ? ` · ${pace}` : ""}
                     </p>
                   ) : null}

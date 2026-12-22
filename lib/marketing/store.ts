@@ -168,6 +168,7 @@ function normalizeEmail(raw: unknown): MarketingEmail | null {
     stats: {
       queued: typeof statsRaw.queued === "number" ? statsRaw.queued : EMPTY_EMAIL_STATS.queued,
       sent: typeof statsRaw.sent === "number" ? statsRaw.sent : EMPTY_EMAIL_STATS.sent,
+      failed: typeof statsRaw.failed === "number" ? statsRaw.failed : EMPTY_EMAIL_STATS.failed,
       delivered: typeof statsRaw.delivered === "number" ? statsRaw.delivered : EMPTY_EMAIL_STATS.delivered,
       bounced: typeof statsRaw.bounced === "number" ? statsRaw.bounced : EMPTY_EMAIL_STATS.bounced,
       complained: typeof statsRaw.complained === "number" ? statsRaw.complained : EMPTY_EMAIL_STATS.complained,

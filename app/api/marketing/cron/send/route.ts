@@ -8,7 +8,7 @@ export const maxDuration = 300;
 
 const MAX_CHAIN_HOPS = 40;
 
-/** Every five minutes, and a live send also POSTs here to continue a queue that did not finish in one invocation. */
+/** Every minute, and a live send also POSTs here to continue a queue that did not finish in one invocation. */
 async function handle(request: Request) {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret) {
