@@ -42,7 +42,7 @@ export async function queueListSend(sendId: string, options?: { confirmPhrase?: 
     status: string;
     segment_id: string | null;
     from_email: string | null;
-    stats: { skipped?: number; queued?: number; autoResumeAt?: string } | null;
+    stats: { skipped?: number; queued?: number; autoResumeAt?: string; resumeKey?: string } | null;
     document_version_id: string | null;
   };
   if (TERMINAL.has(send.status)) {
@@ -85,6 +85,7 @@ export async function queueListSend(sendId: string, options?: { confirmPhrase?: 
           failed: snapshot.failed,
           remaining: snapshot.remaining,
           skipped: Number(send.stats?.skipped ?? 0),
+          resumeKey: now,
           ...(send.stats?.autoResumeAt ? { autoResumeAt: send.stats.autoResumeAt } : {}),
         },
         updated_at: now,

@@ -29,6 +29,38 @@ export function resendConfigured(): boolean {
   return Boolean(process.env.RESEND_API_KEY?.trim());
 }
 
+export type ResendListedEmail = {
+  id: string;
+  to: string[];
+  subject: string;
+  last_event: string;
+};
+
+/** Recent Resend messages, newest first. Used to find Failed rows the campaign marked sent. */
+export async function listResendEmails(maxPages = 80): Promise<ResendListedEmail[]> {
+  const resend = client();
+  if (!resend) return [];
+  const emails: ResendListedEmail[] = [];
+  let after: string | undefined;
+  for (let page = 0; page < maxPages; page += 1) {
+    const result = await resend.emails.list({ limit: 100, ...(after ? { after } : {}) });
+    if (result.error || !result.data) break;
+    const batch = result.data.data ?? [];
+    for (const email of batch) {
+      emails.push({
+        id: email.id,
+        to: email.to ?? [],
+        subject: email.subject ?? "",
+        last_event: email.last_event,
+      });
+    }
+    if (!result.data.has_more || batch.length === 0) break;
+    after = batch[batch.length - 1]?.id;
+    if (!after) break;
+  }
+  return emails;
+}
+
 export function resendSender(): MailSender {
   return {
     async sendOne(message) {

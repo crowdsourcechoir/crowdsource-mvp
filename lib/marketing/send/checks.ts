@@ -137,6 +137,16 @@ export function retryableFailure(error: string | null | undefined): boolean {
   return true;
 }
 
+/** Resend accepted the request, then failed the message. Those people did not get the email. */
+export function resendEventFailed(lastEvent: string | null | undefined): boolean {
+  return lastEvent === "failed";
+}
+
+/** A later Resend event means this address already left Resend for this campaign. */
+export function resendEventMailed(lastEvent: string | null | undefined): boolean {
+  return lastEvent === "sent" || lastEvent === "delivered" || lastEvent === "opened" || lastEvent === "clicked" || lastEvent === "delivery_delayed" || lastEvent === "bounced" || lastEvent === "complained";
+}
+
 export function auditSendableHtml(html: string): string | null {
   if (/src=["']http:\/\//i.test(html)) {
     return "An image uses http://. Use an https image. Nothing was mailed.";

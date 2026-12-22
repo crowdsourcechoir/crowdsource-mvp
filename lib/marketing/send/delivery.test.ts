@@ -1,7 +1,7 @@
 // node --experimental-strip-types --import ./scripts/marketing/register-strip-types.mjs lib/marketing/send/delivery.test.ts
 import assert from "node:assert/strict";
 import { personMatchesSegment, sendablePeople, type AudiencePerson } from "./audience";
-import { auditSendableHtml, blocksWholeSend, checkListSend, checkTestSend, chooseTestTransport, listFromProblem, quotaExceeded, retryableFailure, staleDomainError, transientSendError } from "./checks";
+import { auditSendableHtml, blocksWholeSend, checkListSend, checkTestSend, chooseTestTransport, listFromProblem, quotaExceeded, resendEventFailed, resendEventMailed, retryableFailure, staleDomainError, transientSendError } from "./checks";
 import { listHeaders, messageForRecipient, testSubject, testUnsubscribeLink } from "./deliver";
 import type { PreparedSend } from "./prepare";
 import { liveUnsubscribeToken, testUnsubscribeToken, verifyUnsubscribeToken } from "../unsubscribe";
@@ -114,6 +114,11 @@ assert.equal(retryableFailure("Missing subscription"), false);
 assert.equal(retryableFailure("Unresolved personalization token"), false);
 assert.equal(retryableFailure("Invalid `to` field"), false);
 assert.equal(retryableFailure("Resend rejected the message"), true);
+assert.equal(retryableFailure("Resend failed"), true);
+assert.equal(resendEventFailed("failed"), true);
+assert.equal(resendEventFailed("delivered"), false);
+assert.equal(resendEventMailed("delivered"), true);
+assert.equal(resendEventMailed("failed"), false);
 
 const person = (patch: Partial<AudiencePerson>): AudiencePerson => ({
   personId: "p",

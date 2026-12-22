@@ -107,6 +107,14 @@ export async function receiveResendWebhook(
     patch.status = next;
     if (next === "sent" && !delivery.sent_at) patch.sent_at = occurred;
     if (next === "delivered") patch.delivered_at = delivery.delivered_at ?? occurred;
+    if (next === "failed") {
+      const failed = event.data.failed;
+      const reason =
+        failed && typeof failed === "object" && typeof (failed as { reason?: unknown }).reason === "string"
+          ? (failed as { reason: string }).reason
+          : "Resend failed";
+      patch.last_error = reason;
+    }
   }
   if (mapped.eventType === "opened") {
     patch.recorded_open_count = (delivery.recorded_open_count ?? 0) + 1;

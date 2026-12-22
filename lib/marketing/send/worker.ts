@@ -3,9 +3,9 @@ import { marketingDb } from "../db/client";
 import { raiseDb } from "../db/errors";
 import { migrateEmailDocument } from "../document/migrate";
 import type { MailSender } from "../providers/types";
-import { resendSender } from "../providers/resend";
+import { listResendEmails, resendSender } from "../providers/resend";
 import { siteUrl } from "../../site-url";
-import { blocksWholeSend, listFromProblem, quotaExceeded, retryableFailure, transientSendError } from "./checks";
+import { blocksWholeSend, listFromProblem, quotaExceeded, resendEventFailed, resendEventMailed, retryableFailure, transientSendError } from "./checks";
 import { liveUnsubscribeLink, messageForRecipient } from "./deliver";
 import { refreshSendStats } from "./stats";
 import type { PreparedSend } from "./prepare";
@@ -252,23 +252,78 @@ async function requeueTransientFailures(sendId: string): Promise<void> {
   raiseDb(updateError);
 }
 
-/** Requeue people who never got the email. Rows Resend already accepted stay mailed. */
+type SendDeliveryRow = UnmailedRow & { to_email: string };
+
+async function loadSendDeliveries(sendId: string): Promise<SendDeliveryRow[]> {
+  const db = marketingDb();
+  const rows: SendDeliveryRow[] = [];
+  for (let from = 0; from < 20_000; from += 1000) {
+    const { data, error } = await db
+      .from("email_deliveries")
+      .select("id, status, last_error, provider_message_id, to_email")
+      .eq("campaign_send_id", sendId)
+      .range(from, from + 999);
+    raiseDb(error);
+    const page = (data ?? []) as SendDeliveryRow[];
+    rows.push(...page);
+    if (page.length < 1000) break;
+  }
+  return rows;
+}
+
+/** Mark rows Resend later failed, including ones the worker recorded as sent. */
+async function markResendFailures(sendId: string): Promise<void> {
+  const send = await loadSend(sendId);
+  if (!send) return;
+  const listed = await listResendEmails();
+  if (!listed.length) return;
+  const subject = (send.subject || "").trim().toLowerCase();
+  const failedIds = new Set<string>();
+  const mailedIds = new Set<string>();
+  const failedRecipients = new Set<string>();
+  const mailedRecipients = new Set<string>();
+  for (const email of listed) {
+    if (subject && email.subject.trim().toLowerCase() !== subject) continue;
+    const recipients = email.to.map((value) => value.trim().toLowerCase()).filter(Boolean);
+    if (resendEventFailed(email.last_event)) {
+      failedIds.add(email.id);
+      for (const recipient of recipients) failedRecipients.add(recipient);
+    } else if (resendEventMailed(email.last_event)) {
+      mailedIds.add(email.id);
+      for (const recipient of recipients) mailedRecipients.add(recipient);
+    }
+  }
+  const rows = await loadSendDeliveries(sendId);
+  const ids = rows
+    .filter((row) => {
+      if (row.status === "delivered" || row.status === "bounced" || row.status === "complained" || row.status === "suppressed") return false;
+      if (row.provider_message_id && mailedIds.has(row.provider_message_id)) return false;
+      if (mailedRecipients.has(row.to_email.trim().toLowerCase())) return false;
+      if (row.provider_message_id && failedIds.has(row.provider_message_id)) return true;
+      return failedRecipients.has(row.to_email.trim().toLowerCase());
+    })
+    .map((row) => row.id);
+  if (!ids.length) return;
+  const db = marketingDb();
+  const now = new Date().toISOString();
+  for (let index = 0; index < ids.length; index += 200) {
+    const { error } = await db
+      .from("email_deliveries")
+      .update({ status: "failed", last_error: "Resend failed", updated_at: now })
+      .in("id", ids.slice(index, index + 200))
+      .in("status", ["sent", "delayed", "failed", "queued", "sending", "cancelled"]);
+    raiseDb(error);
+  }
+}
+
+/** Requeue people who never got the email. Rows Resend already mailed stay mailed. */
 export async function requeueUnmailed(sendId: string): Promise<number> {
+  await markResendFailures(sendId);
   const db = marketingDb();
   const now = new Date().toISOString();
   const rows = await loadDeliveryRows(sendId, ["failed", "cancelled"]);
-  const accepted = rows.filter((row) => row.provider_message_id).map((row) => row.id);
-  if (accepted.length) {
-    const { error } = await db
-      .from("email_deliveries")
-      .update({ status: "sent", last_error: null, claim_token: null, updated_at: now })
-      .in("id", accepted)
-      .in("status", ["failed", "cancelled"]);
-    raiseDb(error);
-  }
   const ids = rows
     .filter((row) => {
-      if (row.provider_message_id) return false;
       if (row.status === "cancelled") return true;
       return retryableFailure(row.last_error);
     })
@@ -280,15 +335,15 @@ export async function requeueUnmailed(sendId: string): Promise<number> {
       .from("email_deliveries")
       .update({
         status: "queued",
+        provider_message_id: null,
         claim_token: null,
         claimed_at: null,
-        attempt_count: 0,
+        attempt_count: 1,
         last_error: null,
         updated_at: now,
       })
       .in("id", group)
-      .in("status", ["failed", "cancelled"])
-      .is("provider_message_id", null);
+      .in("status", ["failed", "cancelled"]);
     raiseDb(updateError);
   }
   return ids.length;
@@ -441,6 +496,7 @@ async function finishSend(sendId: string): Promise<WorkerResult> {
         remaining: snapshot.remaining,
         skipped,
         ...(typeof send.stats?.autoResumeAt === "string" ? { autoResumeAt: send.stats.autoResumeAt } : {}),
+        ...(typeof send.stats?.resumeKey === "string" ? { resumeKey: send.stats.resumeKey } : {}),
         ...(snapshot.failed > 0 && typeof send.stats?.lastError === "string" ? { lastError: send.stats.lastError } : {}),
         ...(snapshot.failed > 0 && typeof send.stats?.lastErrorAt === "string" ? { lastErrorAt: send.stats.lastErrorAt } : {}),
       },
@@ -550,7 +606,10 @@ export async function runSendWorker(
         city: person.city,
         unsubscribe: liveUnsubscribeLink(row.person_id, person.subscriptionId),
         subject: prepared.subject,
-        idempotencyKey: `delivery:${row.id}`,
+        idempotencyKey:
+          typeof send.stats?.resumeKey === "string" && send.stats.resumeKey
+            ? `delivery:${row.id}:${send.stats.resumeKey}`
+            : `delivery:${row.id}`,
       });
       if (message.html.includes("{{")) {
         await patchClaimed(row.claim_token ?? "", [row.id], {
