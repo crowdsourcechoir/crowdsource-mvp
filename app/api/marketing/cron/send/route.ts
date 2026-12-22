@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { MarketingDbError } from "@/lib/marketing/db/errors";
-import { promoteDueSends } from "@/lib/marketing/send/queue";
+import { promoteDueSends, resumeStoppedSends } from "@/lib/marketing/send/queue";
 import { listSendingIds, resetStaleClaims, runSendWorker } from "@/lib/marketing/send/worker";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +23,7 @@ async function handle(request: Request) {
     const promoted = await promoteDueSends();
     const url = new URL(request.url);
     const requested = url.searchParams.get("sendId");
+    const resumed = requested ? [] : await resumeStoppedSends();
     const hops = Number(url.searchParams.get("hops") || "0");
     const ids = requested ? [requested] : await listSendingIds();
     const sends = [];
@@ -36,7 +37,7 @@ async function handle(request: Request) {
         })),
       });
     }
-    return NextResponse.json({ reset, promoted, sends });
+    return NextResponse.json({ reset, promoted, resumed, sends });
   } catch (err) {
     if (err instanceof MarketingDbError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

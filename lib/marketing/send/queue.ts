@@ -5,9 +5,9 @@ import { resendConfigured } from "../providers/resend";
 import { loadAudience } from "./audience-load";
 import { auditSendableHtml, checkListSend, listFromProblem } from "./checks";
 import { prepareSendVersion } from "./prepare";
-import { deliverySnapshot, runSendWorker, type WorkerResult } from "./worker";
+import { deliverySnapshot, requeueUnmailed, runSendWorker, type WorkerResult } from "./worker";
 
-const TERMINAL = new Set(["sent", "partially_failed", "failed", "cancelled"]);
+const TERMINAL = new Set(["cancelled"]);
 
 export type QueueResult =
   | { ok: true; sendId: string; queued: number; skipped: number }
@@ -42,17 +42,56 @@ export async function queueListSend(sendId: string, options?: { confirmPhrase?: 
     status: string;
     segment_id: string | null;
     from_email: string | null;
-    stats: { skipped?: number; queued?: number } | null;
+    stats: { skipped?: number; queued?: number; autoResumeAt?: string } | null;
     document_version_id: string | null;
   };
   if (TERMINAL.has(send.status)) {
-    return { ok: false, error: "This send already finished. Nothing was mailed.", status: 409 };
+    return { ok: false, error: "This send was cancelled. Nothing was mailed.", status: 409 };
   }
-  if (send.status === "sending") {
+
+  const { count: existingCount, error: countError } = await db
+    .from("email_deliveries")
+    .select("id", { count: "exact", head: true })
+    .eq("campaign_send_id", sendId);
+  raiseDb(countError);
+  if ((existingCount ?? 0) > 0) {
+    const settings = await getMarketingSettings();
+    const resumeCheck = checkListSend({
+      confirmPhrase: options?.alreadyConfirmed ? "SEND" : options?.confirmPhrase ?? "",
+      sendsEnabled: settings.sendsEnabled,
+      fromEmail: (send.from_email || settings.fromEmail).trim(),
+      physicalAddress: settings.physicalAddress,
+      companyName: settings.companyName,
+      segmentId: send.segment_id,
+      resendConfigured: resendConfigured(),
+      unsubscribeSecret: process.env.MARKETING_UNSUBSCRIBE_SECRET?.trim() ?? "",
+    });
+    if (!resumeCheck.ok) return { ok: false, error: resumeCheck.error, status: 409 };
+    await requeueUnmailed(sendId);
     const snapshot = await deliverySnapshot(sendId);
-    if (snapshot.queued > 0) {
-      return { ok: true, sendId, queued: snapshot.queued, skipped: Number(send.stats?.skipped ?? 0) };
+    if (snapshot.remaining === 0) {
+      return { ok: false, error: "Everyone who can be mailed has already been mailed. Nothing was mailed.", status: 409 };
     }
+    const now = new Date().toISOString();
+    const { error: resumeError } = await db
+      .from("campaign_sends")
+      .update({
+        status: "sending",
+        completed_at: null,
+        started_at: now,
+        stats: {
+          queued: snapshot.queued,
+          sent: snapshot.sent,
+          failed: snapshot.failed,
+          remaining: snapshot.remaining,
+          skipped: Number(send.stats?.skipped ?? 0),
+          ...(send.stats?.autoResumeAt ? { autoResumeAt: send.stats.autoResumeAt } : {}),
+        },
+        updated_at: now,
+      })
+      .eq("id", sendId);
+    raiseDb(resumeError);
+    return { ok: true, sendId, queued: snapshot.remaining, skipped: Number(send.stats?.skipped ?? 0) };
   }
 
   const settings = await getMarketingSettings();
@@ -154,6 +193,37 @@ export async function startListSend(input: {
     skipped: queued.skipped,
     remaining: worker.remaining,
   };
+}
+
+/** Continue a send that stopped with people still unmailed. Already mailed rows stay mailed. */
+export async function resumeStoppedSends(): Promise<string[]> {
+  const db = marketingDb();
+  const { data, error } = await db
+    .from("campaign_sends")
+    .select("id, stats")
+    .in("status", ["partially_failed", "failed"])
+    .not("started_at", "is", null)
+    .limit(10);
+  raiseDb(error);
+  const resumed: string[] = [];
+  for (const row of (data ?? []) as { id: string; stats: { lastError?: unknown; autoResumeAt?: unknown } | null }[]) {
+    const lastError = typeof row.stats?.lastError === "string" ? row.stats.lastError : "";
+    const alreadyResumed = typeof row.stats?.autoResumeAt === "string" && row.stats.autoResumeAt.trim();
+    if (alreadyResumed && !/quota|daily limit|monthly limit|daily_quota|monthly_quota/i.test(lastError)) continue;
+    const result = await queueListSend(row.id, { alreadyConfirmed: true });
+    if (!result.ok) continue;
+    const now = new Date().toISOString();
+    const { data: current, error: readError } = await db.from("campaign_sends").select("stats").eq("id", row.id).maybeSingle();
+    raiseDb(readError);
+    const stats = ((current as { stats: Record<string, unknown> | null } | null)?.stats ?? {}) as Record<string, unknown>;
+    const { error: stampError } = await db
+      .from("campaign_sends")
+      .update({ stats: { ...stats, autoResumeAt: now }, updated_at: now })
+      .eq("id", row.id);
+    raiseDb(stampError);
+    resumed.push(row.id);
+  }
+  return resumed;
 }
 
 export async function promoteDueSends(): Promise<{ started: string[]; skipped: { id: string; error: string }[] }> {

@@ -127,7 +127,14 @@ export function transientSendError(error: string | null | undefined): boolean {
 /** Resend will not accept more mail until the quota window resets. */
 export function quotaExceeded(error: string | null | undefined): boolean {
   if (!error) return false;
-  return /quota|daily limit|monthly limit/i.test(error);
+  return /quota|daily limit|monthly limit|daily_quota|monthly_quota/i.test(error);
+}
+
+/** A failed row can be mailed again. A bad address or a missing subscription stays failed. */
+export function retryableFailure(error: string | null | undefined): boolean {
+  if (!error?.trim()) return true;
+  if (/missing subscription|unresolved personalization|invalid.*(?:email|to)|not a valid|suppress|unsubscribed|bounced|complaint/i.test(error)) return false;
+  return true;
 }
 
 export function auditSendableHtml(html: string): string | null {

@@ -5,7 +5,7 @@ import { migrateEmailDocument } from "../document/migrate";
 import type { MailSender } from "../providers/types";
 import { resendSender } from "../providers/resend";
 import { siteUrl } from "../../site-url";
-import { blocksWholeSend, listFromProblem, quotaExceeded, transientSendError } from "./checks";
+import { blocksWholeSend, listFromProblem, quotaExceeded, retryableFailure, transientSendError } from "./checks";
 import { liveUnsubscribeLink, messageForRecipient } from "./deliver";
 import { refreshSendStats } from "./stats";
 import type { PreparedSend } from "./prepare";
@@ -209,19 +209,32 @@ async function markSent(sendId: string, rows: { row: DeliveryRow; providerId: st
   raiseDb(error);
 }
 
+type UnmailedRow = { id: string; status: string; last_error: string | null; provider_message_id: string | null };
+
+async function loadDeliveryRows(sendId: string, statuses: string[]): Promise<UnmailedRow[]> {
+  const db = marketingDb();
+  const rows: UnmailedRow[] = [];
+  for (let from = 0; from < 20_000; from += 1000) {
+    const { data, error } = await db
+      .from("email_deliveries")
+      .select("id, status, last_error, provider_message_id")
+      .eq("campaign_send_id", sendId)
+      .in("status", statuses)
+      .range(from, from + 999);
+    raiseDb(error);
+    const page = (data ?? []) as UnmailedRow[];
+    rows.push(...page);
+    if (page.length < 1000) break;
+  }
+  return rows;
+}
+
 /** Put retryable failures back in the queue so a stalled send can continue. */
 async function requeueTransientFailures(sendId: string): Promise<void> {
   const db = marketingDb();
-  const { data, error } = await db
-    .from("email_deliveries")
-    .select("id, last_error")
-    .eq("campaign_send_id", sendId)
-    .eq("status", "failed")
-    .is("provider_message_id", null)
-    .limit(500);
-  raiseDb(error);
-  const ids = ((data ?? []) as { id: string; last_error: string | null }[])
-    .filter((row) => transientSendError(row.last_error))
+  const rows = await loadDeliveryRows(sendId, ["failed"]);
+  const ids = rows
+    .filter((row) => !row.provider_message_id && transientSendError(row.last_error))
     .map((row) => row.id);
   if (!ids.length) return;
   const { error: updateError } = await db
@@ -233,8 +246,52 @@ async function requeueTransientFailures(sendId: string): Promise<void> {
       attempt_count: 0,
       updated_at: new Date().toISOString(),
     })
-    .in("id", ids);
+    .in("id", ids)
+    .eq("status", "failed")
+    .is("provider_message_id", null);
   raiseDb(updateError);
+}
+
+/** Requeue people who never got the email. Rows Resend already accepted stay mailed. */
+export async function requeueUnmailed(sendId: string): Promise<number> {
+  const db = marketingDb();
+  const now = new Date().toISOString();
+  const rows = await loadDeliveryRows(sendId, ["failed", "cancelled"]);
+  const accepted = rows.filter((row) => row.provider_message_id).map((row) => row.id);
+  if (accepted.length) {
+    const { error } = await db
+      .from("email_deliveries")
+      .update({ status: "sent", last_error: null, claim_token: null, updated_at: now })
+      .in("id", accepted)
+      .in("status", ["failed", "cancelled"]);
+    raiseDb(error);
+  }
+  const ids = rows
+    .filter((row) => {
+      if (row.provider_message_id) return false;
+      if (row.status === "cancelled") return true;
+      return retryableFailure(row.last_error);
+    })
+    .map((row) => row.id);
+  if (!ids.length) return 0;
+  for (let index = 0; index < ids.length; index += 200) {
+    const group = ids.slice(index, index + 200);
+    const { error: updateError } = await db
+      .from("email_deliveries")
+      .update({
+        status: "queued",
+        claim_token: null,
+        claimed_at: null,
+        attempt_count: 0,
+        last_error: null,
+        updated_at: now,
+      })
+      .in("id", group)
+      .in("status", ["failed", "cancelled"])
+      .is("provider_message_id", null);
+    raiseDb(updateError);
+  }
+  return ids.length;
 }
 
 async function noteSendError(sendId: string, reason: string): Promise<void> {
@@ -315,12 +372,20 @@ async function parkUnsentSend(sendId: string, reason: string): Promise<void> {
     .eq("campaign_send_id", sendId)
     .is("provider_message_id", null);
   raiseDb(cancelError);
+  const send = await loadSend(sendId);
+  const autoResumeAt = typeof send?.stats?.autoResumeAt === "string" ? send.stats.autoResumeAt : null;
   const { error } = await db
     .from("campaign_sends")
     .update({
       status: "partially_failed",
       completed_at: now,
-      stats: { sent: mailed, remaining: 0, lastError: reason, lastErrorAt: now },
+      stats: {
+        sent: mailed,
+        remaining: 0,
+        lastError: reason,
+        lastErrorAt: now,
+        ...(autoResumeAt ? { autoResumeAt } : {}),
+      },
       updated_at: now,
     })
     .eq("id", sendId);
@@ -375,6 +440,9 @@ async function finishSend(sendId: string): Promise<WorkerResult> {
         failed: snapshot.failed,
         remaining: snapshot.remaining,
         skipped,
+        ...(typeof send.stats?.autoResumeAt === "string" ? { autoResumeAt: send.stats.autoResumeAt } : {}),
+        ...(snapshot.failed > 0 && typeof send.stats?.lastError === "string" ? { lastError: send.stats.lastError } : {}),
+        ...(snapshot.failed > 0 && typeof send.stats?.lastErrorAt === "string" ? { lastErrorAt: send.stats.lastErrorAt } : {}),
       },
       updated_at: new Date().toISOString(),
     })

@@ -531,7 +531,7 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
           Send test
         </button>
         <button type="button" className="rounded-md bg-[var(--csc-accent)] px-2 py-1 text-sm text-black" onClick={() => setReviewOpen(true)}>
-          Review & send
+          {email.stats.sent > 0 ? "Send the rest" : "Review & send"}
         </button>
         <button type="button" className="rounded-md px-2 py-1 text-sm text-white/70" onClick={() => setMoreOpen((open) => !open)}>
           More
@@ -657,6 +657,11 @@ export default function MarketingCampaignEditorClient({ campaignId }: { campaign
             </ul>
           ) : null}
           <p className="mt-3 text-sm text-white/50">Inbox apps may substitute fonts. Links, images, and section order match this preview.</p>
+          {email.stats.sent > 0 ? (
+            <p className="mt-3 text-sm text-white">
+              {email.stats.sent} already mailed. This sends only to people who have not received it.
+            </p>
+          ) : null}
           {!settings?.sendsEnabled ? (
             <p className="mt-3 text-sm text-white">List sending is paused in Settings. Test sending stays available. Bulk delivery stays off until sending is resumed.</p>
           ) : null}
