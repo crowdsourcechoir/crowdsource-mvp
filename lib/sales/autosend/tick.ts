@@ -1,9 +1,10 @@
 import { getGmailConnectionStatus } from "@/lib/sales/db/gmail";
 import { decideQueueItem, getQueueItem } from "@/lib/sales/db/queue";
 import { getOpportunity, updateOpportunityStatus, updateOpportunityTouchTimestamps } from "@/lib/sales/db/opportunities";
-import { getDraft, updateDraftDecision } from "@/lib/sales/db/outreach";
 import { listActivitiesForOpportunity } from "@/lib/sales/db/activities";
+import { getDraft, updateDraftDecision } from "@/lib/sales/db/outreach";
 import { deleteGmailDraft } from "@/lib/sales/gmail/send";
+import { isSportsTeamOrAthleticsOpportunity } from "@/lib/sales/queue/pnw-sports-priority";
 import { listAutoSendCandidates } from "./candidates";
 import { mergeAutoSendSlots } from "./plan";
 import { pacificClock, WINDOW_END_MINUTE } from "./policy";
@@ -28,6 +29,49 @@ export type AutoSendTick = {
 
 function applySendResult(slot: AutoSendSlot, nowIso: string): AutoSendSlot {
   return { ...slot, statusSince: nowIso };
+}
+
+function slotIsAthletics(slot: AutoSendSlot): boolean {
+  return isSportsTeamOrAthleticsOpportunity({
+    organizationName: slot.organizationName,
+    opportunityTitle: slot.eventTitle,
+  });
+}
+
+/** Unsent athletics drafts leave the daily list. Already-sent mail stays as history. */
+async function retractAthleticsDrafts(state: AutoSendState): Promise<AutoSendState> {
+  const nowIso = new Date().toISOString();
+  let changed = false;
+  const slots: AutoSendSlot[] = [];
+  for (const slot of state.slots) {
+    if (!slotIsAthletics(slot) || slot.status === "sent" || slot.status === "skipped" || slot.status === "failed") {
+      slots.push(slot);
+      continue;
+    }
+    if (slot.status === "drafted") {
+      let draftId = slot.gmailDraftId;
+      if (!draftId) {
+        const activities = await listActivitiesForOpportunity(slot.opportunityId).catch(() => []);
+        const activity = activities.find((row) => {
+          const meta = row.metadata ?? {};
+          return meta.kind === "gmail_draft" && typeof meta.gmailDraftId === "string" && !meta.sentAt;
+        });
+        draftId = activity && typeof activity.metadata?.gmailDraftId === "string" ? activity.metadata.gmailDraftId : null;
+      }
+      if (draftId) await deleteGmailDraft(draftId).catch(() => null);
+    }
+    changed = true;
+    slots.push({
+      ...slot,
+      status: "skipped",
+      error: "athletics",
+      statusSince: nowIso,
+    });
+  }
+  if (!changed) return state;
+  const next = { ...state, slots };
+  await persist(next);
+  return next;
 }
 
 async function persist(state: AutoSendState): Promise<string | null> {
@@ -156,7 +200,7 @@ export async function tickAutoSend(
       error: refreshed.error,
     };
   }
-  let state = refreshed.state;
+  let state = await retractAthleticsDrafts(refreshed.state);
   const today = pacificClock(now).ymd;
   const linedUp = state.slots.filter((slot) => slot.status === "queued").length;
   if (!state.enabled && !opts?.forceWhenPaused) {
@@ -186,6 +230,7 @@ export async function tickAutoSend(
     const due = state.slots
       .filter((slot) => {
         if (slot.status !== "queued") return false;
+        if (slotIsAthletics(slot)) return false;
         // Respect operator-pinned future send days so tomorrow's batch stays queued until tomorrow.
         if (slot.pinnedDay && today < slot.pinnedDay) return false;
         return true;

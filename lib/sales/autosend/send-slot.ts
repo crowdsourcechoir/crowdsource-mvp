@@ -1,6 +1,8 @@
 import { createOutreachActivity, listActivitiesForOpportunity } from "@/lib/sales/db/activities";
 import { getContact } from "@/lib/sales/db/contacts";
 import { getOpportunity, updateOpportunityTouchTimestamps } from "@/lib/sales/db/opportunities";
+import { getOrganization } from "@/lib/sales/db/organizations";
+import { isSportsTeamOrAthleticsOpportunity } from "@/lib/sales/queue/pnw-sports-priority";
 import { getDraft, listDraftsForOpportunity } from "@/lib/sales/db/outreach";
 import { decideQueueItem, getQueueItem } from "@/lib/sales/db/queue";
 import { gmailDraftUrl } from "@/lib/sales/gmail/constants";
@@ -57,6 +59,15 @@ export async function sendAutoSendSlot(slot: AutoSendSlot): Promise<SlotSendResu
   if (!draft) return { result: "skipped", error: "Draft is missing." };
   const opportunity = await getOpportunity(item.opportunityId);
   if (!opportunity) return { result: "skipped", error: "Opportunity is missing." };
+  const organization = await getOrganization(opportunity.organizationId);
+  if (
+    isSportsTeamOrAthleticsOpportunity({
+      organizationName: organization?.name ?? slot.organizationName,
+      opportunityTitle: opportunity.eventOrInitiativeName || opportunity.title || slot.eventTitle,
+    })
+  ) {
+    return { result: "skipped", error: "athletics" };
+  }
 
   const contact = draft.contactId ? await getContact(draft.contactId) : null;
   if (!contact?.email) return { result: "skipped", error: "Draft has no contact email." };

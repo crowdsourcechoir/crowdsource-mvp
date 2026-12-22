@@ -207,6 +207,28 @@ function main() {
     ),
     "athletics"
   );
+  for (const organizationName of [
+    "Toledo Athletics",
+    "Troy Athletics",
+    "Tulane Athletics",
+    "Tulsa Athletics",
+    "UAB Athletics",
+    "UC Irvine Athletics",
+  ]) {
+    assert.equal(
+      autoSendSkipReason(
+        baseGate({
+          organizationName,
+          organizationTypeKey: "university",
+          eventTitle: "Game-day fan experience / participatory anthem",
+          eventDate: null,
+        }),
+        "2026-12-21"
+      ),
+      "athletics",
+      organizationName
+    );
+  }
   assert.equal(
     autoSendSkipReason(
       baseGate({
@@ -348,6 +370,30 @@ function main() {
     pnwLined.map((slot) => slot.queueItemId),
     ["national-conf"]
   );
+  const collegeLined = mergeAutoSendSlots(
+    [],
+    [
+      candidate("toledo", {
+        lane: "partnership",
+        organizationId: "org-toledo",
+        organizationName: "Toledo Athletics",
+        eventTitle: "Game-day fan experience / participatory anthem",
+        eventDate: "",
+        score: 90,
+      }),
+      candidate("tse", {
+        lane: "partnership",
+        organizationId: "org-tse",
+        organizationName: "TSE Entertainment",
+        eventTitle: "Corporate partnership",
+        eventDate: "",
+        score: 88,
+      }),
+    ],
+    mondayNight
+  );
+  assert.equal(collegeLined.some((slot) => slot.organizationName === "Toledo Athletics"), false);
+  assert.equal(collegeLined.some((slot) => slot.organizationName === "TSE Entertainment"), true);
 
   const sent: AutoSendSlot = { ...lined[0]!, status: "sent", sentAt: tuesdayOpen.toISOString() };
   const kept = mergeAutoSendSlots([sent], [], tuesdayOpen);

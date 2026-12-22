@@ -14,6 +14,7 @@ import {
   pacificLocalToIso,
   pacificWeekStart,
 } from "./policy";
+import { isSportsTeamOrAthleticsOpportunity } from "@/lib/sales/queue/pnw-sports-priority";
 import type { AutoSendSlot, AutoSendState } from "./types";
 
 async function weekOutcomes(weekStartYmd: string): Promise<{ replies: number; wins: number }> {
@@ -56,6 +57,13 @@ function placed(slot: AutoSendSlot): boolean {
   return slot.status === "sent" || slot.status === "drafted";
 }
 
+function dailyProspect(slot: AutoSendSlot): boolean {
+  return !isSportsTeamOrAthleticsOpportunity({
+    organizationName: slot.organizationName,
+    opportunityTitle: slot.eventTitle,
+  });
+}
+
 function mixSummary(slots: AutoSendSlot[]): string {
   return AUTO_SEND_LANES.filter((lane) => LANE_DAILY_QUOTA[lane] > 0)
     .map((lane) => {
@@ -77,18 +85,18 @@ export function daySendReportDue(state: AutoSendState, todayYmd: string, afterCl
 }
 
 export async function sendDayReport(state: AutoSendState, todayYmd: string): Promise<{ sentAt: string; to: string }> {
-  const todaySlots = state.slots.filter((slot) => slot.day === todayYmd);
+  const todaySlots = state.slots.filter((slot) => slot.day === todayYmd && dailyProspect(slot));
   const drafted = todaySlots.filter((slot) => slot.status === "drafted");
   const sent = todaySlots.filter((slot) => slot.status === "sent");
   const failed = todaySlots.filter((slot) => slot.status === "failed" || slot.status === "skipped");
   const weekStart = pacificWeekStart(todayYmd);
-  const weekDrafted = state.slots.filter((slot) => slot.status === "drafted" && slot.day >= weekStart && slot.day <= todayYmd);
-  const weekSent = state.slots.filter((slot) => slot.status === "sent" && slot.day >= weekStart && slot.day <= todayYmd);
+  const weekDrafted = state.slots.filter((slot) => slot.status === "drafted" && slot.day >= weekStart && slot.day <= todayYmd && dailyProspect(slot));
+  const weekSent = state.slots.filter((slot) => slot.status === "sent" && slot.day >= weekStart && slot.day <= todayYmd && dailyProspect(slot));
   const tomorrow = state.slots
     .filter((slot) => slot.status === "queued" && slot.day > todayYmd)
     .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
   const nextDay = tomorrow[0]?.day ?? null;
-  const nextLine = nextDay ? tomorrow.filter((slot) => slot.day === nextDay) : [];
+  const nextLine = nextDay ? tomorrow.filter((slot) => slot.day === nextDay && dailyProspect(slot)) : [];
 
   let outcomes = { replies: 0, wins: 0 };
   let holds: { organizationName: string; score: number }[] = [];
