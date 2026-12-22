@@ -14,6 +14,12 @@ import {
   type PresentMode,
 } from "@/lib/pitches/present";
 import { CROWDSOURCE_CHOIR_LOGO, type PitchLogo } from "@/lib/pitches/logo-library";
+import {
+  PRESENT_SCALE_DEFAULT,
+  PRESENT_SCALE_STEP,
+  readPresentScale,
+  writePresentScale,
+} from "@/lib/pitches/present-scale";
 import { nextPresentStep, slideGesture, type SlideGesture } from "@/lib/pitches/slideshow";
 
 export default function PitchSlideshow({
@@ -38,6 +44,7 @@ export default function PitchSlideshow({
   const [direction, setDirection] = useState<Exclude<SlideGesture, "next" | "prev"> extends never ? "next" | "prev" : "next" | "prev">("next");
   const [motion, setMotion] = useState(true);
   const [presentMode, setPresentMode] = useState<PresentMode>("off");
+  const [slideScale, setSlideScale] = useState(PRESENT_SCALE_DEFAULT);
   const [playNote, setPlayNote] = useState<string | null>(null);
   const presentModeRef = useRef<PresentMode>("off");
   const shown = useRef(0);
@@ -47,6 +54,14 @@ export default function PitchSlideshow({
   const slidesRef = useRef(slides);
   slidesRef.current = slides;
   const presenting = presentMode !== "off";
+
+  useEffect(() => {
+    setSlideScale(readPresentScale());
+  }, []);
+
+  function changeSlideScale(next: number) {
+    setSlideScale(writePresentScale(next));
+  }
 
   const setPresent = useCallback((mode: PresentMode) => {
     presentModeRef.current = mode;
@@ -283,8 +298,55 @@ export default function PitchSlideshow({
   const buttonBox = coBranded ? "h-5 w-5" : "h-10 w-10";
   const iconBox = coBranded ? "h-4 w-4" : "h-5 w-5";
 
+  const scaleButton =
+    "flex h-8 min-w-8 items-center justify-center px-1 text-sm font-semibold text-[#CFFF81] drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] transition-opacity hover:opacity-90";
+  const scaleControls = (
+    <div className="flex items-center gap-0.5" data-slide-scale="">
+      <button
+        type="button"
+        className={scaleButton}
+        aria-label="Show more of the slide"
+        title="Make the slide smaller so more content fits"
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          changeSlideScale(slideScale - PRESENT_SCALE_STEP);
+        }}
+      >
+        −
+      </button>
+      <button
+        type="button"
+        className={`${scaleButton} min-w-10 text-xs tabular-nums text-white`}
+        aria-label="Reset slide size"
+        title="Reset slide size to 100%"
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          changeSlideScale(PRESENT_SCALE_DEFAULT);
+        }}
+      >
+        {Math.round(slideScale * 100)}%
+      </button>
+      <button
+        type="button"
+        className={scaleButton}
+        aria-label="Make the slide larger"
+        title="Make the slide larger"
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          changeSlideScale(slideScale + PRESENT_SCALE_STEP);
+        }}
+      >
+        +
+      </button>
+    </div>
+  );
+
   const headerControls = presenting ? (
     <>
+      {scaleControls}
       <button
         type="button"
         className={`flex ${buttonBox} items-center justify-center text-[#CFFF81] drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] transition-opacity hover:opacity-90`}
@@ -347,6 +409,8 @@ export default function PitchSlideshow({
       </button>
     </>
   ) : (
+    <>
+      {scaleControls}
     <button
       type="button"
       className={`flex ${buttonBox} items-center justify-center text-[#CFFF81] drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] transition-opacity hover:opacity-90`}
@@ -362,6 +426,7 @@ export default function PitchSlideshow({
         <path d="M8 5.2v13.6l12-6.8L8 5.2z" fill="currentColor" />
       </svg>
     </button>
+    </>
   );
 
   return (
@@ -387,6 +452,7 @@ export default function PitchSlideshow({
         motion={motion}
         direction={direction}
         headerControls={headerControls}
+        contentScale={slideScale}
         playNote={playNote}
         onSelectDot={(dot) => {
           setDirection(dot > index ? "next" : "prev");

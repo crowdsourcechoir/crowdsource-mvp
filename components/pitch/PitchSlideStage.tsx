@@ -1056,6 +1056,7 @@ export function PitchSlideStage({
   direction = "next",
   headerControls,
   playNote = null,
+  contentScale = 1,
   onSelectDot,
   edit = null,
 }: {
@@ -1072,6 +1073,8 @@ export function PitchSlideStage({
   direction?: "next" | "prev";
   headerControls?: ReactNode;
   playNote?: string | null;
+  /** Live-deck content size. Below 1, photos and type shrink so more of the slide fits. */
+  contentScale?: number;
   onSelectDot?: (dotIndex: number) => void;
   edit?: StageSession | null;
 }) {
@@ -1153,8 +1156,12 @@ export function PitchSlideStage({
       <div
         className={`relative z-10 flex min-h-[100dvh] min-w-0 flex-col px-4 ${
           coBranded ? "pt-9 sm:pt-10" : "pt-6 sm:pt-10"
-        } pb-8 sm:px-24`}
+        } pb-8 sm:px-24 ${contentScale === 1 ? "" : "items-center"}`}
       >
+        <div
+          className="flex w-full min-w-0 flex-1 flex-col"
+          style={contentScale === 1 ? undefined : { zoom: contentScale }}
+        >
         <div className="mb-6 flex items-center justify-between gap-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -1238,6 +1245,7 @@ export function PitchSlideStage({
       ) : (
         pager
       )}
+        </div>
       </div>
     </div>
     </StageEditContext.Provider>

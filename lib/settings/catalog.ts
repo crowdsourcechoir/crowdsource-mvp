@@ -424,6 +424,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
           "Set how transparent that overlay is",
           "Choose the overlay color",
           "Present a slide Show all immediately, or Step by step",
+          "On the live deck, the slide size control shrinks photos and type together so a full screen can show more of the slide. The percent resets to 100%",
           "Place a Line anywhere, and keep a closing Line at the bottom",
           "Optional Closing reveal slot at the bottom of a slide for the final click before advancing",
           "Song Garden pitch keeps the public page sections",
