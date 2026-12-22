@@ -1,6 +1,6 @@
 /** Width of an inline supporting photo, as a percent of its text row. */
 export const INLINE_PHOTO_WIDTH_MIN = 12;
-export const INLINE_PHOTO_WIDTH_MAX = 56;
+export const INLINE_PHOTO_WIDTH_MAX = 80;
 export const INLINE_PHOTO_WIDTH_DEFAULT = 24;
 export const INLINE_PHOTO_WIDTH_STEP = 2;
 

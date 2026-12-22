@@ -959,7 +959,7 @@ assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[0]?.video : un
 assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[1] : "bad", null);
 assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[2]?.side : undefined, "right");
 assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[0]?.width : "kept", undefined);
-assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[2]?.width : undefined, 56);
+assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[2]?.width : undefined, 80);
 
 // Fenway stored deck with un-illustrated `idea` and `game-day` slides upgrades with all 6 Fenway story images,
 // while honoring subsequent edits saved after the seed cutoff.
