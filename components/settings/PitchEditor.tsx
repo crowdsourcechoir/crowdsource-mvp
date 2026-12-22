@@ -1586,6 +1586,7 @@ export default function PitchEditor({
         delete cleared.imageSide;
         delete cleared.imageWidth;
         delete cleared.imageVideo;
+        delete cleared.imageHeight;
         return updateBlock(current, blockIndex, cleared);
       }
       const next = {
@@ -1597,6 +1598,8 @@ export default function PitchEditor({
       };
       if (nextMedia.video) next.imageVideo = true;
       else delete next.imageVideo;
+      if (nextMedia.video && nextMedia.height) next.imageHeight = nextMedia.height;
+      else delete next.imageHeight;
       return updateBlock(current, blockIndex, next);
     });
   }
@@ -1632,6 +1635,7 @@ export default function PitchEditor({
       ...(block.imageSide === "right" ? { side: "right" as const } : {}),
       ...(block.imageWidth ? { width: block.imageWidth } : {}),
       ...(block.imageVideo ? { video: true } : {}),
+      ...(block.imageVideo && block.imageHeight ? { height: block.imageHeight } : {}),
     };
   }
 
@@ -1774,6 +1778,19 @@ export default function PitchEditor({
           return updateBlock(current, blockIndex, next);
         });
       },
+      onInlineVideoHeight: (target, height) => {
+        gestureRef.current = true;
+        armHistory(
+          `inline-video-height:${slideId}:${target.kind}:${target.blockIndex}:${"itemIndex" in target ? target.itemIndex : ""}`
+        );
+        const current = readPhoto(slideId, target);
+        if (!current?.src || !current.video) return;
+        const nextHeight = clampPageVideoHeight(height);
+        writePhoto(slideId, target, {
+          ...current,
+          ...(nextHeight ? { height: nextHeight } : { height: undefined }),
+        });
+      },
       onPhotoSide: (target, side) => {
         const current = readPhoto(slideId, target);
         if (!current?.src) return;
@@ -1847,6 +1864,8 @@ export default function PitchEditor({
             ...(existing.image && existing.imageAlt ? { imageAlt: existing.imageAlt } : {}),
             ...(existing.image && existing.imageSide === "right" ? { imageSide: "right" as const } : {}),
             ...(existing.image && existing.imageWidth ? { imageWidth: existing.imageWidth } : {}),
+            ...(existing.image && existing.imageVideo ? { imageVideo: true as const } : {}),
+            ...(existing.image && existing.imageVideo && existing.imageHeight ? { imageHeight: existing.imageHeight } : {}),
             ...(existing.row ? { row: existing.row } : {}),
             ...(existing.span ? { span: existing.span } : {}),
             ...(style === "heading2" && existing.type === "heading2" && existing.icon ? { icon: existing.icon } : {}),
@@ -3057,6 +3076,7 @@ export default function PitchEditor({
                   if (!existing || !("text" in existing)) return current;
                   const next = { ...existing, image: photo.src, imageAlt: photo.alt };
                   delete next.imageVideo;
+                  delete next.imageHeight;
                   return updateBlock(current, target.blockIndex, next);
                 });
                 return;
@@ -3127,6 +3147,7 @@ export default function PitchEditor({
                   video: true,
                   ...(current?.side === "right" ? { side: "right" as const } : {}),
                   ...(current?.width ? { width: current.width } : {}),
+                  ...(current?.video && current.height ? { height: current.height } : {}),
                 });
                 return;
               }
@@ -3138,6 +3159,7 @@ export default function PitchEditor({
                   video: true,
                   ...(current?.side === "right" ? { side: "right" as const } : {}),
                   ...(current?.width ? { width: current.width } : {}),
+                  ...(current?.video && current.height ? { height: current.height } : {}),
                 });
                 return;
               }
@@ -3242,6 +3264,7 @@ export default function PitchEditor({
                     if (!existing || !("text" in existing)) return current;
                     const next = { ...existing, image: url, imageAlt: alt };
                     delete next.imageVideo;
+                    delete next.imageHeight;
                     return updateBlock(current, target.blockIndex, next);
                   });
                   return;
@@ -3290,6 +3313,7 @@ export default function PitchEditor({
                         video: true,
                         ...(current?.side === "right" ? { side: "right" as const } : {}),
                         ...(current?.width ? { width: current.width } : {}),
+                        ...(current?.video && current.height ? { height: current.height } : {}),
                       });
                       return;
                     }
@@ -3300,6 +3324,7 @@ export default function PitchEditor({
                       video: true,
                       ...(current?.side === "right" ? { side: "right" as const } : {}),
                       ...(current?.width ? { width: current.width } : {}),
+                      ...(current?.video && current.height ? { height: current.height } : {}),
                     });
                   },
                   "video"

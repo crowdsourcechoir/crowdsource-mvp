@@ -925,6 +925,7 @@ const inlineSlides = acceptSlides([
         imageSide: "right",
         imageWidth: 36,
         imageVideo: true,
+        imageHeight: 81,
       },
       {
         type: "paragraph",
@@ -935,9 +936,9 @@ const inlineSlides = acceptSlides([
         type: "list",
         items: ["Fans submit their chants", "We compose the chant", "The undeniable moment"],
         itemMedia: [
-          { src: "https://cdn.example/crowd.mp4", alt: "Crowd roar", width: 24, video: true },
+          { src: "https://cdn.example/crowd.mp4", alt: "Crowd roar", width: 24, video: true, height: 10 },
           null,
-          { src: "/pitch/library/fan-chant-in-game-moment.jpg", alt: "In-game moment", side: "right", width: 90 },
+          { src: "/pitch/library/fan-chant-in-game-moment.jpg", alt: "In-game moment", side: "right", width: 90, height: 80 },
         ],
       },
     ],
@@ -951,11 +952,14 @@ const inlineHeading2 = inlineSlides?.[0]?.blocks[1];
 assert.equal(inlineHeading2 && "imageSide" in inlineHeading2 ? inlineHeading2.imageSide : undefined, "right");
 assert.equal(inlineHeading2 && "imageWidth" in inlineHeading2 ? inlineHeading2.imageWidth : undefined, 36);
 assert.equal(inlineHeading2 && "imageVideo" in inlineHeading2 ? inlineHeading2.imageVideo : undefined, true);
+assert.equal(inlineHeading2 && "imageHeight" in inlineHeading2 ? inlineHeading2.imageHeight : undefined, 82);
 const unsafeInline = inlineSlides?.[0]?.blocks[2];
 assert.equal(unsafeInline && "image" in unsafeInline ? unsafeInline.image : undefined, undefined);
 const inlineList = inlineSlides?.[0]?.blocks[3];
 assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[0]?.src : "", "https://cdn.example/crowd.mp4");
 assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[0]?.video : undefined, true);
+assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[0]?.height : undefined, 40);
+assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[2]?.height : undefined, undefined);
 assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[1] : "bad", null);
 assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[2]?.side : undefined, "right");
 assert.equal(inlineList?.type === "list" ? inlineList.itemMedia?.[0]?.width : "kept", undefined);

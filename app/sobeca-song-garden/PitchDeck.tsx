@@ -82,11 +82,19 @@ function Block({
         alt={block.imageAlt ?? ""}
         side={block.imageSide}
         width={block.imageWidth}
+        height={block.imageHeight}
         video={block.imageVideo === true}
         follow={outerFollow}
       >
         <Block
-          block={{ ...block, image: undefined, imageAlt: undefined, imageSide: undefined, imageVideo: undefined }}
+          block={{
+            ...block,
+            image: undefined,
+            imageAlt: undefined,
+            imageSide: undefined,
+            imageVideo: undefined,
+            imageHeight: undefined,
+          }}
           display={display}
           footer={footer}
           previous={previous}
@@ -243,11 +251,11 @@ function Block({
               {media.side === "right" ? (
                 <>
                   {copy}
-                  <InlinePitchImage src={media.src} alt={media.alt ?? ""} width={media.width} video={media.video === true} />
+                  <InlinePitchImage src={media.src} alt={media.alt ?? ""} width={media.width} height={media.height} video={media.video === true} />
                 </>
               ) : (
                 <>
-                  <InlinePitchImage src={media.src} alt={media.alt ?? ""} width={media.width} video={media.video === true} />
+                  <InlinePitchImage src={media.src} alt={media.alt ?? ""} width={media.width} height={media.height} video={media.video === true} />
                   {copy}
                 </>
               )}

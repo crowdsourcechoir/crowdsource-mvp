@@ -54,6 +54,10 @@ export type StageSession = {
   onOpenMedia: (target: StageMediaTarget) => void;
   onPhotoWidth: (target: StageMediaTarget, width: number) => void;
   onVideoHeight: (blockIndex: number, height: number) => void;
+  onInlineVideoHeight: (
+    target: { kind: "block"; blockIndex: number } | { kind: "list-item"; blockIndex: number; itemIndex: number },
+    height: number
+  ) => void;
   onPhotoSide: (target: StageMediaTarget, side: InlineMediaSide) => void;
   onClearPhoto: (target: StageMediaTarget) => void;
   onGestureStart: () => void;

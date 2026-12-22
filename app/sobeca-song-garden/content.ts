@@ -11,6 +11,8 @@ export type ListItemMedia = {
   width?: number;
   /** The supporting frame plays this source as a looping video. */
   video?: boolean;
+  /** Video frame height as a percent of the frame width. Omitted videos stay 16:9. */
+  height?: number;
 };
 
 type PitchText = {
@@ -24,6 +26,8 @@ type PitchText = {
   imageWidth?: number;
   /** The supporting frame plays `image` as a looping video. */
   imageVideo?: boolean;
+  /** Video frame height as a percent of the frame width. Omitted videos stay 16:9. */
+  imageHeight?: number;
 };
 
 export type CopyBlock = (

@@ -206,6 +206,7 @@ function photoEditing(edit: StageSession | null, target: { kind: "block"; blockI
   return {
     onOpen: () => edit.onOpenMedia(target),
     onResize: (width: number) => edit.onPhotoWidth(target, width),
+    onResizeHeight: (height: number) => edit.onInlineVideoHeight(target, height),
     onResizeStart: () => edit.onGestureStart(),
     onResizeEnd: () => edit.onGestureEnd(),
   };
@@ -251,12 +252,21 @@ function Block({
         alt={block.imageAlt ?? ""}
         side={block.imageSide}
         width={block.imageWidth}
+        height={block.imageHeight}
         video={block.imageVideo === true}
         follow={outerFollow}
         {...photoEditing(session, { kind: "block", blockIndex })}
       >
         <Block
-          block={{ ...block, image: undefined, imageAlt: undefined, imageSide: undefined, imageWidth: undefined, imageVideo: undefined }}
+          block={{
+            ...block,
+            image: undefined,
+            imageAlt: undefined,
+            imageSide: undefined,
+            imageWidth: undefined,
+            imageVideo: undefined,
+            imageHeight: undefined,
+          }}
           display={display}
           footer={footer}
           previous={previous}
@@ -589,6 +599,7 @@ function Block({
               src={media.src}
               alt={media.alt ?? ""}
               width={media.width}
+              height={media.height}
               video={media.video === true}
               side={media.side}
               {...photoEditing(session, { kind: "list-item", blockIndex, itemIndex: index })}
@@ -935,12 +946,20 @@ function SlideCopy({
                   alt={raw.imageAlt ?? ""}
                   side={raw.imageSide}
                   width={raw.imageWidth}
+                  height={raw.imageHeight}
                   video={raw.imageVideo === true}
                   follow={groupFollow}
                   {...photoEditing(edit, { kind: "block", blockIndex })}
                 >
                   <Block
-                    block={{ ...shownHeading, image: undefined, imageAlt: undefined, imageSide: undefined, imageVideo: undefined }}
+                    block={{
+                      ...shownHeading,
+                      image: undefined,
+                      imageAlt: undefined,
+                      imageSide: undefined,
+                      imageVideo: undefined,
+                      imageHeight: undefined,
+                    }}
                     display={display}
                     previous={previous}
                     noFollow

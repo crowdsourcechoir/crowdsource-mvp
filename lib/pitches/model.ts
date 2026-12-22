@@ -357,6 +357,7 @@ function isValidInlineMediaEntry(entry: unknown): boolean {
   if (media.side !== undefined && media.side !== "left" && media.side !== "right") return false;
   if (media.width !== undefined && (typeof media.width !== "number" || !Number.isFinite(media.width))) return false;
   if (media.video !== undefined && typeof media.video !== "boolean") return false;
+  if (media.height !== undefined && (typeof media.height !== "number" || !Number.isFinite(media.height))) return false;
   return true;
 }
 
@@ -444,6 +445,9 @@ function isBlock(value: unknown): value is CopyBlock {
     return false;
   }
   if (block.imageVideo !== undefined && typeof block.imageVideo !== "boolean") return false;
+  if (block.imageHeight !== undefined && (typeof block.imageHeight !== "number" || !Number.isFinite(block.imageHeight))) {
+    return false;
+  }
   return true;
 }
 
@@ -493,18 +497,28 @@ function sanitizeInlineMediaFields(block: {
   imageSide?: unknown;
   imageWidth?: unknown;
   imageVideo?: unknown;
-}): { image?: string; imageAlt?: string; imageSide?: InlineMediaSide; imageWidth?: number; imageVideo?: true } {
+  imageHeight?: unknown;
+}): {
+  image?: string;
+  imageAlt?: string;
+  imageSide?: InlineMediaSide;
+  imageWidth?: number;
+  imageVideo?: true;
+  imageHeight?: number;
+} {
   const src = safeImage(block.image, "");
   if (!src) return {};
   const alt = clip(block.imageAlt, 300) ?? undefined;
   const side: InlineMediaSide | undefined = block.imageSide === "right" ? "right" : undefined;
   const imageWidth = clampInlinePhotoWidth(block.imageWidth);
+  const imageHeight = block.imageVideo === true ? clampPageVideoHeight(block.imageHeight) : undefined;
   return {
     image: src,
     ...(alt ? { imageAlt: alt } : {}),
     ...(side ? { imageSide: side } : {}),
     ...(imageWidth ? { imageWidth } : {}),
     ...(block.imageVideo === true ? { imageVideo: true as const } : {}),
+    ...(imageHeight ? { imageHeight } : {}),
   };
 }
 
@@ -524,12 +538,14 @@ function sanitizeListItemMedia(
     const alt = clip(candidate.alt, 300) ?? undefined;
     const side: InlineMediaSide | undefined = candidate.side === "right" ? "right" : undefined;
     const width = clampInlinePhotoWidth(candidate.width);
+    const height = candidate.video === true ? clampPageVideoHeight(candidate.height) : undefined;
     return {
       src,
       ...(alt ? { alt } : {}),
       ...(side ? { side } : {}),
       ...(width ? { width } : {}),
       ...(candidate.video === true ? { video: true as const } : {}),
+      ...(height ? { height } : {}),
     };
   });
   return anyValid ? normalized : undefined;

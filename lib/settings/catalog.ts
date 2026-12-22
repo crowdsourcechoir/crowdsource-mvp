@@ -414,6 +414,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
           "Master Logos category with Crowdsource Choir and Fan Chant brand marks (plus custom logo upload), placing a chosen product mark large in the upper-left and aligning Crowdsource Choir on the right beneath Play",
           "Open one searchable media library from Change media or a block’s Photo control, filtered by All, Stage & Events, Book, Site, and Videos",
           "Place a supporting photo in line (left or right) beside any bullet item, Heading 2 point, Heading 3 bullet, line, or paragraph, and resize it from 12% to 80% of the row",
+          "Drag the bottom of a supporting video to change the frame height. Omitted videos stay 16:9",
+          "Supporting videos show Unmute and Mute on the live slide. They start muted so the video can play",
           "Resize a standalone photo from 16% to 100% of the page by dragging its edge or the size slider",
           "Upload a looping background video for a slide, up to 200MB",
           "Keep on all slides saves that background photo or video onto every slide, and later background changes follow",
