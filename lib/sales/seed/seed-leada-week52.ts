@@ -342,6 +342,7 @@ export async function getLeadaWeek52Status(): Promise<{
     queued: boolean;
     awaitingContact: boolean;
     opportunityStatus: string | null;
+    alreadyContacted: boolean;
     dailyPinned: boolean;
     contactName: string | null;
     hasEmail: boolean;
@@ -361,6 +362,7 @@ export async function getLeadaWeek52Status(): Promise<{
         queued: false,
         awaitingContact: false,
         opportunityStatus: null,
+        alreadyContacted: false,
         dailyPinned: false,
         contactName: lead.contact?.fullName ?? null,
         hasEmail: Boolean(lead.contact?.email),
@@ -372,7 +374,6 @@ export async function getLeadaWeek52Status(): Promise<{
     const opp =
       opps.find((row) => (row.importMetadata as Record<string, unknown> | null)?.leadaId === lead.leadaId) ??
       opps.find((row) => row.title === lead.title) ??
-      opps[0] ??
       null;
     const oppMeta = (opp?.importMetadata ?? {}) as Record<string, unknown>;
     let queued = false;
@@ -398,6 +399,7 @@ export async function getLeadaWeek52Status(): Promise<{
       queued,
       awaitingContact: opp?.status === "awaiting_contact",
       opportunityStatus: opp?.status ?? null,
+      alreadyContacted: opps.some((row) => Boolean(row.lastOutboundAt || row.lastInboundAt || row.gmailThreadId)),
       dailyPinned: oppMeta.operatorQueuedForDate === DAILY_PIN,
       contactName: contact?.fullName ?? lead.contact?.fullName ?? null,
       hasEmail: Boolean(contact?.email),
