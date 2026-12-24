@@ -126,6 +126,10 @@
       "schedule": "50 7 * * *"
     },
     {
+      "path": "/api/sales/cron/seed-leada-week52",
+      "schedule": "8,28,48 * * * *"
+    },
+    {
       "path": "/api/sales/cron/seed-world-health-expo",
       "schedule": "15 4 * * *"
     },
