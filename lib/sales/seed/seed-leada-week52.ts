@@ -61,7 +61,12 @@ async function findLeadOrganization(lead: LeadaLeadSpec): Promise<Organization |
   return null;
 }
 
-function orgMetadata(lead: LeadaLeadSpec, existing: Record<string, unknown> | null | undefined, nowIso: string) {
+function orgMetadata(
+  lead: LeadaLeadSpec,
+  existing: Record<string, unknown> | null | undefined,
+  nowIso: string,
+  existingName?: string | null
+) {
   return withSalesInitiative(
     {
       ...(existing ?? {}),
@@ -71,6 +76,7 @@ function orgMetadata(lead: LeadaLeadSpec, existing: Record<string, unknown> | nu
       leadaSource: LEADA_WEEK52_SOURCE,
       leadaPriority: lead.priority,
       hunterRestricted: true,
+      leadaMatchedExisting: existingName ?? null,
     },
     lead.salesInitiative
   );
@@ -130,7 +136,11 @@ async function ensureNamedContact(organization: Organization, lead: LeadaLeadSpe
 
 async function seedOne(lead: LeadaLeadSpec, nowIso: string): Promise<LeadaSeedRow> {
   const existing = await findLeadOrganization(lead);
-  const duplicate = Boolean(existing);
+  const priorMeta = (existing?.importMetadata ?? {}) as Record<string, unknown>;
+  const priorMatch = typeof priorMeta.leadaMatchedExisting === "string" ? priorMeta.leadaMatchedExisting : null;
+  const matchedExisting =
+    priorMatch ?? (existing && existing.source !== "csv_import" ? existing.name : null);
+  const duplicate = Boolean(matchedExisting);
   const alreadyContacted = Boolean(existing?.id && (await orgAlreadyContacted(existing.id)));
   const orgType = await findOrganizationTypeByKey(lead.organizationTypeKey);
   let organization: Organization;
@@ -146,7 +156,7 @@ async function seedOne(lead: LeadaLeadSpec, nowIso: string): Promise<LeadaSeedRo
       organizationTypeId: orgType?.id ?? null,
       source: "csv_import",
       isExistingClient: false,
-      importMetadata: orgMetadata(lead, null, nowIso),
+      importMetadata: orgMetadata(lead, null, nowIso, null),
     });
     createdOrg = true;
   } else {
@@ -155,7 +165,7 @@ async function seedOne(lead: LeadaLeadSpec, nowIso: string): Promise<LeadaSeedRo
       locationCity: existing.locationCity ?? lead.locationCity,
       locationRegion: existing.locationRegion ?? lead.locationRegion,
       organizationTypeId: existing.organizationTypeId ?? orgType?.id ?? null,
-      importMetadata: orgMetadata(lead, existing.importMetadata, nowIso),
+      importMetadata: orgMetadata(lead, existing.importMetadata, nowIso, matchedExisting),
     });
   }
 
@@ -173,7 +183,7 @@ async function seedOne(lead: LeadaLeadSpec, nowIso: string): Promise<LeadaSeedRo
       name: organization.name,
       createdOrg,
       duplicate,
-      duplicateOf: existing?.name ?? null,
+      duplicateOf: matchedExisting,
       alreadyContacted: true,
       queued: false,
       awaitingContact: false,
@@ -213,7 +223,7 @@ async function seedOne(lead: LeadaLeadSpec, nowIso: string): Promise<LeadaSeedRo
       name: organization.name,
       createdOrg,
       duplicate,
-      duplicateOf: existing?.name ?? null,
+      duplicateOf: matchedExisting,
       alreadyContacted: false,
       queued: false,
       awaitingContact: true,
@@ -260,7 +270,14 @@ async function seedOne(lead: LeadaLeadSpec, nowIso: string): Promise<LeadaSeedRo
   const reloaded = await getOrganization(organization.id);
   if (reloaded) {
     await updateOrganization(organization.id, {
-      importMetadata: orgMetadata(lead, reloaded.importMetadata, nowIso),
+      importMetadata: orgMetadata(
+        lead,
+        reloaded.importMetadata,
+        nowIso,
+        typeof reloaded.importMetadata?.leadaMatchedExisting === "string"
+          ? reloaded.importMetadata.leadaMatchedExisting
+          : null
+      ),
     });
   }
 
@@ -269,7 +286,7 @@ async function seedOne(lead: LeadaLeadSpec, nowIso: string): Promise<LeadaSeedRo
     name: organization.name,
     createdOrg,
     duplicate,
-    duplicateOf: existing?.name ?? null,
+    duplicateOf: matchedExisting,
     alreadyContacted: false,
     queued: true,
     awaitingContact: false,
@@ -321,8 +338,10 @@ export async function getLeadaWeek52Status(): Promise<{
     name: string;
     present: boolean;
     duplicateMarked: boolean;
+    matchedExisting: string | null;
     queued: boolean;
     awaitingContact: boolean;
+    opportunityStatus: string | null;
     dailyPinned: boolean;
     contactName: string | null;
     hasEmail: boolean;
@@ -338,8 +357,10 @@ export async function getLeadaWeek52Status(): Promise<{
         name: lead.name,
         present: false,
         duplicateMarked: false,
+        matchedExisting: null,
         queued: false,
         awaitingContact: false,
+        opportunityStatus: null,
         dailyPinned: false,
         contactName: lead.contact?.fullName ?? null,
         hasEmail: Boolean(lead.contact?.email),
@@ -351,6 +372,7 @@ export async function getLeadaWeek52Status(): Promise<{
     const opp =
       opps.find((row) => (row.importMetadata as Record<string, unknown> | null)?.leadaId === lead.leadaId) ??
       opps.find((row) => row.title === lead.title) ??
+      opps[0] ??
       null;
     const oppMeta = (opp?.importMetadata ?? {}) as Record<string, unknown>;
     let queued = false;
@@ -371,9 +393,11 @@ export async function getLeadaWeek52Status(): Promise<{
       leadaId: lead.leadaId,
       name: org.name,
       present: meta[LEADA_WEEK52_FLAG] === true || Boolean(opp),
-      duplicateMarked: meta[LEADA_WEEK52_FLAG] === true && meta.leadaId === lead.leadaId,
+      duplicateMarked: typeof meta.leadaMatchedExisting === "string" && meta.leadaMatchedExisting.length > 0,
+      matchedExisting: typeof meta.leadaMatchedExisting === "string" ? meta.leadaMatchedExisting : null,
       queued,
       awaitingContact: opp?.status === "awaiting_contact",
+      opportunityStatus: opp?.status ?? null,
       dailyPinned: oppMeta.operatorQueuedForDate === DAILY_PIN,
       contactName: contact?.fullName ?? lead.contact?.fullName ?? null,
       hasEmail: Boolean(contact?.email),
