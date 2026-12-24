@@ -35,6 +35,8 @@ import {
 import type { Organization } from "@/lib/sales/types";
 
 const DAILY_PIN = "2026-12-24";
+/** First Leada week-52 production write. Orgs created before this were already in the book. */
+const LEADA_IMPORT_STARTED_AT = "2026-12-24T02:20:00.000Z";
 
 export type LeadaSeedRow = {
   leadaId: string;
@@ -138,8 +140,9 @@ async function seedOne(lead: LeadaLeadSpec, nowIso: string): Promise<LeadaSeedRo
   const existing = await findLeadOrganization(lead);
   const priorMeta = (existing?.importMetadata ?? {}) as Record<string, unknown>;
   const priorMatch = typeof priorMeta.leadaMatchedExisting === "string" ? priorMeta.leadaMatchedExisting : null;
+  const existedBeforeImport = Boolean(existing?.createdAt && existing.createdAt < LEADA_IMPORT_STARTED_AT);
   const matchedExisting =
-    priorMatch ?? (existing && existing.source !== "csv_import" ? existing.name : null);
+    priorMatch ?? (existing && (existedBeforeImport || existing.source !== "csv_import") ? existing.name : null);
   const duplicate = Boolean(matchedExisting);
   const alreadyContacted = Boolean(existing?.id && (await orgAlreadyContacted(existing.id)));
   const orgType = await findOrganizationTypeByKey(lead.organizationTypeKey);
@@ -346,6 +349,11 @@ export async function getLeadaWeek52Status(): Promise<{
     dailyPinned: boolean;
     contactName: string | null;
     hasEmail: boolean;
+    orgSource: string | null;
+    orgCreatedAt: string | null;
+    preExisting: boolean;
+    draftSubject: string | null;
+    draftUsesRecentVoice: boolean;
   }>;
 }> {
   requireSupabaseAdmin();
@@ -366,6 +374,11 @@ export async function getLeadaWeek52Status(): Promise<{
         dailyPinned: false,
         contactName: lead.contact?.fullName ?? null,
         hasEmail: Boolean(lead.contact?.email),
+        orgSource: null,
+        orgCreatedAt: null,
+        preExisting: false,
+        draftSubject: null,
+        draftUsesRecentVoice: false,
       });
       continue;
     }
@@ -390,6 +403,14 @@ export async function getLeadaWeek52Status(): Promise<{
     const contact = lead.contact
       ? contacts.find((row) => row.fullName === lead.contact?.fullName) ?? null
       : null;
+    const drafts = opp ? await listDraftsForOpportunity(opp.id) : [];
+    const draft =
+      drafts.find((row) => row.kind === "initial" && (row.status === "draft" || row.status === "qa_flagged" || row.status === "qa_passed")) ??
+      drafts.find((row) => row.kind === "initial") ??
+      null;
+    const draftBody = draft?.editedBody || draft?.aiBody || "";
+    const draftSubject = draft?.editedSubject || draft?.aiSubject || null;
+    const preExisting = Boolean(org.createdAt && org.createdAt < LEADA_IMPORT_STARTED_AT);
     leads.push({
       leadaId: lead.leadaId,
       name: org.name,
@@ -403,6 +424,15 @@ export async function getLeadaWeek52Status(): Promise<{
       dailyPinned: oppMeta.operatorQueuedForDate === DAILY_PIN,
       contactName: contact?.fullName ?? lead.contact?.fullName ?? null,
       hasEmail: Boolean(contact?.email),
+      orgSource: org.source ?? null,
+      orgCreatedAt: org.createdAt ?? null,
+      preExisting,
+      draftSubject,
+      draftUsesRecentVoice:
+        Boolean(draftBody) &&
+        !/sing-along/i.test(draftBody) &&
+        !/Crowd Source Choir/.test(draftBody) &&
+        (/Song Garden/.test(draftBody) || /live audience into the choir/.test(draftBody)),
     });
   }
   return {
